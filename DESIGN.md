@@ -47,6 +47,16 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 - Online-required app (no offline sync); images compressed client-side before upload.
 - Archive/soft-delete for tenants, rooms, and bills — money history is never hard-deleted.
 
+## Toolchain pins (constraints from this machine, 2026-06-12)
+
+- **Prisma 6.x** (not 7): Prisma 7 requires Node ≥20.19; installed Node is 20.15.1.
+- **Riverpod 2.6.x** (not 3): riverpod_lint/generator for Riverpod 3 require Dart ≥3.10;
+  installed Flutter 3.32.8 ships Dart 3.8.1. Codegen works fully on 2.6.x.
+- Local dev ports: Postgres on host **5433**, API on **3001** (5432/3000 are occupied by
+  other projects' containers: gymos-postgres, gadify-backend).
+- `ui-ux-pro-max` skill's search scripts/data are broken symlinks on this machine; apply
+  the ruleset from its SKILL.md directly (done — see design-system/MASTER.md).
+
 ## Draft data model
 
 - **User** — id, role (`owner` | `tenant`), email, password_hash, name, phone

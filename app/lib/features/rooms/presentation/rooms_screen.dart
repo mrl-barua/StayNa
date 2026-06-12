@@ -7,8 +7,10 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/swipe_actions.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
+import 'widgets/room_actions.dart';
 
 class RoomsScreen extends ConsumerWidget {
   const RoomsScreen({super.key});
@@ -78,25 +80,28 @@ class RoomsScreen extends ConsumerWidget {
           }
           return RefreshIndicator(
             onRefresh: () => ref.refresh(roomsOverviewProvider.future),
-            child: ListView(
-              children: [
-                for (final group in groups) ...[
-                  _HouseHeader(group: group),
-                  if (group.rooms.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                      child: Text(
-                        'No rooms yet — add the first one.',
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                              color: context.colors.textSecondary,
-                            ),
+            child: SwipeActionsGroup(
+              child: ListView(
+                children: [
+                  for (final group in groups) ...[
+                    _HouseHeader(group: group),
+                    if (group.rooms.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Text(
+                          'No rooms yet — add the first one.',
+                          style: Theme.of(context).textTheme.bodyMedium!
+                              .copyWith(color: context.colors.textSecondary),
+                        ),
                       ),
-                    ),
-                  for (final room in group.rooms) _RoomRow(room: room),
+                    for (final room in group.rooms) _RoomRow(room: room),
+                  ],
+                  const SizedBox(height: 24),
                 ],
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
           );
         },
@@ -117,57 +122,70 @@ class _HouseHeader extends ConsumerWidget {
       title: house.name,
       trailing: Text(
         '${house.occupiedSlots}/${house.totalCapacity} occupied',
-        style: Theme.of(context).textTheme.labelSmall!.copyWith(
-              color: context.colors.textSecondary,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall!.copyWith(color: context.colors.textSecondary),
       ),
     );
   }
 }
 
-class _RoomRow extends StatelessWidget {
+class _RoomRow extends ConsumerWidget {
   const _RoomRow({required this.room});
 
   final RoomSummary room;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     return Column(
       children: [
-        ListTile(
-          onTap: () => context.push('/o/rooms/room/${room.id}'),
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.background,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.divider, width: 0.5),
+        SwipeActions(
+          id: room.id,
+          onEdit: () =>
+              context.push('/o/rooms/room/${room.id}/edit', extra: room),
+          onDestructive: () => confirmArchiveRoom(context, ref, room.id),
+          destructiveLabel: 'Archive',
+          destructiveIcon: Icons.archive_outlined,
+          child: ListTile(
+            onTap: () => context.push('/o/rooms/room/${room.id}'),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors.background,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colors.divider, width: 0.5),
+              ),
+              child: Icon(
+                Icons.meeting_room_outlined,
+                color: colors.textSecondary,
+              ),
             ),
-            child: Icon(Icons.meeting_room_outlined,
-                color: colors.textSecondary),
-          ),
-          title: Text(room.name,
-              style: Theme.of(context).textTheme.titleMedium),
-          subtitle: Text(
-            '${formatPeso(room.monthlyRate)} monthly · '
-            '${room.occupied}/${room.capacity} occupied',
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall!
-                .copyWith(color: colors.textSecondary),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              room.isFull
-                  ? StatusBadge(label: 'Full', color: colors.textSecondary)
-                  : StatusBadge(
-                      label: '${room.freeSlots} free', color: colors.success),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, color: colors.textSecondary),
-            ],
+            title: Text(
+              room.name,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            subtitle: Text(
+              '${formatPeso(room.monthlyRate)} monthly · '
+              '${room.occupied}/${room.capacity} occupied',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                room.isFull
+                    ? StatusBadge(label: 'Full', color: colors.textSecondary)
+                    : StatusBadge(
+                        label: '${room.freeSlots} free',
+                        color: colors.success,
+                      ),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right, color: colors.textSecondary),
+              ],
+            ),
           ),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),

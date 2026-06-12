@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+
+import '../theme/app_colors.dart';
+
+/// Swipe shortcuts per DESIGN.md: swipe right reveals Edit (accent), swipe
+/// left reveals the row's destructive action (danger). A full swipe fires the
+/// same handler as tapping the revealed button. Swipes never replace visible
+/// UI — every handler must also be reachable through a button/sheet/menu, and
+/// destructive handlers must open their own confirm flow.
+class SwipeActions extends StatelessWidget {
+  const SwipeActions({
+    super.key,
+    required this.id,
+    required this.child,
+    this.onEdit,
+    this.onDestructive,
+    this.destructiveLabel = 'Delete',
+    this.destructiveIcon = Icons.delete_outline,
+  });
+
+  /// Stable identity for the row (Slidable requires a key for full-swipe).
+  final String id;
+  final Widget child;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDestructive;
+  final String destructiveLabel;
+  final IconData destructiveIcon;
+
+  ActionPane _pane({
+    required VoidCallback handler,
+    required Color color,
+    required IconData icon,
+    required String label,
+  }) {
+    return ActionPane(
+      motion: const DrawerMotion(),
+      extentRatio: 0.28,
+      // Full swipe runs the handler; returning false snaps the row back —
+      // rows are removed by data refresh, never by dismissal animation.
+      dismissible: DismissiblePane(
+        confirmDismiss: () async {
+          handler();
+          return false;
+        },
+        onDismissed: () {},
+      ),
+      children: [
+        SlidableAction(
+          onPressed: (_) => handler(),
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          icon: icon,
+          label: label,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Slidable(
+      key: ValueKey('swipe-$id'),
+      groupTag: 'swipe-actions',
+      startActionPane: onEdit == null
+          ? null
+          : _pane(
+              handler: onEdit!,
+              color: colors.accent,
+              icon: Icons.edit_outlined,
+              label: 'Edit',
+            ),
+      endActionPane: onDestructive == null
+          ? null
+          : _pane(
+              handler: onDestructive!,
+              color: colors.danger,
+              icon: destructiveIcon,
+              label: destructiveLabel,
+            ),
+      child: child,
+    );
+  }
+}
+
+/// Wrap a list so at most one row's actions are open at a time.
+class SwipeActionsGroup extends StatelessWidget {
+  const SwipeActionsGroup({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SlidableAutoCloseBehavior(child: child);
+  }
+}

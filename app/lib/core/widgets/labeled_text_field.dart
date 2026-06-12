@@ -18,6 +18,7 @@ class LabeledTextField extends StatelessWidget {
     this.autofillHints,
     this.suffixIcon,
     this.validator,
+    this.onChanged,
     this.onFieldSubmitted,
     this.textCapitalization = TextCapitalization.none,
     this.maxLines = 1,
@@ -34,6 +35,7 @@ class LabeledTextField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final Widget? suffixIcon;
   final String? Function(String?)? validator;
+  final void Function(String)? onChanged;
   final void Function(String)? onFieldSubmitted;
   final TextCapitalization textCapitalization;
   final int maxLines;
@@ -52,6 +54,7 @@ class LabeledTextField extends StatelessWidget {
           textInputAction: textInputAction,
           autofillHints: autofillHints,
           validator: validator,
+          onChanged: onChanged,
           onFieldSubmitted: onFieldSubmitted,
           textCapitalization: textCapitalization,
           maxLines: maxLines,

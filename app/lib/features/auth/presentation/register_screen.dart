@@ -34,6 +34,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     super.dispose();
   }
 
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _submit() async {
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
@@ -77,6 +81,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       helper: 'Ask the owner for your invite code',
                       textCapitalization: TextCapitalization.characters,
                       textInputAction: TextInputAction.next,
+                      onChanged: _clearError,
                       validator: (v) => v == null || v.trim().isEmpty
                           ? 'Invite code is required'
                           : null,
@@ -88,6 +93,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
+                      onChanged: _clearError,
                       validator: (v) => v == null || v.trim().isEmpty
                           ? 'Name is required'
                           : null,
@@ -99,6 +105,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
+                      onChanged: _clearError,
                       validator: (v) => v == null || !v.contains('@')
                           ? 'Enter a valid email address'
                           : null,
@@ -110,6 +117,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.telephoneNumber],
+                      onChanged: _clearError,
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(
@@ -119,6 +127,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       obscureText: !_showPassword,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.newPassword],
+                      onChanged: _clearError,
                       onFieldSubmitted: (_) => _submit(),
                       validator: (v) => v == null || v.length < 8
                           ? 'Password must be at least 8 characters'

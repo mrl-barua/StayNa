@@ -10,50 +10,17 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/swipe_actions.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
 import 'widgets/invite_code_dialog.dart';
+import 'widgets/room_actions.dart';
 
 class RoomDetailScreen extends ConsumerWidget {
   const RoomDetailScreen({super.key, required this.roomId});
 
   final String roomId;
-
-  Future<void> _archiveRoom(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Archive this room?'),
-        content: const Text(
-            'The room is hidden from lists but its history is kept. '
-            'Only empty rooms can be archived.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: dialogContext.colors.danger),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Archive'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await ref.read(roomsRepositoryProvider).archiveRoom(roomId);
-      ref.invalidate(roomsOverviewProvider);
-      if (context.mounted) context.pop();
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,7 +41,16 @@ class RoomDetailScreen extends ConsumerWidget {
             ),
             PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'archive') _archiveRoom(context, ref);
+                if (value == 'archive') {
+                  confirmArchiveRoom(
+                    context,
+                    ref,
+                    roomId,
+                    onArchived: () {
+                      if (context.mounted) context.pop();
+                    },
+                  );
+                }
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(
@@ -94,47 +70,54 @@ class RoomDetailScreen extends ConsumerWidget {
         ),
         data: (data) => RefreshIndicator(
           onRefresh: () => ref.refresh(roomDetailProvider(roomId).future),
-          child: ListView(
-            children: [
-              _RoomInfoCard(detail: data),
-              SectionHeader(
-                title: 'Tenants (${data.room.occupied}/${data.room.capacity})',
-                trailing: data.room.isFull
-                    ? null
-                    : TextButton(
-                        onPressed: () => context.push(
-                          '/o/rooms/room/$roomId/add-tenant',
-                          extra: data.room,
+          child: SwipeActionsGroup(
+            child: ListView(
+              children: [
+                _RoomInfoCard(detail: data),
+                SectionHeader(
+                  title:
+                      'Tenants (${data.room.occupied}/${data.room.capacity})',
+                  trailing: data.room.isFull
+                      ? null
+                      : TextButton(
+                          onPressed: () => context.push(
+                            '/o/rooms/room/$roomId/add-tenant',
+                            extra: data.room,
+                          ),
+                          child: const Text('Add'),
                         ),
-                        child: const Text('Add'),
-                      ),
-              ),
-              if (data.tenancies.isEmpty)
-                const _SectionEmptyText('No tenants in this room yet.'),
-              for (final tenancy in data.tenancies)
-                _TenancyRow(roomId: roomId, tenancy: tenancy),
-              SectionHeader(
-                title: 'Inventory',
-                trailing: TextButton(
-                  onPressed: () => _showItemSheet(context, ref),
-                  child: const Text('Add'),
                 ),
-              ),
-              if (data.items.isEmpty)
-                const _SectionEmptyText(
-                    'Nothing listed yet. Add beds, fans, lockers…'),
-              for (final item in data.items)
-                _ItemRow(roomId: roomId, item: item),
-              const SizedBox(height: 32),
-            ],
+                if (data.tenancies.isEmpty)
+                  const _SectionEmptyText('No tenants in this room yet.'),
+                for (final tenancy in data.tenancies)
+                  _TenancyRow(roomId: roomId, tenancy: tenancy),
+                SectionHeader(
+                  title: 'Inventory',
+                  trailing: TextButton(
+                    onPressed: () => _showItemSheet(context, ref),
+                    child: const Text('Add'),
+                  ),
+                ),
+                if (data.items.isEmpty)
+                  const _SectionEmptyText(
+                    'Nothing listed yet. Add beds, fans, lockers…',
+                  ),
+                for (final item in data.items)
+                  _ItemRow(roomId: roomId, item: item),
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _showItemSheet(BuildContext context, WidgetRef ref,
-      {RoomItem? existing}) {
+  void _showItemSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    RoomItem? existing,
+  }) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -173,17 +156,20 @@ class _RoomInfoCard extends StatelessWidget {
                   room.isFull
                       ? StatusBadge(
                           label: 'Full',
-                          color: context.colors.textSecondary)
+                          color: context.colors.textSecondary,
+                        )
                       : StatusBadge(
                           label: '${room.freeSlots} free',
-                          color: context.colors.success),
+                          color: context.colors.success,
+                        ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
                 'Capacity ${room.capacity} · ${room.occupied} occupied',
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: context.colors.textSecondary),
+                style: theme.textTheme.bodyMedium!.copyWith(
+                  color: context.colors.textSecondary,
+                ),
               ),
               if (room.notes != null && room.notes!.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -208,10 +194,9 @@ class _SectionEmptyText extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
         text,
-        style: Theme.of(context)
-            .textTheme
-            .bodyMedium!
-            .copyWith(color: context.colors.textSecondary),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium!.copyWith(color: context.colors.textSecondary),
       ),
     );
   }
@@ -231,8 +216,10 @@ class _TenancyRow extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text(tenancy.tenantName,
-                  style: Theme.of(sheetContext).textTheme.titleMedium),
+              title: Text(
+                tenancy.tenantName,
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
               subtitle: Text(
                 '${formatPeso(tenancy.monthlyRent)} · due '
                 '${formatDueDay(tenancy.dueDay)}\n'
@@ -245,22 +232,24 @@ class _TenancyRow extends ConsumerWidget {
             if (tenancy.status == TenancyStatus.invited) ...[
               ListTile(
                 leading: const Icon(Icons.copy_outlined),
-                title: Text(tenancy.activeInvite == null
-                    ? 'No active invite code'
-                    : 'Copy invite code (${tenancy.activeInvite!.code})'),
+                title: Text(
+                  tenancy.activeInvite == null
+                      ? 'No active invite code'
+                      : 'Copy invite code (${tenancy.activeInvite!.code})',
+                ),
                 enabled: tenancy.activeInvite != null,
                 onTap: tenancy.activeInvite == null
                     ? null
                     : () async {
-                        await Clipboard.setData(ClipboardData(
-                            text: tenancy.activeInvite!.code));
+                        await Clipboard.setData(
+                          ClipboardData(text: tenancy.activeInvite!.code),
+                        );
                         if (sheetContext.mounted) {
                           Navigator.pop(sheetContext);
                         }
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('Invite code copied')),
+                            const SnackBar(content: Text('Invite code copied')),
                           );
                         }
                       },
@@ -285,7 +274,8 @@ class _TenancyRow extends ConsumerWidget {
                   } catch (e) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(apiErrorMessage(e))));
+                        SnackBar(content: Text(apiErrorMessage(e))),
+                      );
                     }
                   }
                 },
@@ -327,17 +317,21 @@ class _TenancyRow extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isInvite
-            ? 'Cancel invitation for ${tenancy.tenantName}?'
-            : 'Move out ${tenancy.tenantName}?'),
+        title: Text(
+          isInvite
+              ? 'Cancel invitation for ${tenancy.tenantName}?'
+              : 'Move out ${tenancy.tenantName}?',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(isInvite
-                ? 'The invite code stops working and the slot is freed.'
-                : 'The tenancy is archived: the slot is freed and history '
-                    'is kept. Settle the deposit offline and note it here.'),
+            Text(
+              isInvite
+                  ? 'The invite code stops working and the slot is freed.'
+                  : 'The tenancy is archived: the slot is freed and history '
+                        'is kept. Settle the deposit offline and note it here.',
+            ),
             const SizedBox(height: 16),
             LabeledTextField(
               label: 'Note (optional)',
@@ -354,7 +348,8 @@ class _TenancyRow extends ConsumerWidget {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-                backgroundColor: dialogContext.colors.danger),
+              backgroundColor: dialogContext.colors.danger,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(isInvite ? 'Cancel invitation' : 'Move out'),
           ),
@@ -366,16 +361,16 @@ class _TenancyRow extends ConsumerWidget {
       return;
     }
     try {
-      await ref.read(roomsRepositoryProvider).archiveTenancy(
-            tenancy.id,
-            moveOutNote: noteController.text.trim(),
-          );
+      await ref
+          .read(roomsRepositoryProvider)
+          .archiveTenancy(tenancy.id, moveOutNote: noteController.text.trim());
       ref.invalidate(roomDetailProvider(roomId));
       ref.invalidate(roomsOverviewProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
       }
     } finally {
       noteController.dispose();
@@ -391,27 +386,39 @@ class _TenancyRow extends ConsumerWidget {
         .take(2)
         .map((word) => word[0].toUpperCase())
         .join();
+    final isInvite = tenancy.status == TenancyStatus.invited;
     return Column(
       children: [
-        ListTile(
-          onTap: () => _showActions(context, ref),
-          leading: CircleAvatar(
-            backgroundColor: colors.background,
-            foregroundColor: colors.textSecondary,
-            child: Text(initials,
-                style: Theme.of(context).textTheme.labelMedium),
+        SwipeActions(
+          id: tenancy.id,
+          onEdit: () => context.push(
+            '/o/rooms/room/$roomId/tenancy/${tenancy.id}/edit',
+            extra: tenancy,
           ),
-          title: Text(tenancy.tenantName),
-          subtitle: Text(
-            '${formatPeso(tenancy.monthlyRent)} · due day ${tenancy.dueDay}',
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall!
-                .copyWith(color: colors.textSecondary),
+          onDestructive: () => _confirmMoveOut(context, ref),
+          destructiveLabel: isInvite ? 'Cancel' : 'Move out',
+          destructiveIcon: Icons.logout,
+          child: ListTile(
+            onTap: () => _showActions(context, ref),
+            leading: CircleAvatar(
+              backgroundColor: colors.background,
+              foregroundColor: colors.textSecondary,
+              child: Text(
+                initials,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ),
+            title: Text(tenancy.tenantName),
+            subtitle: Text(
+              '${formatPeso(tenancy.monthlyRent)} · due day ${tenancy.dueDay}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
+            ),
+            trailing: isInvite
+                ? StatusBadge(label: 'Invited', color: colors.warning)
+                : StatusBadge(label: 'Active', color: colors.success),
           ),
-          trailing: tenancy.status == TenancyStatus.invited
-              ? StatusBadge(label: 'Invited', color: colors.warning)
-              : StatusBadge(label: 'Active', color: colors.success),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
@@ -425,30 +432,54 @@ class _ItemRow extends ConsumerWidget {
   final String roomId;
   final RoomItem item;
 
+  void _openEditSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ItemFormSheet(roomId: roomId, existing: item),
+    );
+  }
+
+  Future<void> _removeItem(BuildContext context, WidgetRef ref) async {
+    if (!await confirmRemoveItemDialog(context, item.name)) return;
+    try {
+      await ref.read(roomsRepositoryProvider).removeItem(item.id);
+      ref.invalidate(roomDetailProvider(roomId));
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     return Column(
       children: [
-        ListTile(
-          onTap: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => _ItemFormSheet(roomId: roomId, existing: item),
+        SwipeActions(
+          id: item.id,
+          onEdit: () => _openEditSheet(context),
+          onDestructive: () => _removeItem(context, ref),
+          child: ListTile(
+            onTap: () => _openEditSheet(context),
+            leading: Icon(
+              Icons.inventory_2_outlined,
+              color: colors.textSecondary,
+            ),
+            title: Text('${item.name} ×${item.quantity}'),
+            subtitle: item.conditionNote == null || item.conditionNote!.isEmpty
+                ? null
+                : Text(
+                    item.conditionNote!,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
           ),
-          leading: Icon(Icons.inventory_2_outlined,
-              color: colors.textSecondary),
-          title: Text('${item.name} ×${item.quantity}'),
-          subtitle: item.conditionNote == null || item.conditionNote!.isEmpty
-              ? null
-              : Text(
-                  item.conditionNote!,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall!
-                      .copyWith(color: colors.textSecondary),
-                ),
-          trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
@@ -471,9 +502,11 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.existing?.name);
   late final _quantity = TextEditingController(
-      text: widget.existing?.quantity.toString() ?? '1');
-  late final _condition =
-      TextEditingController(text: widget.existing?.conditionNote);
+    text: widget.existing?.quantity.toString() ?? '1',
+  );
+  late final _condition = TextEditingController(
+    text: widget.existing?.conditionNote,
+  );
   bool _saving = false;
   String? _error;
 
@@ -510,11 +543,21 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
     final name = _name.text.trim();
     final quantity = int.parse(_quantity.text.trim());
     final condition = _condition.text.trim();
-    await _run(() => widget.existing == null
-        ? repository.addItem(widget.roomId,
-            name: name, quantity: quantity, conditionNote: condition)
-        : repository.updateItem(widget.existing!.id,
-            name: name, quantity: quantity, conditionNote: condition));
+    await _run(
+      () => widget.existing == null
+          ? repository.addItem(
+              widget.roomId,
+              name: name,
+              quantity: quantity,
+              conditionNote: condition,
+            )
+          : repository.updateItem(
+              widget.existing!.id,
+              name: name,
+              quantity: quantity,
+              conditionNote: condition,
+            ),
+    );
   }
 
   @override
@@ -533,8 +576,10 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isEdit ? 'Edit item' : 'Add item',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              isEdit ? 'Edit item' : 'Add item',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 16),
             LabeledTextField(
               label: 'Item',
@@ -542,8 +587,9 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
               hint: 'e.g. Electric fan',
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Item name is required' : null,
+              validator: (v) => v == null || v.trim().isEmpty
+                  ? 'Item name is required'
+                  : null,
             ),
             const SizedBox(height: 16),
             LabeledTextField(
@@ -569,10 +615,9 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
               const SizedBox(height: 12),
               Text(
                 _error!,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium!
-                    .copyWith(color: context.colors.danger),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium!.copyWith(color: context.colors.danger),
               ),
             ],
             const SizedBox(height: 24),
@@ -583,12 +628,24 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
             if (isEdit)
               TextButton(
                 style: TextButton.styleFrom(
-                    foregroundColor: context.colors.danger),
+                  foregroundColor: context.colors.danger,
+                ),
                 onPressed: _saving
                     ? null
-                    : () => _run(() => ref
-                        .read(roomsRepositoryProvider)
-                        .removeItem(widget.existing!.id)),
+                    : () async {
+                        // Same confirm as the swipe path (DESIGN.md:
+                        // destructive actions always confirm).
+                        final confirmed = await confirmRemoveItemDialog(
+                          context,
+                          widget.existing!.name,
+                        );
+                        if (!confirmed) return;
+                        await _run(
+                          () => ref
+                              .read(roomsRepositoryProvider)
+                              .removeItem(widget.existing!.id),
+                        );
+                      },
                 child: const Text('Remove item'),
               ),
           ],

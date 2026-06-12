@@ -93,7 +93,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final location = state.matchedLocation;
       final onAuthScreen = location == '/login' || location == '/register';
 
-      if (auth.isLoading) return location == '/splash' ? null : '/splash';
+      // Stay put on auth screens while a login/register attempt is in
+      // flight, so a failure can show its inline error on the same screen.
+      if (auth.isLoading) {
+        return onAuthScreen || location == '/splash' ? null : '/splash';
+      }
 
       final user = auth.valueOrNull;
       if (user == null) return onAuthScreen ? null : '/login';

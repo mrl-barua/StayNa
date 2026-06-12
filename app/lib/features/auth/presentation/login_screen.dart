@@ -28,6 +28,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _submit() async {
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
@@ -79,6 +83,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
+                        onChanged: _clearError,
                         validator: (v) => v == null || !v.contains('@')
                             ? 'Enter a valid email address'
                             : null,
@@ -90,6 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         obscureText: !_showPassword,
                         textInputAction: TextInputAction.done,
                         autofillHints: const [AutofillHints.password],
+                        onChanged: _clearError,
                         onFieldSubmitted: (_) => _submit(),
                         validator: (v) => v == null || v.isEmpty
                             ? 'Enter your password'

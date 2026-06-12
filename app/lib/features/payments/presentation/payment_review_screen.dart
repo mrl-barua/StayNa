@@ -1,0 +1,270 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formats.dart';
+import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/labeled_text_field.dart';
+import '../../bills/domain/models.dart';
+import '../../bills/presentation/widgets/badges.dart';
+import '../application/payments_providers.dart';
+import '../data/payments_repository.dart';
+import '../domain/models.dart';
+
+class PaymentReviewScreen extends ConsumerStatefulWidget {
+  const PaymentReviewScreen({super.key, this.payment});
+
+  final PaymentReview? payment;
+
+  @override
+  ConsumerState<PaymentReviewScreen> createState() =>
+      _PaymentReviewScreenState();
+}
+
+class _PaymentReviewScreenState extends ConsumerState<PaymentReviewScreen> {
+  bool _busy = false;
+
+  Future<void> _decide(Future<void> Function() action, String message) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      ref.invalidate(ownerPaymentsProvider);
+      if (mounted) {
+        context.pop();
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    }
+  }
+
+  Future<void> _accept(PaymentReview payment) {
+    return _decide(
+      () => ref.read(paymentsRepositoryProvider).accept(payment.id),
+      'Payment accepted',
+    );
+  }
+
+  Future<void> _openRejectSheet(PaymentReview payment) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => const _RejectReasonSheet(),
+    );
+    if (reason == null || !mounted) return;
+    await _decide(
+      () => ref
+          .read(paymentsRepositoryProvider)
+          .reject(payment.id, reason: reason),
+      'Payment rejected',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final payment = widget.payment;
+    if (payment == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Payment')),
+        body: const EmptyStateView(
+          icon: Icons.payments_outlined,
+          title: 'Payment not found',
+          message: 'Open this payment from the Payments tab.',
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Review payment')),
+      body: ListView(
+        children: [
+          GestureDetector(
+            onTap: () => showAuthImageViewer(context, payment.proofPath),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: AuthImage(path: payment.proofPath),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                Text(formatPeso(payment.amount),
+                    style: theme.textTheme.headlineMedium),
+                const SizedBox(width: 12),
+                paymentStatusBadge(context, payment.status),
+              ],
+            ),
+          ),
+          if (payment.status == PaymentStatus.rejected &&
+              payment.rejectReason != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                payment.rejectReason!,
+                style: theme.textTheme.bodyMedium!
+                    .copyWith(color: colors.danger),
+              ),
+            ),
+          const SectionHeader(title: 'Details'),
+          _DetailRow(label: 'Tenant', value: payment.tenantName),
+          _DetailRow(
+              label: 'Room',
+              value: '${payment.roomName}, ${payment.houseName}'),
+          _DetailRow(
+            label: 'Bill',
+            value: '${payment.billDescription} '
+                '(${formatPeso(payment.billAmount)})',
+          ),
+          _DetailRow(
+              label: 'Bill due', value: formatDate(payment.billDueDate)),
+          _DetailRow(
+              label: 'Submitted', value: formatDate(payment.createdAt)),
+          if (payment.decidedAt != null)
+            _DetailRow(
+                label: 'Decided', value: formatDate(payment.decidedAt!)),
+          const SizedBox(height: 24),
+        ],
+      ),
+      bottomNavigationBar: payment.isPending
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed:
+                            _busy ? null : () => _openRejectSheet(payment),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.danger,
+                        ),
+                        child: const Text('Reject…'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _busy ? null : () => _accept(payment),
+                        child: _busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Accept'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium!
+                  .copyWith(color: context.colors.textSecondary),
+            ),
+          ),
+          Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rejection requires a reason shown to the tenant (DESIGN.md).
+class _RejectReasonSheet extends StatefulWidget {
+  const _RejectReasonSheet();
+
+  @override
+  State<_RejectReasonSheet> createState() => _RejectReasonSheetState();
+}
+
+class _RejectReasonSheetState extends State<_RejectReasonSheet> {
+  final _reason = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final reason = _reason.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'A reason is required — the tenant will see it');
+      return;
+    }
+    Navigator.pop(context, reason);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LabeledTextField(
+              label: 'Why is this payment rejected?',
+              controller: _reason,
+              hint: 'e.g. Amount on the receipt does not match',
+              errorText: _error,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _confirm(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _confirm,
+              style: FilledButton.styleFrom(
+                backgroundColor: context.colors.danger,
+              ),
+              child: const Text('Reject payment'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

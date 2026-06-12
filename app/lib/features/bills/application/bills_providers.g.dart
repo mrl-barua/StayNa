@@ -1,0 +1,178 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'bills_providers.dart';
+
+// **************************************************************************
+// RiverpodGenerator
+// **************************************************************************
+
+String _$myBillsHash() => r'19e6ccb94055efd5500f84dd6eff1e93d9e7d9ab';
+
+/// All of the logged-in tenant's bills, newest due date first.
+///
+/// Copied from [myBills].
+@ProviderFor(myBills)
+final myBillsProvider = AutoDisposeFutureProvider<List<Bill>>.internal(
+  myBills,
+  name: r'myBillsProvider',
+  debugGetCreateSourceHash:
+      const bool.fromEnvironment('dart.vm.product') ? null : _$myBillsHash,
+  dependencies: null,
+  allTransitiveDependencies: null,
+);
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef MyBillsRef = AutoDisposeFutureProviderRef<List<Bill>>;
+String _$billDetailHash() => r'21b6fb54f053f3dcff9b52a4cd226d82b8f90f57';
+
+/// Copied from Dart SDK
+class _SystemHash {
+  _SystemHash._();
+
+  static int combine(int hash, int value) {
+    // ignore: parameter_assignments
+    hash = 0x1fffffff & (hash + value);
+    // ignore: parameter_assignments
+    hash = 0x1fffffff & (hash + ((0x0007ffff & hash) << 10));
+    return hash ^ (hash >> 6);
+  }
+
+  static int finish(int hash) {
+    // ignore: parameter_assignments
+    hash = 0x1fffffff & (hash + ((0x03ffffff & hash) << 3));
+    // ignore: parameter_assignments
+    hash = hash ^ (hash >> 11);
+    return 0x1fffffff & (hash + ((0x00003fff & hash) << 15));
+  }
+}
+
+/// See also [billDetail].
+@ProviderFor(billDetail)
+const billDetailProvider = BillDetailFamily();
+
+/// See also [billDetail].
+class BillDetailFamily extends Family<AsyncValue<Bill>> {
+  /// See also [billDetail].
+  const BillDetailFamily();
+
+  /// See also [billDetail].
+  BillDetailProvider call(
+    String billId,
+  ) {
+    return BillDetailProvider(
+      billId,
+    );
+  }
+
+  @override
+  BillDetailProvider getProviderOverride(
+    covariant BillDetailProvider provider,
+  ) {
+    return call(
+      provider.billId,
+    );
+  }
+
+  static const Iterable<ProviderOrFamily>? _dependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get dependencies => _dependencies;
+
+  static const Iterable<ProviderOrFamily>? _allTransitiveDependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get allTransitiveDependencies =>
+      _allTransitiveDependencies;
+
+  @override
+  String? get name => r'billDetailProvider';
+}
+
+/// See also [billDetail].
+class BillDetailProvider extends AutoDisposeFutureProvider<Bill> {
+  /// See also [billDetail].
+  BillDetailProvider(
+    String billId,
+  ) : this._internal(
+          (ref) => billDetail(
+            ref as BillDetailRef,
+            billId,
+          ),
+          from: billDetailProvider,
+          name: r'billDetailProvider',
+          debugGetCreateSourceHash:
+              const bool.fromEnvironment('dart.vm.product')
+                  ? null
+                  : _$billDetailHash,
+          dependencies: BillDetailFamily._dependencies,
+          allTransitiveDependencies:
+              BillDetailFamily._allTransitiveDependencies,
+          billId: billId,
+        );
+
+  BillDetailProvider._internal(
+    super._createNotifier, {
+    required super.name,
+    required super.dependencies,
+    required super.allTransitiveDependencies,
+    required super.debugGetCreateSourceHash,
+    required super.from,
+    required this.billId,
+  }) : super.internal();
+
+  final String billId;
+
+  @override
+  Override overrideWith(
+    FutureOr<Bill> Function(BillDetailRef provider) create,
+  ) {
+    return ProviderOverride(
+      origin: this,
+      override: BillDetailProvider._internal(
+        (ref) => create(ref as BillDetailRef),
+        from: from,
+        name: null,
+        dependencies: null,
+        allTransitiveDependencies: null,
+        debugGetCreateSourceHash: null,
+        billId: billId,
+      ),
+    );
+  }
+
+  @override
+  AutoDisposeFutureProviderElement<Bill> createElement() {
+    return _BillDetailProviderElement(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is BillDetailProvider && other.billId == billId;
+  }
+
+  @override
+  int get hashCode {
+    var hash = _SystemHash.combine(0, runtimeType.hashCode);
+    hash = _SystemHash.combine(hash, billId.hashCode);
+
+    return _SystemHash.finish(hash);
+  }
+}
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+mixin BillDetailRef on AutoDisposeFutureProviderRef<Bill> {
+  /// The parameter `billId` of this provider.
+  String get billId;
+}
+
+class _BillDetailProviderElement extends AutoDisposeFutureProviderElement<Bill>
+    with BillDetailRef {
+  _BillDetailProviderElement(super.provider);
+
+  @override
+  String get billId => (origin as BillDetailProvider).billId;
+}
+// ignore_for_file: type=lint
+// ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

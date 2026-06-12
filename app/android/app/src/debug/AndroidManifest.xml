@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds talk to the dev API over plain http (LAN IP / emulator
+         loopback); Android 9+ blocks cleartext unless opted in. Debug only —
+         release stays HTTPS-only. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

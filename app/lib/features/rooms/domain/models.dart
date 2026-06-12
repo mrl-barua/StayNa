@@ -1,0 +1,188 @@
+import '../../../core/utils/formats.dart';
+
+class House {
+  const House({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.roomCount,
+    required this.totalCapacity,
+    required this.occupiedSlots,
+  });
+
+  factory House.fromJson(Map<String, dynamic> json) => House(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        address: json['address'] as String,
+        roomCount: (json['roomCount'] ?? 0) as int,
+        totalCapacity: (json['totalCapacity'] ?? 0) as int,
+        occupiedSlots: (json['occupiedSlots'] ?? 0) as int,
+      );
+
+  final String id;
+  final String name;
+  final String address;
+  final int roomCount;
+  final int totalCapacity;
+  final int occupiedSlots;
+}
+
+class RoomSummary {
+  const RoomSummary({
+    required this.id,
+    required this.houseId,
+    required this.name,
+    required this.capacity,
+    required this.monthlyRate,
+    required this.occupied,
+    this.notes,
+  });
+
+  factory RoomSummary.fromJson(Map<String, dynamic> json) => RoomSummary(
+        id: json['id'] as String,
+        houseId: json['houseId'] as String,
+        name: json['name'] as String,
+        capacity: json['capacity'] as int,
+        monthlyRate: parseDecimal(json['monthlyRate']),
+        occupied: (json['occupied'] ?? 0) as int,
+        notes: json['notes'] as String?,
+      );
+
+  final String id;
+  final String houseId;
+  final String name;
+  final int capacity;
+  final double monthlyRate;
+  final int occupied;
+  final String? notes;
+
+  int get freeSlots => capacity - occupied;
+  bool get isFull => freeSlots <= 0;
+}
+
+class RoomItem {
+  const RoomItem({
+    required this.id,
+    required this.name,
+    required this.quantity,
+    this.conditionNote,
+  });
+
+  factory RoomItem.fromJson(Map<String, dynamic> json) => RoomItem(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        quantity: json['quantity'] as int,
+        conditionNote: json['conditionNote'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final int quantity;
+  final String? conditionNote;
+}
+
+class Invite {
+  const Invite({required this.code, required this.expiresAt});
+
+  factory Invite.fromJson(Map<String, dynamic> json) => Invite(
+        code: json['code'] as String,
+        expiresAt: DateTime.parse(json['expiresAt'] as String),
+      );
+
+  final String code;
+  final DateTime expiresAt;
+
+  bool get isExpired => expiresAt.isBefore(DateTime.now());
+}
+
+enum TenancyStatus {
+  invited,
+  active,
+  archived;
+
+  static TenancyStatus fromApi(String value) => switch (value) {
+        'INVITED' => TenancyStatus.invited,
+        'ACTIVE' => TenancyStatus.active,
+        _ => TenancyStatus.archived,
+      };
+}
+
+class Tenancy {
+  const Tenancy({
+    required this.id,
+    required this.roomId,
+    required this.tenantName,
+    required this.monthlyRent,
+    required this.dueDay,
+    required this.moveIn,
+    required this.depositHeld,
+    required this.advanceHeld,
+    required this.status,
+    this.userEmail,
+    this.activeInvite,
+  });
+
+  factory Tenancy.fromJson(Map<String, dynamic> json) => Tenancy(
+        id: json['id'] as String,
+        roomId: json['roomId'] as String,
+        tenantName: json['tenantName'] as String,
+        monthlyRent: parseDecimal(json['monthlyRent']),
+        dueDay: json['dueDay'] as int,
+        moveIn: DateTime.parse(json['moveIn'] as String),
+        depositHeld: parseDecimal(json['depositHeld'] ?? 0),
+        advanceHeld: parseDecimal(json['advanceHeld'] ?? 0),
+        status: TenancyStatus.fromApi(json['status'] as String),
+        userEmail: (json['user'] as Map<String, dynamic>?)?['email'] as String?,
+        activeInvite: json['activeInvite'] == null
+            ? null
+            : Invite.fromJson(json['activeInvite'] as Map<String, dynamic>),
+      );
+
+  final String id;
+  final String roomId;
+  final String tenantName;
+  final double monthlyRent;
+  final int dueDay;
+  final DateTime moveIn;
+  final double depositHeld;
+  final double advanceHeld;
+  final TenancyStatus status;
+  final String? userEmail;
+  final Invite? activeInvite;
+}
+
+class RoomDetail {
+  const RoomDetail({
+    required this.room,
+    required this.houseName,
+    required this.items,
+    required this.tenancies,
+  });
+
+  factory RoomDetail.fromJson(Map<String, dynamic> json) => RoomDetail(
+        room: RoomSummary.fromJson(json),
+        houseName:
+            (json['house'] as Map<String, dynamic>?)?['name'] as String? ?? '',
+        items: [
+          for (final item in (json['items'] as List? ?? []))
+            RoomItem.fromJson(item as Map<String, dynamic>),
+        ],
+        tenancies: [
+          for (final t in (json['tenancies'] as List? ?? []))
+            Tenancy.fromJson(t as Map<String, dynamic>),
+        ],
+      );
+
+  final RoomSummary room;
+  final String houseName;
+  final List<RoomItem> items;
+  final List<Tenancy> tenancies;
+}
+
+/// A house together with its rooms, for the grouped Rooms tab.
+class HouseWithRooms {
+  const HouseWithRooms({required this.house, required this.rooms});
+
+  final House house;
+  final List<RoomSummary> rooms;
+}

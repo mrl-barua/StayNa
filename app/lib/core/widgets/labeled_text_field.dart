@@ -20,6 +20,7 @@ class LabeledTextField extends StatelessWidget {
     this.validator,
     this.onFieldSubmitted,
     this.textCapitalization = TextCapitalization.none,
+    this.maxLines = 1,
   });
 
   final String label;
@@ -35,6 +36,7 @@ class LabeledTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final void Function(String)? onFieldSubmitted;
   final TextCapitalization textCapitalization;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,7 @@ class LabeledTextField extends StatelessWidget {
           validator: validator,
           onFieldSubmitted: onFieldSubmitted,
           textCapitalization: textCapitalization,
+          maxLines: maxLines,
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: hint,

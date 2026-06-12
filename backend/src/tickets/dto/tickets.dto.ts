@@ -1,0 +1,40 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { TicketCategory, TicketStatus } from '@prisma/client';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+
+export class CreateTicketDto {
+  @ApiProperty({ enum: TicketCategory, example: TicketCategory.MAINTENANCE })
+  @IsEnum(TicketCategory)
+  category: TicketCategory;
+
+  @ApiProperty({ example: 'Leaking faucet in the bathroom' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  title: string;
+
+  @ApiProperty({ example: 'The cold-water faucet drips constantly since Monday.' })
+  @IsString()
+  @IsNotEmpty()
+  description: string;
+}
+
+export class UpdateTicketStatusDto {
+  @ApiProperty({ enum: TicketStatus, example: TicketStatus.IN_PROGRESS })
+  @IsEnum(TicketStatus)
+  status: TicketStatus;
+}
+
+export class AddCommentDto {
+  @ApiProperty({ example: 'Plumber is scheduled for Saturday morning.' })
+  @IsString()
+  @IsNotEmpty()
+  body: string;
+}
+
+export class ListTicketsQueryDto {
+  @ApiProperty({ required: false, enum: TicketStatus })
+  @IsOptional()
+  @IsEnum(TicketStatus)
+  status?: TicketStatus;
+}

@@ -1,0 +1,96 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+
+export class CreateRoomDto {
+  @ApiProperty({ example: 'Room 2A' })
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @ApiProperty({ minimum: 1, maximum: 20, example: 2 })
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  capacity: number;
+
+  @ApiProperty({ example: 4500, description: 'Default rent for new tenancies (₱)' })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  monthlyRate: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class UpdateRoomDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  name?: string;
+
+  @ApiProperty({ required: false, minimum: 1, maximum: 20 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  capacity?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  monthlyRate?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class CreateRoomItemDto {
+  @ApiProperty({ example: 'Bed frame' })
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @ApiProperty({ minimum: 1, example: 1 })
+  @IsInt()
+  @Min(1)
+  quantity: number;
+
+  @ApiProperty({ required: false, example: 'Slight scratch on headboard' })
+  @IsOptional()
+  @IsString()
+  conditionNote?: string;
+}
+
+export class UpdateRoomItemDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  name?: string;
+
+  @ApiProperty({ required: false, minimum: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  quantity?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  conditionNote?: string;
+}

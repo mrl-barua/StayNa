@@ -6,7 +6,25 @@ import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
+import '../../features/bills/domain/models.dart';
+import '../../features/bills/presentation/bill_detail_screen.dart';
+import '../../features/bills/presentation/bills_screen.dart';
+import '../../features/bills/presentation/submit_payment_screen.dart';
+import '../../features/my_room/presentation/my_room_screen.dart';
+import '../../features/payments/domain/models.dart';
+import '../../features/payments/presentation/payment_review_screen.dart';
+import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/rooms/domain/models.dart';
+import '../../features/rooms/presentation/house_form_screen.dart';
+import '../../features/rooms/presentation/room_detail_screen.dart';
+import '../../features/rooms/presentation/room_form_screen.dart';
+import '../../features/rooms/presentation/rooms_screen.dart';
+import '../../features/rooms/presentation/tenant_form_screen.dart';
+import '../../features/tickets/presentation/new_ticket_screen.dart';
+import '../../features/tickets/presentation/owner_tickets_screen.dart';
+import '../../features/tickets/presentation/ticket_detail_screen.dart';
+import '../../features/tickets/presentation/tickets_screen.dart';
 import '../widgets/placeholder_screen.dart';
 import 'role_shell.dart';
 
@@ -106,15 +124,60 @@ final routerProvider = Provider<GoRouter>((ref) {
             RoleShell(navigationShell: navigationShell, tabs: _tenantTabs),
         branches: [
           StatefulShellBranch(routes: [
-            _placeholderRoute('/t/home', 'My Room', Icons.home_outlined),
+            GoRoute(
+              path: '/t/home',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: MyRoomScreen()),
+            ),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/t/bills', 'Bills', Icons.receipt_long_outlined),
+            GoRoute(
+              path: '/t/bills',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: BillsScreen()),
+              routes: [
+                GoRoute(
+                  path: 'bill/:billId',
+                  builder: (context, state) => BillDetailScreen(
+                    billId: state.pathParameters['billId']!,
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'pay',
+                      pageBuilder: (context, state) => MaterialPage(
+                        fullscreenDialog: true,
+                        child: SubmitPaymentScreen(
+                          billId: state.pathParameters['billId']!,
+                          bill: state.extra as Bill?,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/t/tickets', 'Tickets', Icons.support_agent_outlined),
+            GoRoute(
+              path: '/t/tickets',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: TicketsScreen()),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  pageBuilder: (context, state) => const MaterialPage(
+                    fullscreenDialog: true,
+                    child: NewTicketScreen(),
+                  ),
+                ),
+                GoRoute(
+                  path: 'ticket/:ticketId',
+                  builder: (context, state) => TicketDetailScreen(
+                    ticketId: state.pathParameters['ticketId']!,
+                  ),
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             _placeholderRoute(
@@ -138,16 +201,82 @@ final routerProvider = Provider<GoRouter>((ref) {
                 '/o/dashboard', 'Dashboard', Icons.space_dashboard_outlined),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/o/rooms', 'Rooms', Icons.meeting_room_outlined),
+            GoRoute(
+              path: '/o/rooms',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: RoomsScreen()),
+              routes: [
+                GoRoute(
+                  path: 'new-house',
+                  builder: (context, state) =>
+                      HouseFormScreen(existing: state.extra as House?),
+                ),
+                GoRoute(
+                  path: 'new-room',
+                  builder: (context, state) => RoomFormScreen(
+                    houseId: state.uri.queryParameters['houseId'],
+                  ),
+                ),
+                GoRoute(
+                  path: 'room/:roomId',
+                  builder: (context, state) => RoomDetailScreen(
+                    roomId: state.pathParameters['roomId']!,
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'edit',
+                      builder: (context, state) => RoomFormScreen(
+                        existing: state.extra as RoomSummary?,
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'add-tenant',
+                      builder: (context, state) => TenantFormScreen(
+                        roomId: state.pathParameters['roomId']!,
+                        room: state.extra as RoomSummary?,
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'tenancy/:tenancyId/edit',
+                      builder: (context, state) => TenantFormScreen(
+                        roomId: state.pathParameters['roomId']!,
+                        existing: state.extra as Tenancy?,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/o/payments', 'Payments', Icons.payments_outlined),
+            GoRoute(
+              path: '/o/payments',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: PaymentsScreen()),
+              routes: [
+                GoRoute(
+                  path: 'review/:paymentId',
+                  builder: (context, state) => PaymentReviewScreen(
+                    payment: state.extra as PaymentReview?,
+                  ),
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/o/tickets', 'Tickets', Icons.support_agent_outlined),
+            GoRoute(
+              path: '/o/tickets',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: OwnerTicketsScreen()),
+              routes: [
+                GoRoute(
+                  path: 'ticket/:ticketId',
+                  builder: (context, state) => TicketDetailScreen(
+                    ticketId: state.pathParameters['ticketId']!,
+                  ),
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(

@@ -1,0 +1,79 @@
+import '../../../core/utils/formats.dart';
+import '../../rooms/domain/models.dart' show RoomItem;
+
+/// The tenant's own tenancy + room, from GET /tenancies/me.
+class MyRoom {
+  const MyRoom({
+    required this.monthlyRent,
+    required this.dueDay,
+    required this.moveIn,
+    required this.depositHeld,
+    required this.advanceHeld,
+    required this.roomName,
+    required this.houseName,
+    required this.houseAddress,
+    required this.capacity,
+    required this.occupied,
+    required this.items,
+    this.notes,
+  });
+
+  factory MyRoom.fromJson(Map<String, dynamic> json) {
+    final room = json['room'] as Map<String, dynamic>;
+    return MyRoom(
+      monthlyRent: parseDecimal(json['monthlyRent']),
+      dueDay: json['dueDay'] as int,
+      moveIn: DateTime.parse(json['moveIn'] as String),
+      depositHeld: parseDecimal(json['depositHeld'] ?? 0),
+      advanceHeld: parseDecimal(json['advanceHeld'] ?? 0),
+      roomName: room['name'] as String,
+      houseName: room['houseName'] as String? ?? '',
+      houseAddress: room['houseAddress'] as String? ?? '',
+      capacity: room['capacity'] as int,
+      occupied: (room['occupied'] ?? 0) as int,
+      notes: room['notes'] as String?,
+      items: [
+        for (final item in (room['items'] as List? ?? []))
+          RoomItem.fromJson(item as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  final double monthlyRent;
+  final int dueDay;
+  final DateTime moveIn;
+  final double depositHeld;
+  final double advanceHeld;
+  final String roomName;
+  final String houseName;
+  final String houseAddress;
+  final int capacity;
+  final int occupied;
+  final String? notes;
+  final List<RoomItem> items;
+}
+
+/// A room with free slots, as shown to tenants (availability + price only).
+class Vacancy {
+  const Vacancy({
+    required this.name,
+    required this.houseName,
+    required this.capacity,
+    required this.freeSlots,
+    required this.monthlyRate,
+  });
+
+  factory Vacancy.fromJson(Map<String, dynamic> json) => Vacancy(
+        name: json['name'] as String,
+        houseName: json['houseName'] as String? ?? '',
+        capacity: json['capacity'] as int,
+        freeSlots: json['freeSlots'] as int,
+        monthlyRate: parseDecimal(json['monthlyRate']),
+      );
+
+  final String name;
+  final String houseName;
+  final int capacity;
+  final int freeSlots;
+  final double monthlyRate;
+}

@@ -1,0 +1,103 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+import { TenancyStatus } from '@prisma/client';
+
+export class CreateTenancyDto {
+  @ApiProperty({ example: 'Juan Dela Cruz' })
+  @IsString()
+  @IsNotEmpty()
+  tenantName: string;
+
+  @ApiProperty({ example: 4500 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  monthlyRent: number;
+
+  @ApiProperty({ minimum: 1, maximum: 28, example: 5 })
+  @IsInt()
+  @Min(1)
+  @Max(28)
+  dueDay: number;
+
+  @ApiProperty({ example: '2026-07-01', description: 'Move-in date (ISO date)' })
+  @IsDateString()
+  moveIn: string;
+
+  @ApiProperty({ required: false, example: 4500 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  depositHeld?: number;
+
+  @ApiProperty({ required: false, example: 4500 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  advanceHeld?: number;
+}
+
+export class UpdateTenancyDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  tenantName?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  monthlyRent?: number;
+
+  @ApiProperty({ required: false, minimum: 1, maximum: 28 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(28)
+  dueDay?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  depositHeld?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  advanceHeld?: number;
+}
+
+export class ArchiveTenancyDto {
+  @ApiProperty({ required: false, example: '2026-08-31' })
+  @IsOptional()
+  @IsDateString()
+  moveOut?: string;
+
+  @ApiProperty({
+    required: false,
+    example: 'Deposit returned in cash, minus ₱500 for broken chair',
+  })
+  @IsOptional()
+  @IsString()
+  moveOutNote?: string;
+}
+
+export class ListTenanciesQueryDto {
+  @ApiProperty({ required: false, enum: TenancyStatus })
+  @IsOptional()
+  @IsEnum(TenancyStatus)
+  status?: TenancyStatus;
+}

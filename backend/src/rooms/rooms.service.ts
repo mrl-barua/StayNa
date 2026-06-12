@@ -1,0 +1,201 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { HousesService } from '../houses/houses.service';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  CreateRoomDto,
+  CreateRoomItemDto,
+  UpdateRoomDto,
+  UpdateRoomItemDto,
+} from './dto/rooms.dto';
+
+const OCCUPYING = { status: { not: 'ARCHIVED' as const } };
+
+@Injectable()
+export class RoomsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly housesService: HousesService,
+  ) {}
+
+  async create(ownerId: string, houseId: string, dto: CreateRoomDto) {
+    await this.housesService.assertOwned(ownerId, houseId);
+    try {
+      return await this.prisma.room.create({
+        data: {
+          houseId,
+          name: dto.name,
+          capacity: dto.capacity,
+          monthlyRate: new Prisma.Decimal(dto.monthlyRate),
+          notes: dto.notes,
+        },
+      });
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A room with this name already exists in this house',
+        );
+      }
+      throw e;
+    }
+  }
+
+  async listByHouse(ownerId: string, houseId: string) {
+    await this.housesService.assertOwned(ownerId, houseId);
+    const rooms = await this.prisma.room.findMany({
+      where: { houseId, archivedAt: null },
+      orderBy: { name: 'asc' },
+      include: {
+        _count: { select: { tenancies: { where: OCCUPYING } } },
+      },
+    });
+    return rooms.map(({ _count, ...room }) => ({
+      ...room,
+      occupied: _count.tenancies,
+    }));
+  }
+
+  async detail(ownerId: string, roomId: string) {
+    const room = await this.prisma.room.findFirst({
+      where: { id: roomId, house: { ownerId } },
+      include: {
+        house: { select: { id: true, name: true } },
+        items: { orderBy: { createdAt: 'asc' } },
+        tenancies: {
+          where: OCCUPYING,
+          orderBy: { createdAt: 'asc' },
+          include: {
+            user: { select: { id: true, email: true, name: true } },
+            invites: {
+              where: { usedAt: null, expiresAt: { gt: new Date() } },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const { tenancies, ...rest } = room;
+    return {
+      ...rest,
+      occupied: tenancies.length,
+      tenancies: tenancies.map(({ invites, ...t }) => ({
+        ...t,
+        activeInvite: invites[0] ?? null,
+      })),
+    };
+  }
+
+  async update(ownerId: string, roomId: string, dto: UpdateRoomDto) {
+    await this.assertOwned(ownerId, roomId);
+    try {
+      return await this.prisma.room.update({
+        where: { id: roomId },
+        data: {
+          ...dto,
+          monthlyRate:
+            dto.monthlyRate !== undefined
+              ? new Prisma.Decimal(dto.monthlyRate)
+              : undefined,
+        },
+      });
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A room with this name already exists in this house',
+        );
+      }
+      throw e;
+    }
+  }
+
+  async archive(ownerId: string, roomId: string) {
+    await this.assertOwned(ownerId, roomId);
+    const occupants = await this.prisma.tenancy.count({
+      where: { roomId, ...OCCUPYING },
+    });
+    if (occupants > 0) {
+      throw new ConflictException(
+        'Move out all tenants before archiving this room',
+      );
+    }
+    return this.prisma.room.update({
+      where: { id: roomId },
+      data: { archivedAt: new Date() },
+    });
+  }
+
+  /** Rooms with a free slot, excluding the tenant's own room. Price + availability only. */
+  async vacancies(tenantUserId: string) {
+    const myTenancy = await this.prisma.tenancy.findFirst({
+      where: { userId: tenantUserId, status: 'ACTIVE' },
+      select: { roomId: true },
+    });
+
+    const rooms = await this.prisma.room.findMany({
+      where: {
+        archivedAt: null,
+        ...(myTenancy ? { id: { not: myTenancy.roomId } } : {}),
+      },
+      orderBy: { name: 'asc' },
+      include: {
+        house: { select: { name: true } },
+        _count: { select: { tenancies: { where: OCCUPYING } } },
+      },
+    });
+
+    return rooms
+      .filter((r) => r._count.tenancies < r.capacity)
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        houseName: r.house.name,
+        capacity: r.capacity,
+        freeSlots: r.capacity - r._count.tenancies,
+        monthlyRate: r.monthlyRate,
+      }));
+  }
+
+  async addItem(ownerId: string, roomId: string, dto: CreateRoomItemDto) {
+    await this.assertOwned(ownerId, roomId);
+    return this.prisma.roomItem.create({ data: { roomId, ...dto } });
+  }
+
+  async updateItem(ownerId: string, itemId: string, dto: UpdateRoomItemDto) {
+    await this.assertItemOwned(ownerId, itemId);
+    return this.prisma.roomItem.update({ where: { id: itemId }, data: dto });
+  }
+
+  async removeItem(ownerId: string, itemId: string) {
+    await this.assertItemOwned(ownerId, itemId);
+    await this.prisma.roomItem.delete({ where: { id: itemId } });
+  }
+
+  async assertOwned(ownerId: string, roomId: string) {
+    const room = await this.prisma.room.findFirst({
+      where: { id: roomId, house: { ownerId } },
+    });
+    if (!room) throw new NotFoundException('Room not found');
+    return room;
+  }
+
+  private async assertItemOwned(ownerId: string, itemId: string) {
+    const item = await this.prisma.roomItem.findFirst({
+      where: { id: itemId, room: { house: { ownerId } } },
+    });
+    if (!item) throw new NotFoundException('Room item not found');
+    return item;
+  }
+}

@@ -411,6 +411,38 @@ to S3 on a nightly cron, as in Step 9. Restore: `gunzip -c … | docker compose 
 
 ---
 
+## Admin web (owner management)
+
+A separate Next.js app (`admin/`) lets a super-admin create owners and hand over
+credentials. It's a thin frontend — it calls the same API and holds no secrets.
+
+### Backend side (one-time, on the API host)
+
+The `ADMIN` role + `User.active` column ship as a migration that the API
+container applies automatically on start (`prisma migrate deploy`). After
+redeploying the backend, create the first admin **inside the container**:
+
+```bash
+docker compose -f docker-compose.prod.yml exec api \
+  node dist/create-admin.js admin@yourdomain.com 'a-strong-password' 'Your Name'
+```
+
+(Idempotent — re-running updates the password and keeps the user an active admin.)
+
+### Frontend side (Vercel)
+
+1. **New Project** on Vercel → import `github.com/mrl-barua/StayNa`.
+2. **Root Directory:** `admin`.
+3. Framework preset **Next.js** (defaults are correct).
+4. **Environment Variable:** `API_BASE_URL = https://stayna.devmarl.tech`.
+5. Deploy. Use the `*.vercel.app` URL, or attach `admin.devmarl.tech` later
+   (Vercel → Project → Domains → CNAME `admin` → `cname.vercel-dns.com`).
+
+Sign in at the Vercel URL with the admin account from the step above. See
+`admin/README.md` for local development.
+
+---
+
 ## Alternatives (not covered step-by-step)
 
 - **Managed DB (Amazon RDS for PostgreSQL):** skip Step 3's Postgres install; set

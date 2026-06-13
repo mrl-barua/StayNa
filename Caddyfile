@@ -1,0 +1,10 @@
+# Caddy reverse proxy for the StayNa API (used by docker-compose.prod.yml).
+# {$DOMAIN} is read from the root .env. Caddy obtains & renews the TLS cert
+# automatically once the domain resolves to this server and 80/443 are open.
+
+{$DOMAIN} {
+	reverse_proxy api:3001
+	request_body {
+		max_size 12MB
+	}
+}

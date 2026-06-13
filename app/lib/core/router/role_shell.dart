@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/pill_nav_bar.dart';
+
 class ShellTab {
   const ShellTab({
     required this.label,
@@ -13,8 +15,11 @@ class ShellTab {
   final IconData selectedIcon;
 }
 
-/// Bottom-tab shell (MASTER.md navigation rules: max 5 tabs, icon + label,
-/// active = accent + filled icon, surface bar with hairline divider).
+/// Bottom-tab shell (MASTER.md navigation rules: max 5 tabs, floating pill
+/// nav — the selected tab expands into an accent pill with its label, the
+/// rest are icon-only with tooltips/semantics). `extendBody` lets content
+/// scroll behind the floating bar; scrollables with explicit padding add
+/// `navBarInset` so nothing ends hidden under it.
 class RoleShell extends StatelessWidget {
   const RoleShell({
     super.key,
@@ -28,32 +33,22 @@ class RoleShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       body: navigationShell,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: Theme.of(context).dividerColor,
-              width: 0.5,
+      bottomNavigationBar: PillNavBar(
+        selectedIndex: navigationShell.currentIndex,
+        onSelect: (index) => navigationShell.goBranch(
+          index,
+          initialLocation: index == navigationShell.currentIndex,
+        ),
+        items: [
+          for (final tab in tabs)
+            PillNavItem(
+              label: tab.label,
+              icon: tab.icon,
+              selectedIcon: tab.selectedIcon,
             ),
-          ),
-        ),
-        child: NavigationBar(
-          selectedIndex: navigationShell.currentIndex,
-          onDestinationSelected: (index) => navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          ),
-          destinations: [
-            for (final tab in tabs)
-              NavigationDestination(
-                icon: Icon(tab.icon),
-                selectedIcon: Icon(tab.selectedIcon),
-                label: tab.label,
-                tooltip: tab.label,
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

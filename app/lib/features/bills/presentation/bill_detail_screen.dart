@@ -32,19 +32,39 @@ class BillDetailScreen extends ConsumerWidget {
           onRefresh: () => ref.refresh(billDetailProvider(billId).future),
           child: ListView(
             children: [
-              _BillHeader(bill: bill),
-              const SectionHeader(title: 'Payment history'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: _BillSummaryCard(bill: bill),
+              ),
+              const SectionHeader(title: 'Details'),
+              _DetailRow(
+                label: 'Type',
+                value: bill.isRent ? 'Monthly rent' : 'Other charge',
+              ),
+              _DetailRow(
+                label: 'Billed amount',
+                value: formatPeso(bill.amount),
+                tabular: true,
+              ),
+              _DetailRow(label: 'Due date', value: formatDate(bill.dueDate)),
+              _DetailRow(
+                label: 'Payments submitted',
+                value: '${bill.payments.length}',
+                tabular: true,
+              ),
+              SectionHeader(
+                title: 'Payment history',
+                trailing: bill.payments.isEmpty
+                    ? null
+                    : Text(
+                        '${bill.payments.length}',
+                        style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                      ),
+              ),
               if (bill.payments.isEmpty)
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Text(
-                    'No payments submitted yet.',
-                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
-                  ),
-                )
+                const _NoPaymentsYet()
               else
                 for (final payment in bill.payments)
                   _PaymentRow(payment: payment),
@@ -54,15 +74,23 @@ class BillDetailScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: bill.valueOrNull?.isSettled == false
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: FilledButton(
-                  onPressed: () => context.push(
-                    '/t/bills/bill/$billId/pay',
-                    extra: bill.valueOrNull,
+          ? Container(
+              decoration: BoxDecoration(
+                color: context.colors.surface,
+                border: Border(
+                  top: BorderSide(color: context.colors.divider, width: 0.5),
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: FilledButton(
+                    onPressed: () => context.push(
+                      '/t/bills/bill/$billId/pay',
+                      extra: bill.valueOrNull,
+                    ),
+                    child: const Text('Submit payment'),
                   ),
-                  child: const Text('Submit payment'),
                 ),
               ),
             )
@@ -71,8 +99,10 @@ class BillDetailScreen extends ConsumerWidget {
   }
 }
 
-class _BillHeader extends StatelessWidget {
-  const _BillHeader({required this.bill});
+/// Hero card: identity row, headline amount, due status, and a flat
+/// segmented progress bar (paid / pending review / remaining) with legend.
+class _BillSummaryCard extends StatelessWidget {
+  const _BillSummaryCard({required this.bill});
 
   final Bill bill;
 
@@ -80,45 +110,299 @@ class _BillHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(bill.description, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(formatPeso(bill.amount),
-                  style: theme.textTheme.headlineMedium),
-              const SizedBox(width: 12),
-              billStatusBadge(context, bill.status),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Due ${formatDate(bill.dueDate)}',
-            style: theme.textTheme.bodyMedium!
-                .copyWith(color: colors.textSecondary),
-          ),
-          if (!bill.isSettled && bill.approvedTotal > 0) ...[
-            const SizedBox(height: 4),
+    final isDark = theme.brightness == Brightness.dark;
+
+    final (heroAmount, heroCaption) = switch (bill) {
+      Bill(isSettled: true) => (bill.amount, 'Paid in full'),
+      Bill(approvedTotal: > 0) => (
+          bill.remaining,
+          'Remaining of ${formatPeso(bill.amount)} total',
+        ),
+      _ => (bill.amount, 'Total due'),
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: colors.accent
+                        .withValues(alpha: isDark ? 0.20 : 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    bill.isRent
+                        ? Icons.home_outlined
+                        : Icons.receipt_long_outlined,
+                    color: colors.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(bill.description, style: theme.textTheme.titleLarge),
+                      Text(
+                        bill.isRent ? 'Rent bill' : 'One-time bill',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                billStatusBadge(context, bill.status),
+              ],
+            ),
+            const SizedBox(height: 20),
             Text(
-              '${formatPeso(bill.approvedTotal)} paid · '
-              '${formatPeso(bill.remaining)} remaining',
+              formatPeso(heroAmount),
+              style: theme.textTheme.displaySmall!.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              heroCaption,
               style: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
             ),
+            if (!bill.isSettled) ...[
+              const SizedBox(height: 12),
+              _DueChip(dueDate: bill.dueDate),
+            ],
+            if (bill.amount > 0) ...[
+              const SizedBox(height: 20),
+              _PaymentProgressBar(bill: bill),
+              const SizedBox(height: 12),
+              _LegendRow(
+                color: colors.success,
+                label: 'Paid',
+                amount: bill.approvedTotal,
+              ),
+              if (bill.pendingTotal > 0)
+                _LegendRow(
+                  color: colors.warning,
+                  label: 'Pending review',
+                  amount: bill.pendingTotal,
+                ),
+              if (!bill.isSettled && bill.remaining > 0)
+                _LegendRow(
+                  color: colors.textSecondary,
+                  label: 'Remaining',
+                  amount: bill.remaining,
+                ),
+            ],
           ],
-          if (bill.pendingTotal > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${formatPeso(bill.pendingTotal)} awaiting owner review',
-              style:
-                  theme.textTheme.bodyMedium!.copyWith(color: colors.warning),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Due in 3 days" / "2 days overdue" pill, colored by urgency.
+class _DueChip extends StatelessWidget {
+  const _DueChip({required this.dueDate});
+
+  final DateTime dueDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final days = DateUtils.dateOnly(dueDate)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
+    final (label, color) = switch (days) {
+      < 0 => (
+          '${-days} ${days == -1 ? 'day' : 'days'} overdue',
+          colors.danger,
+        ),
+      0 => ('Due today', colors.warning),
+      1 => ('Due tomorrow', colors.warning),
+      <= 3 => ('Due in $days days', colors.warning),
+      _ => ('Due in $days days', colors.textSecondary),
+    };
+    return Row(
+      children: [
+        Icon(Icons.event_outlined, size: 16, color: color),
+        const SizedBox(width: 6),
+        Text(
+          '$label · ${formatDate(dueDate)}',
+          style:
+              Theme.of(context).textTheme.labelMedium!.copyWith(color: color),
+        ),
+      ],
+    );
+  }
+}
+
+/// Flat segmented bar: paid (success) → pending (warning) → remaining
+/// (divider). Static by design — no width animation (MASTER motion rules).
+class _PaymentProgressBar extends StatelessWidget {
+  const _PaymentProgressBar({required this.bill});
+
+  final Bill bill;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final total = [
+      bill.amount,
+      bill.approvedTotal + bill.pendingTotal,
+    ].reduce((a, b) => a > b ? a : b);
+    final rest =
+        (total - bill.approvedTotal - bill.pendingTotal).clamp(0.0, total);
+
+    int flexOf(double part) => ((part / total) * 1000).round();
+
+    return Semantics(
+      label: 'Payment progress: ${formatPeso(bill.approvedTotal)} of '
+          '${formatPeso(bill.amount)} paid',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: SizedBox(
+          height: 8,
+          child: Row(
+            children: [
+              if (bill.approvedTotal > 0)
+                Expanded(
+                  flex: flexOf(bill.approvedTotal),
+                  child: ColoredBox(color: colors.success),
+                ),
+              if (bill.pendingTotal > 0)
+                Expanded(
+                  flex: flexOf(bill.pendingTotal),
+                  child: ColoredBox(color: colors.warning),
+                ),
+              if (rest > 0)
+                Expanded(
+                  flex: flexOf(rest),
+                  child: ColoredBox(color: colors.divider),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendRow extends StatelessWidget {
+  const _LegendRow({
+    required this.color,
+    required this.label,
+    required this.amount,
+  });
+
+  final Color color;
+  final String label;
+  final double amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium!
+                  .copyWith(color: context.colors.textSecondary),
             ),
-          ],
+          ),
+          Text(
+            formatPeso(amount),
+            style: theme.textTheme.labelMedium!.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Flat key-value row with hairline divider, IG settings-list style.
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.label,
+    required this.value,
+    this.tabular = false,
+  });
+
+  final String label;
+  final String value;
+  final bool tabular;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium!
+                      .copyWith(color: context.colors.textSecondary),
+                ),
+              ),
+              Text(
+                value,
+                style: theme.textTheme.labelMedium!.copyWith(
+                  fontFeatures: tabular
+                      ? const [FontFeature.tabularFigures()]
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 0.5, indent: 16, color: context.colors.divider),
+      ],
+    );
+  }
+}
+
+class _NoPaymentsYet extends StatelessWidget {
+  const _NoPaymentsYet();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: Column(
+        children: [
+          Icon(Icons.receipt_long_outlined,
+              size: 32, color: context.colors.textSecondary),
+          const SizedBox(height: 8),
+          Text('No payments yet', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'When you submit a payment, it appears here with its '
+            'review status.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
         ],
       ),
     );
@@ -134,6 +418,7 @@ class _PaymentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
+    final rejected = payment.status == PaymentStatus.rejected;
     return Column(
       children: [
         ListTile(
@@ -146,27 +431,48 @@ class _PaymentRow extends StatelessWidget {
               child: AuthImage(path: payment.proofPath),
             ),
           ),
-          title: Text(formatPeso(payment.amount),
-              style: theme.textTheme.titleMedium),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Submitted ${formatDate(payment.createdAt)}',
-                style: theme.textTheme.bodySmall!
-                    .copyWith(color: colors.textSecondary),
-              ),
-              if (payment.status == PaymentStatus.rejected &&
-                  payment.rejectReason != null)
-                Text(
-                  payment.rejectReason!,
-                  style:
-                      theme.textTheme.bodySmall!.copyWith(color: colors.danger),
-                ),
-            ],
+          title: Text(
+            formatPeso(payment.amount),
+            style: theme.textTheme.titleMedium!.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          subtitle: Text(
+            payment.decidedAt == null
+                ? 'Submitted ${formatRelativeDate(payment.createdAt)}'
+                : 'Submitted ${formatRelativeDate(payment.createdAt)} · '
+                    'Reviewed ${formatDate(payment.decidedAt!)}',
+            style: theme.textTheme.bodySmall!
+                .copyWith(color: colors.textSecondary),
           ),
           trailing: paymentStatusBadge(context, payment.status),
         ),
+        if (rejected && payment.rejectReason != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(72, 0, 16, 12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colors.danger.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: colors.danger),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      payment.rejectReason!,
+                      style: theme.textTheme.bodySmall!
+                          .copyWith(color: colors.danger),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
     );

@@ -16,6 +16,12 @@ StatusBadge billStatusBadge(BuildContext context, BillStatus status) {
       BillStatus.overdue => colors.danger,
       BillStatus.unpaid => colors.textSecondary,
     },
+    icon: switch (status) {
+      BillStatus.paid => Icons.check_circle_outline,
+      BillStatus.partial => Icons.timelapse,
+      BillStatus.overdue => Icons.error_outline,
+      BillStatus.unpaid => Icons.schedule,
+    },
   );
 }
 
@@ -27,6 +33,11 @@ StatusBadge paymentStatusBadge(BuildContext context, PaymentStatus status) {
       PaymentStatus.accepted => colors.success,
       PaymentStatus.pending => colors.warning,
       PaymentStatus.rejected => colors.danger,
+    },
+    icon: switch (status) {
+      PaymentStatus.accepted => Icons.check_circle_outline,
+      PaymentStatus.pending => Icons.schedule,
+      PaymentStatus.rejected => Icons.cancel_outlined,
     },
   );
 }

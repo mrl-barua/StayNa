@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../theme/app_colors.dart';
+import '../utils/haptics.dart';
 
 /// Swipe shortcuts per DESIGN.md: swipe right reveals Edit (accent), swipe
 /// left reveals the row's destructive action (danger). A full swipe fires the
@@ -33,6 +34,11 @@ class SwipeActions extends StatelessWidget {
     required IconData icon,
     required String label,
   }) {
+    void fire() {
+      Haptics.impact();
+      handler();
+    }
+
     return ActionPane(
       motion: const DrawerMotion(),
       extentRatio: 0.28,
@@ -40,14 +46,14 @@ class SwipeActions extends StatelessWidget {
       // rows are removed by data refresh, never by dismissal animation.
       dismissible: DismissiblePane(
         confirmDismiss: () async {
-          handler();
+          fire();
           return false;
         },
         onDismissed: () {},
       ),
       children: [
         SlidableAction(
-          onPressed: (_) => handler(),
+          onPressed: (_) => fire(),
           backgroundColor: color,
           foregroundColor: Colors.white,
           icon: icon,

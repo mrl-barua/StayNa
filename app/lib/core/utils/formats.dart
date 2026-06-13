@@ -11,6 +11,17 @@ String formatPeso(num amount) => '₱${_peso.format(amount)}';
 
 String formatDate(DateTime date) => _date.format(date);
 
+/// Activity-feed style timestamp: "Just now" → "5m ago" → "3h ago" →
+/// "2d ago", falling back to the full date after a week.
+String formatRelativeDate(DateTime date) {
+  final diff = DateTime.now().difference(date);
+  if (diff.inMinutes < 1) return 'Just now';
+  if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+  if (diff.inDays < 1) return '${diff.inHours}h ago';
+  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  return formatDate(date);
+}
+
 /// "5" -> "5th of each month" with the right ordinal suffix.
 String formatDueDay(int day) {
   final suffix = switch (day % 10) {

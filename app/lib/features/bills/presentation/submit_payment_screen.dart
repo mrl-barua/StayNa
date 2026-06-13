@@ -8,7 +8,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/bills_providers.dart';
 import '../data/bills_repository.dart';
 import '../domain/models.dart';
@@ -95,6 +97,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
       ref.invalidate(myBillsProvider);
       ref.invalidate(billDetailProvider(widget.billId));
       if (mounted) {
+        Haptics.success();
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Payment submitted for review')),
@@ -102,6 +105,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
       }
     } catch (e) {
       if (mounted) {
+        Haptics.warning();
         setState(() {
           _submitting = false;
           _error = apiErrorMessage(e);
@@ -117,8 +121,9 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Submit payment')),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
             child: Column(

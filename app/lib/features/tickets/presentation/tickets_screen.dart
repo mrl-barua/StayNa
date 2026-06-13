@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../application/tickets_providers.dart';
@@ -50,7 +51,10 @@ class TicketsScreen extends ConsumerWidget {
             child: ListView(
               children: [
                 if (active.isNotEmpty) ...[
-                  const SectionHeader(title: 'Active'),
+                  SectionHeader(
+                    title: 'Active',
+                    trailing: _CountLabel(count: active.length),
+                  ),
                   for (final ticket in active)
                     TicketRow(
                       ticket: ticket,
@@ -59,7 +63,10 @@ class TicketsScreen extends ConsumerWidget {
                     ),
                 ],
                 if (resolved.isNotEmpty) ...[
-                  const SectionHeader(title: 'Resolved'),
+                  SectionHeader(
+                    title: 'Resolved',
+                    trailing: _CountLabel(count: resolved.length),
+                  ),
                   for (final ticket in resolved)
                     TicketRow(
                       ticket: ticket,
@@ -73,6 +80,22 @@ class TicketsScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _CountLabel extends StatelessWidget {
+  const _CountLabel({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '$count',
+      style: Theme.of(context).textTheme.labelSmall!.copyWith(
+            color: context.colors.textSecondary,
+          ),
     );
   }
 }

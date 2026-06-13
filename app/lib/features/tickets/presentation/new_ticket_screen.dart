@@ -7,7 +7,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/tickets_providers.dart';
 import '../data/tickets_repository.dart';
 import '../domain/models.dart';
@@ -84,6 +86,7 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
           );
       ref.invalidate(myTicketsProvider);
       if (mounted) {
+        Haptics.success();
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ticket filed — the owner was notified')),
@@ -91,6 +94,7 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
       }
     } catch (e) {
       if (mounted) {
+        Haptics.warning();
         setState(() {
           _submitting = false;
           _error = apiErrorMessage(e);
@@ -105,8 +109,9 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('New ticket')),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
             child: Column(
@@ -220,19 +225,25 @@ class _PhotoStrip extends StatelessWidget {
                       fit: BoxFit.cover,
                     ),
                   ),
+                  // Padded hit area so the remove target is ~36dp, not the
+                  // bare 20dp glyph (no-precision-required).
                   Positioned(
-                    top: 4,
-                    right: 4,
+                    top: 0,
+                    right: 0,
                     child: InkWell(
                       onTap: () => onRemove(i),
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
+                      customBorder: const CircleBorder(),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close,
+                              size: 16, color: Colors.white),
                         ),
-                        child: const Icon(Icons.close,
-                            size: 16, color: Colors.white),
                       ),
                     ),
                   ),

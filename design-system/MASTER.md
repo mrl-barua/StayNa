@@ -13,10 +13,17 @@ otherwise this file applies exclusively. Any deviation must also be recorded in
 - **Style:** Flat content-first minimalism (Instagram reference). No glassmorphism,
   neumorphism, or skeuomorphism anywhere. Elevation expressed by hairline dividers and
   spacing, not shadows (max elevation 1 for bottom sheets/dialogs).
-- **Navigation:** Bottom tab bar, max 5 tabs, icon + label always (no icon-only), active
-  state via accent color + filled icon variant. Deeper screens push onto the tab's stack;
-  back is predictable; no drawers/hamburgers. Creation flows are full-screen modals;
-  contextual actions are bottom sheets (with drag handle + scrim 40–60%).
+- **Navigation:** Floating pill bottom bar (GNav morph, decided 2026-06-13), max 5 tabs.
+  Active tab = expanded pill: accent-tinted fill (12% light / 20% dark), filled icon +
+  label 14/500 in accent, h40, stadium. Inactive tabs: icon-only (outlined,
+  `textSecondary`, 24dp) — recorded exception to "icon + label always"; tooltips +
+  semantic labels are MANDATORY, touch targets stay ≥48dp, the pill label auto-shrinks
+  (FittedBox) rather than truncating, bar text scale clamps at 1.3×. Bar: `surface` fill,
+  0.5 `divider` hairline border (no shadow), stadium, margins 16 side / 12 bottom above
+  safe area, height 64, floats over content (`extendBody: true`); tablet ≥1024dp:
+  max-width 480, centered. Deeper screens push onto the tab's stack; back is predictable;
+  no drawers/hamburgers. Creation flows are full-screen modals; contextual actions are
+  bottom sheets (with drag handle + scrim 40–60%).
 - **Media:** Photos (rooms, proofs) render edge-to-edge in cards with fixed aspect ratio
   (reserve space — no layout shift; `cached_network_image` with placeholder).
 
@@ -51,7 +58,10 @@ without truncation (`dynamic-type`, prefer wrap over ellipsis).
 - Touch targets ≥ **48×48dp**, ≥8dp between targets. List rows min height 56.
 - Radius tokens: 8 (buttons, inputs), 12 (cards, sheets top corners), full (avatars, chips).
 - Safe areas respected for tab bar and any bottom CTA; scrollables get bottom inset so
-  content never hides behind bars (`safe-area-awareness`, `fixed-element-offset`).
+  content never hides behind bars (`safe-area-awareness`, `fixed-element-offset`). The
+  nav bar floats over content (`extendBody`): scrollables under the shell must add the
+  ambient `MediaQuery` bottom padding (helper `navBarInset`) instead of consuming it
+  with a bottom `SafeArea`.
 - Tablet ≥1024dp: keep bottom nav (consistency) but constrain content width and use
   two-pane lists where natural (`adaptive-navigation`, `readable text measure`).
 
@@ -85,11 +95,14 @@ tooltips/semantic labels (`aria-labels`/`voiceover-sr`).
 ## Motion
 
 150–300ms micro-interactions, ease-out enter / ease-in exit, exits ~70% of enter
-duration; transform/opacity only; respect reduced-motion; never block input. Page
-transitions: platform default (Cupertino swipe-back stays functional).
+duration; transform/opacity only — scoped exception: the nav pill morph animates width
+inside the bottom bar (expand 250ms ease-out-cubic / collapse 175ms ease-in, label fades
+in the back half, instant under reduced motion); respect reduced-motion; never block
+input. Page transitions: platform default (Cupertino swipe-back stays functional).
 
 ## Anti-patterns (forbidden)
 
-Mixing styles per screen; drawers; icon-only nav; color-only status; raw hex in widgets;
+Mixing styles per screen; drawers; icon-only nav (sole exception: inactive pill-nav
+tabs, which keep tooltips + semantic labels); color-only status; raw hex in widgets;
 ad-hoc text styles; spinners where skeletons belong; >500ms animations; touch targets
 <44dp; placeholder-as-label forms; emojis as icons.

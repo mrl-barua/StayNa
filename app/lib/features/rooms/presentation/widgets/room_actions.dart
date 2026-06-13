@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/haptics.dart';
 import '../../application/rooms_providers.dart';
 import '../../data/rooms_repository.dart';
 
@@ -38,6 +39,7 @@ Future<void> confirmArchiveRoom(
     ),
   );
   if (confirmed != true) return;
+  Haptics.warning();
   try {
     await ref.read(roomsRepositoryProvider).archiveRoom(roomId);
     ref.invalidate(roomsOverviewProvider);
@@ -76,5 +78,6 @@ Future<bool> confirmRemoveItemDialog(BuildContext context, String name) async {
       ],
     ),
   );
+  if (confirmed == true) Haptics.warning();
   return confirmed == true;
 }

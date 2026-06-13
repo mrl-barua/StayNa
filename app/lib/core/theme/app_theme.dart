@@ -40,27 +40,6 @@ abstract final class AppTheme {
         titleTextStyle: textTheme.titleLarge,
         shape: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
       ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: c.surface,
-        indicatorColor: Colors.transparent,
-        height: 64,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        iconTheme: WidgetStateProperty.resolveWith(
-          (states) => IconThemeData(
-            size: 24,
-            color: states.contains(WidgetState.selected)
-                ? c.accent
-                : c.textSecondary,
-          ),
-        ),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => textTheme.labelSmall!.copyWith(
-            color: states.contains(WidgetState.selected)
-                ? c.accent
-                : c.textSecondary,
-          ),
-        ),
-      ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),

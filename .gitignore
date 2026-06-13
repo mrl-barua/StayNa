@@ -6,6 +6,9 @@ coverage/
 .env.*
 !.env.example
 !.env.docker.example
-uploads/
+# Runtime upload storage only — NOT the src/uploads module (anchor to avoid
+# matching backend/src/uploads/).
+/uploads/
+/backend/uploads/
 .DS_Store
 Thumbs.db

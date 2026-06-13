@@ -58,6 +58,21 @@ dev_dependencies:
   riverpod_lint: 2.6.1
   custom_lint: ^0.6.10
   build_runner: ^2.5.4
+  flutter_launcher_icons: ^0.14.4
+
+# Launcher icon (StayNa mark, concept #5). Regenerate with:
+#   dart run flutter_launcher_icons
+# Legacy/iOS = white mark on a #0095F6 tile; Android adaptive = white mark
+# foreground over a #0095F6 background layer.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/logo/icon_master.png"
+  min_sdk_android: 21
+  remove_alpha_ios: true
+  background_color_ios: "#0095F6"
+  adaptive_icon_background: "#0095F6"
+  adaptive_icon_foreground: "assets/logo/icon_foreground.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -69,6 +84,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/logo/stayna_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../application/auth_controller.dart';
 
@@ -151,22 +152,12 @@ class _BrandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: colors.accent.withValues(alpha: isDark ? 0.20 : 0.12),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Icon(Icons.home_work_outlined,
-              size: 36, color: colors.accent),
-        ),
-        const SizedBox(height: 24),
+        const AppLogo(size: 88),
+        const SizedBox(height: 20),
         Text(
-          'Boarding House',
+          'StayNa',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.displaySmall,
         ),

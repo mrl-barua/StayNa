@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* StayNa brand tokens (mirrors the app's design-system) mapped to shadcn vars.
+   Accent #0095F6, status success/danger, flat neutral palette. */
+@layer base {
+  :root {
+    --font-inter: "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
+      Helvetica, Arial, sans-serif;
+    --background: 0 0% 98%; /* #FAFAFA */
+    --foreground: 0 0% 7%; /* #111111 */
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 7%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 7%;
+    --primary: 204 100% 48%; /* #0095F6 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 7%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 45%; /* #737373 */
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 7%;
+    --destructive: 0 72% 51%; /* #DC2626 */
+    --destructive-foreground: 0 0% 100%;
+    --success: 140 67% 32%; /* #1B873F */
+    --success-foreground: 0 0% 100%;
+    --border: 0 0% 86%; /* #DBDBDB */
+    --input: 0 0% 86%;
+    --ring: 204 100% 48%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 0 0% 0%; /* #000 */
+    --foreground: 0 0% 96%; /* #F5F5F5 */
+    --card: 0 0% 7%; /* #121212 */
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 7%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 204 100% 48%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 66%; /* #A8A8A8 */
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 0 91% 71%; /* #F87171 */
+    --destructive-foreground: 0 0% 7%;
+    --success: 142 69% 58%; /* #4ADE80 */
+    --success-foreground: 0 0% 7%;
+    --border: 0 0% 15%; /* #262626 */
+    --input: 0 0% 15%;
+    --ring: 204 100% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "tnum"; /* tabular figures for the data table */
+  }
+}

@@ -74,6 +74,9 @@ export class AuthService {
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
       throw new UnauthorizedException('Incorrect email or password');
     }
+    if (!user.active) {
+      throw new UnauthorizedException('This account has been suspended');
+    }
     return this.buildAuthResponse(user);
   }
 
@@ -85,6 +88,11 @@ export class AuthService {
     });
     if (!stored || stored.expiresAt < new Date()) {
       throw new UnauthorizedException('Refresh token is invalid or expired');
+    }
+    if (!stored.user.active) {
+      // suspended after issuing — kill the session
+      await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+      throw new UnauthorizedException('This account has been suspended');
     }
     // rotate: single use per refresh token
     await this.prisma.refreshToken.delete({ where: { id: stored.id } });

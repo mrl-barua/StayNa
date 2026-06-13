@@ -8,6 +8,7 @@ datasource db {
 }
 
 enum Role {
+  ADMIN
   OWNER
   TENANT
 }
@@ -49,6 +50,7 @@ model User {
   passwordHash String
   name         String
   phone        String?
+  active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

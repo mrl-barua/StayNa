@@ -16,6 +16,8 @@ class SwipeActions extends StatelessWidget {
     required this.child,
     this.onEdit,
     this.onDestructive,
+    this.editLabel = 'Edit',
+    this.editIcon = Icons.edit_outlined,
     this.destructiveLabel = 'Delete',
     this.destructiveIcon = Icons.delete_outline,
   });
@@ -23,8 +25,13 @@ class SwipeActions extends StatelessWidget {
   /// Stable identity for the row (Slidable requires a key for full-swipe).
   final String id;
   final Widget child;
+
+  /// Right-swipe (non-destructive) handler — Edit by default, but any
+  /// reversible shortcut (e.g. Mark read) by overriding [editLabel]/[editIcon].
   final VoidCallback? onEdit;
   final VoidCallback? onDestructive;
+  final String editLabel;
+  final IconData editIcon;
   final String destructiveLabel;
   final IconData destructiveIcon;
 
@@ -74,8 +81,8 @@ class SwipeActions extends StatelessWidget {
           : _pane(
               handler: onEdit!,
               color: colors.accent,
-              icon: Icons.edit_outlined,
-              label: 'Edit',
+              icon: editIcon,
+              label: editLabel,
             ),
       endActionPane: onDestructive == null
           ? null

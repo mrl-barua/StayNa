@@ -9,6 +9,7 @@ import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../bills/domain/models.dart';
 import '../../bills/presentation/widgets/badges.dart';
+import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/payments_providers.dart';
 import '../domain/models.dart';
 
@@ -32,7 +33,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     final payments = ref.watch(provider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payments')),
+      appBar: AppBar(
+        title: const Text('Payments'),
+        actions: const [NotificationBell()],
+      ),
       body: Column(
         children: [
           Padding(

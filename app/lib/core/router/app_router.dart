@@ -11,6 +11,7 @@ import '../../features/bills/presentation/bill_detail_screen.dart';
 import '../../features/bills/presentation/bills_screen.dart';
 import '../../features/bills/presentation/submit_payment_screen.dart';
 import '../../features/my_room/presentation/my_room_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/payments/domain/models.dart';
 import '../../features/payments/presentation/payment_review_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
@@ -123,6 +124,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/register',
           builder: (context, state) => const RegisterScreen()),
+      // Neutral path (no /t/ or /o/ prefix) so either role can push it — the
+      // owner's bell surface; the tenant uses the Alerts tab instead.
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             RoleShell(navigationShell: navigationShell, tabs: _tenantTabs),
@@ -184,8 +191,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/t/alerts', 'Notifications', Icons.notifications_outlined),
+            GoRoute(
+              path: '/t/alerts',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: NotificationsScreen()),
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(

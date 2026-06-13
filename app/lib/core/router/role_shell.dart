@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/notifications/application/notifications_providers.dart';
 import '../widgets/pill_nav_bar.dart';
 
 class ShellTab {
@@ -20,7 +22,7 @@ class ShellTab {
 /// rest are icon-only with tooltips/semantics). `extendBody` lets content
 /// scroll behind the floating bar; scrollables with explicit padding add
 /// `navBarInset` so nothing ends hidden under it.
-class RoleShell extends StatelessWidget {
+class RoleShell extends ConsumerWidget {
   const RoleShell({
     super.key,
     required this.navigationShell,
@@ -31,7 +33,10 @@ class RoleShell extends StatelessWidget {
   final List<ShellTab> tabs;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The unread badge rides on the 'Alerts' tab (tenant shell only — the
+    // owner shell has no Alerts tab and surfaces unread via the bell instead).
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
     return Scaffold(
       extendBody: true,
       body: navigationShell,
@@ -47,6 +52,7 @@ class RoleShell extends StatelessWidget {
               label: tab.label,
               icon: tab.icon,
               selectedIcon: tab.selectedIcon,
+              badgeCount: tab.label == 'Alerts' ? unread : null,
             ),
         ],
       ),

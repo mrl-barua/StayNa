@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/tickets_providers.dart';
 import 'widgets/ticket_widgets.dart';
 
@@ -31,7 +32,10 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
     final resolvedCount = loaded?.where((t) => t.isResolved).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tickets')),
+      appBar: AppBar(
+        title: const Text('Tickets'),
+        actions: const [NotificationBell()],
+      ),
       body: Column(
         children: [
           Padding(

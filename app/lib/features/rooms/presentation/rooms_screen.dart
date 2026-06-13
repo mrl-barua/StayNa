@@ -8,6 +8,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
+import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
 import 'widgets/room_actions.dart';
@@ -59,6 +60,7 @@ class RoomsScreen extends ConsumerWidget {
               icon: const Icon(Icons.add),
               onPressed: () => _openAddSheet(context, overview.value!),
             ),
+          const NotificationBell(),
         ],
       ),
       body: overview.when(

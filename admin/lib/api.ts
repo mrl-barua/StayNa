@@ -3,6 +3,19 @@ import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/constants";
 
 const API = process.env.API_BASE_URL ?? "http://127.0.0.1:3001";
 
+if (!process.env.API_BASE_URL) {
+  console.warn(
+    "[stayna-admin] API_BASE_URL is not set — falling back to http://127.0.0.1:3001. " +
+      "Set it in the Vercel project env (e.g. https://stayna.devmarl.tech) and redeploy.",
+  );
+}
+
+// Returned when the API is unreachable (wrong/missing API_BASE_URL, API down).
+const UNREACHABLE: ApiResult = {
+  status: 502,
+  data: { message: "Cannot reach the StayNa API. Check API_BASE_URL." },
+};
+
 const baseCookie = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
@@ -29,18 +42,23 @@ export async function loginToApi(
   email: string,
   password: string,
 ): Promise<ApiResult> {
-  const res = await fetch(`${API}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-    cache: "no-store",
-  });
-  const data = await parse(res);
-  if (res.ok) {
-    const d = data as { accessToken: string; refreshToken: string };
-    setSession(d.accessToken, d.refreshToken);
+  try {
+    const res = await fetch(`${API}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+      cache: "no-store",
+    });
+    const data = await parse(res);
+    if (res.ok) {
+      const d = data as { accessToken: string; refreshToken: string };
+      setSession(d.accessToken, d.refreshToken);
+    }
+    return { status: res.status, data };
+  } catch (e) {
+    console.error("[stayna-admin] login fetch failed:", e);
+    return UNREACHABLE;
   }
-  return { status: res.status, data };
 }
 
 /** Best-effort server-side logout, then clear cookies. */
@@ -65,13 +83,18 @@ export async function apiFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<ApiResult> {
-  const access = cookies().get(ACCESS_COOKIE)?.value;
-  let res = await doFetch(path, init, access);
-  if (res.status === 401) {
-    const refreshed = await tryRefresh();
-    if (refreshed) res = await doFetch(path, init, refreshed);
+  try {
+    const access = cookies().get(ACCESS_COOKIE)?.value;
+    let res = await doFetch(path, init, access);
+    if (res.status === 401) {
+      const refreshed = await tryRefresh();
+      if (refreshed) res = await doFetch(path, init, refreshed);
+    }
+    return { status: res.status, data: await parse(res) };
+  } catch (e) {
+    console.error(`[stayna-admin] proxy fetch failed (${path}):`, e);
+    return UNREACHABLE;
   }
-  return { status: res.status, data: await parse(res) };
 }
 
 async function doFetch(path: string, init: RequestInit, token?: string) {

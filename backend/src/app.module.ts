@@ -14,6 +14,7 @@ import { HousesModule } from './houses/houses.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { TenanciesModule } from './tenancies/tenancies.module';
 import { TicketsModule } from './tickets/tickets.module';
@@ -35,6 +36,7 @@ import { UploadsModule } from './uploads/uploads.module';
     TicketsModule,
     NotificationsModule,
     GuestsModule,
+    ProfilesModule,
   ],
   controllers: [AppController],
   providers: [

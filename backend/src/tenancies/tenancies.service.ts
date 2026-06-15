@@ -122,7 +122,20 @@ export class TenanciesService {
             house: { select: { id: true, name: true } },
           },
         },
-        user: { select: { id: true, email: true, name: true, phone: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            phone: true,
+            // Owner-only view: owner-managed fields they entered for this
+            // tenant. NEVER add these to list() or any tenant-facing response.
+            avatarPath: true,
+            permanentAddress: true,
+            idType: true,
+            idNumber: true,
+          },
+        },
         invites: {
           where: { usedAt: null, expiresAt: { gt: new Date() } },
           orderBy: { createdAt: 'desc' },

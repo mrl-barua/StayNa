@@ -6,9 +6,9 @@ export interface TierCaps {
 }
 
 export const TIER_CAPS: Record<Tier, TierCaps> = {
-  [Tier.FREE]:     { houseCap: 1,    roomCap: 5    },
-  [Tier.STANDARD]: { houseCap: 5,    roomCap: null },
-  [Tier.PRO]:      { houseCap: null, roomCap: null },
+  [Tier.FREE]: { houseCap: 1, roomCap: 5 },
+  [Tier.STANDARD]: { houseCap: 5, roomCap: null },
+  [Tier.PRO]: { houseCap: null, roomCap: null },
 };
 
 // Accessor seam: callers use tierCaps() so they're isolated from the backing store if caps ever become per-owner/DB-backed.
@@ -20,7 +20,10 @@ export function tierCaps(tier: Tier): TierCaps {
  * Returns true when there is still room to add one more item.
  * cap === null means unlimited.
  */
-export function canAddWithinCap(activeCount: number, cap: number | null): boolean {
+export function canAddWithinCap(
+  activeCount: number,
+  cap: number | null,
+): boolean {
   return cap === null || activeCount < cap;
 }
 

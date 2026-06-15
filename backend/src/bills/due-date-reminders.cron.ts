@@ -58,7 +58,9 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       const { status } = withDerivedStatus(bill, today);
       if (status === 'PAID') continue;
 
-      const days = Math.round((bill.dueDate.getTime() - today.getTime()) / DAY_MS);
+      const days = Math.round(
+        (bill.dueDate.getTime() - today.getTime()) / DAY_MS,
+      );
       const reminder = this.reminderFor(bill.description, days);
       if (!reminder) continue;
 

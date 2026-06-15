@@ -22,7 +22,10 @@ export class CreateRoomDto {
   @Max(20)
   capacity: number;
 
-  @ApiProperty({ example: 4500, description: 'Default rent for new tenancies (₱)' })
+  @ApiProperty({
+    example: 4500,
+    description: 'Default rent for new tenancies (₱)',
+  })
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   monthlyRate: number;

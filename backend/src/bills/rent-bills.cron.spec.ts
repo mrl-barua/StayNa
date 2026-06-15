@@ -49,7 +49,7 @@ function buildCron(billCreateMock: jest.Mock) {
     },
   };
   // RentBillsCron expects PrismaService — cast as any to avoid full typing.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const cron = new RentBillsCron(prisma as any);
   return { cron, prisma };
 }
@@ -75,7 +75,9 @@ describe('RentBillsCron.generateRentBills()', () => {
     // Two bill.create calls: one RENT, one GUEST
     expect(billCreate).toHaveBeenCalledTimes(2);
 
-    const calls = billCreate.mock.calls.map((c: [{ data: Prisma.BillUncheckedCreateInput }]) => c[0].data);
+    const calls = billCreate.mock.calls.map(
+      (c: [{ data: Prisma.BillUncheckedCreateInput }]) => c[0].data,
+    );
     const rentCall = calls.find((d) => d.type === BillType.RENT);
     const guestCall = calls.find((d) => d.type === BillType.GUEST);
 
@@ -83,7 +85,9 @@ describe('RentBillsCron.generateRentBills()', () => {
     expect(guestCall).toBeDefined();
 
     // GUEST bill amount = 100 + 150 = 250
-    expect(new Prisma.Decimal(guestCall!.amount as string | number).equals(250)).toBe(true);
+    expect(
+      new Prisma.Decimal(guestCall!.amount as string | number).equals(250),
+    ).toBe(true);
 
     // Description contains both guest names
     expect(guestCall!.description).toContain('Alice');
@@ -98,14 +102,14 @@ describe('RentBillsCron.generateRentBills()', () => {
     const billCreate = jest.fn().mockResolvedValue({});
     const { cron, prisma } = buildCron(billCreate);
 
-    prisma.tenancy.findMany.mockResolvedValue([
-      makeTenancy({ guests: [] }),
-    ]);
+    prisma.tenancy.findMany.mockResolvedValue([makeTenancy({ guests: [] })]);
 
     await cron.generateRentBills();
 
     expect(billCreate).toHaveBeenCalledTimes(1);
-    const [firstCall] = billCreate.mock.calls as [{ data: Prisma.BillUncheckedCreateInput }][];
+    const [firstCall] = billCreate.mock.calls as [
+      { data: Prisma.BillUncheckedCreateInput },
+    ][];
     expect(firstCall[0].data.type).toBe(BillType.RENT);
   });
 
@@ -129,7 +133,9 @@ describe('RentBillsCron.generateRentBills()', () => {
     // bill.create must have been called TWICE: once for RENT (P2002) and once for GUEST (success)
     expect(billCreate).toHaveBeenCalledTimes(2);
 
-    const calls = billCreate.mock.calls.map((c: [{ data: Prisma.BillUncheckedCreateInput }]) => c[0].data);
+    const calls = billCreate.mock.calls.map(
+      (c: [{ data: Prisma.BillUncheckedCreateInput }]) => c[0].data,
+    );
     expect(calls.some((d) => d.type === BillType.GUEST)).toBe(true);
   });
 
@@ -150,7 +156,9 @@ describe('RentBillsCron.generateRentBills()', () => {
 
     // Only the RENT bill — no GUEST bill for ₱0 total
     expect(billCreate).toHaveBeenCalledTimes(1);
-    const [firstCall] = billCreate.mock.calls as [{ data: Prisma.BillUncheckedCreateInput }][];
+    const [firstCall] = billCreate.mock.calls as [
+      { data: Prisma.BillUncheckedCreateInput },
+    ][];
     expect(firstCall[0].data.type).toBe(BillType.RENT);
   });
 });

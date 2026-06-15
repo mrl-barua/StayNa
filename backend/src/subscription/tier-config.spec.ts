@@ -1,10 +1,5 @@
 import { Tier } from '@prisma/client';
-import {
-  TIER_CAPS,
-  tierCaps,
-  canAddWithinCap,
-  isOverCap,
-} from './tier-config';
+import { TIER_CAPS, tierCaps, canAddWithinCap, isOverCap } from './tier-config';
 
 describe('TIER_CAPS', () => {
   it('FREE has houseCap=1 and roomCap=5', () => {

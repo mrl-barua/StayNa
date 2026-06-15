@@ -73,7 +73,10 @@ export class TicketsController {
   @Roles(Role.TENANT)
   @Get('me')
   @ApiOperation({ summary: "The logged-in tenant's tickets" })
-  myTickets(@CurrentUser() user: AuthUser, @Query() query: ListTicketsQueryDto) {
+  myTickets(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListTicketsQueryDto,
+  ) {
     return this.ticketsService.listForTenant(user.id, query.status);
   }
 

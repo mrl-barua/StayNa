@@ -186,3 +186,70 @@ class HouseWithRooms {
   final House house;
   final List<RoomSummary> rooms;
 }
+
+/// A guest sharing a tenant's room. The fee is snapshotted at add-time.
+class Guest {
+  const Guest({
+    required this.id,
+    required this.name,
+    required this.feeAmount,
+    this.photoPath,
+  });
+
+  factory Guest.fromJson(Map<String, dynamic> json) => Guest(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        feeAmount: parseDecimal(json['feeAmount'] ?? 0),
+        photoPath: json['photoPath'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final double feeAmount;
+  final String? photoPath;
+}
+
+/// Full tenancy detail from GET /tenancies/:id — adds the registered user's
+/// contact info and the owner-managed private fields (address, ID).
+class TenancyDetail {
+  const TenancyDetail({
+    required this.tenancy,
+    required this.roomName,
+    required this.houseName,
+    this.userId,
+    this.userPhone,
+    this.avatarPath,
+    this.permanentAddress,
+    this.idType,
+    this.idNumber,
+  });
+
+  factory TenancyDetail.fromJson(Map<String, dynamic> json) {
+    final user = json['user'] as Map<String, dynamic>?;
+    final room = json['room'] as Map<String, dynamic>?;
+    return TenancyDetail(
+      tenancy: Tenancy.fromJson(json),
+      roomName: room?['name'] as String? ?? '',
+      houseName: (room?['house'] as Map<String, dynamic>?)?['name'] as String? ??
+          '',
+      userId: user?['id'] as String?,
+      userPhone: user?['phone'] as String?,
+      avatarPath: user?['avatarPath'] as String?,
+      permanentAddress: user?['permanentAddress'] as String?,
+      idType: user?['idType'] as String?,
+      idNumber: user?['idNumber'] as String?,
+    );
+  }
+
+  final Tenancy tenancy;
+  final String roomName;
+  final String houseName;
+  final String? userId;
+  final String? userPhone;
+  final String? avatarPath;
+  final String? permanentAddress;
+  final String? idType;
+  final String? idNumber;
+
+  bool get isRegistered => userId != null;
+}

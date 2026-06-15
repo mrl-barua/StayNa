@@ -22,7 +22,10 @@ import '../../features/rooms/presentation/house_form_screen.dart';
 import '../../features/rooms/presentation/room_detail_screen.dart';
 import '../../features/rooms/presentation/room_form_screen.dart';
 import '../../features/rooms/presentation/rooms_screen.dart';
+import '../../features/rooms/presentation/guest_form_screen.dart';
+import '../../features/rooms/presentation/tenant_detail_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
+import '../../features/rooms/presentation/tenant_identity_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/subscription/presentation/dashboard_screen.dart';
 import '../../features/subscription/presentation/request_upgrade_screen.dart';
@@ -276,6 +279,38 @@ final routerProvider = Provider<GoRouter>((ref) {
                         roomId: state.pathParameters['roomId']!,
                         existing: state.extra as Tenancy?,
                       ),
+                    ),
+                    GoRoute(
+                      path: 'tenancy/:tenancyId',
+                      builder: (context, state) => TenantDetailScreen(
+                        tenancyId: state.pathParameters['tenancyId']!,
+                      ),
+                      routes: [
+                        GoRoute(
+                          path: 'identity',
+                          builder: (context, state) => TenantIdentityScreen(
+                            detail: state.extra as TenancyDetail,
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'add-guest',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: GuestFormScreen(
+                              tenancyId: state.pathParameters['tenancyId']!,
+                              roomId: state.pathParameters['roomId']!,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'guest/:guestId',
+                          builder: (context, state) => GuestFormScreen(
+                            tenancyId: state.pathParameters['tenancyId']!,
+                            roomId: state.pathParameters['roomId']!,
+                            existing: state.extra as Guest?,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

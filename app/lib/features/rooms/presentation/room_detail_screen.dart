@@ -229,6 +229,16 @@ class _TenancyRow extends ConsumerWidget {
               isThreeLine: true,
             ),
             const Divider(height: 0.5),
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('View tenant, address & guests'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                context.push(
+                  '/o/rooms/room/$roomId/tenancy/${tenancy.id}',
+                );
+              },
+            ),
             if (tenancy.status == TenancyStatus.invited) ...[
               ListTile(
                 leading: const Icon(Icons.copy_outlined),

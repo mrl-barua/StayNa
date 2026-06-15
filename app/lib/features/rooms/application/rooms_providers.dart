@@ -24,3 +24,15 @@ Future<List<HouseWithRooms>> roomsOverview(Ref ref) async {
 Future<RoomDetail> roomDetail(Ref ref, String roomId) {
   return ref.watch(roomsRepositoryProvider).roomDetail(roomId);
 }
+
+/// Full tenancy detail (contact, owner-managed address/ID, active invite).
+@riverpod
+Future<TenancyDetail> tenancyDetail(Ref ref, String tenancyId) {
+  return ref.watch(roomsRepositoryProvider).tenancyDetail(tenancyId);
+}
+
+/// Active guests on a tenancy (owner view).
+@riverpod
+Future<List<Guest>> tenancyGuests(Ref ref, String tenancyId) {
+  return ref.watch(roomsRepositoryProvider).listGuests(tenancyId);
+}

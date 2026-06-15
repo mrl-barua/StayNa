@@ -13,6 +13,7 @@ import {
   CreateTenancyDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
+import { countRoomOccupants } from '../common/room-occupancy';
 
 // No 0/O/1/I/L — codes are read aloud or retyped from a chat message.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -37,14 +38,7 @@ export class TenanciesService {
     await this.subscription.assertRoomUnlocked(roomId);
 
     return this.prisma.$transaction(async (tx) => {
-      const activeTenancies = await tx.tenancy.count({
-        where: { roomId, ...OCCUPYING },
-      });
-      // Guests occupy slots too (PHASE1 §3): count them toward capacity.
-      const activeGuests = await tx.guest.count({
-        where: { removedAt: null, tenancy: { roomId, ...OCCUPYING } },
-      });
-      const occupants = activeTenancies + activeGuests;
+      const occupants = await countRoomOccupants(tx, roomId);
       if (occupants >= room.capacity) {
         throw new ConflictException(
           `Room is full (${occupants}/${room.capacity} slots taken)`,

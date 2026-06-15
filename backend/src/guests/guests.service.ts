@@ -9,9 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { CreateGuestDto, UpdateGuestDto } from './dto/guests.dto';
-
-// A guest occupies a slot just like a tenant; only ARCHIVED tenancies free up.
-const OCCUPYING_TENANCY = { status: { not: TenancyStatus.ARCHIVED } };
+import { countRoomOccupants } from '../common/room-occupancy';
 
 @Injectable()
 export class GuestsService {
@@ -69,16 +67,7 @@ export class GuestsService {
       : null;
 
     return this.prisma.$transaction(async (tx) => {
-      const activeTenancies = await tx.tenancy.count({
-        where: { roomId: tenancy.roomId, ...OCCUPYING_TENANCY },
-      });
-      const activeGuests = await tx.guest.count({
-        where: {
-          removedAt: null,
-          tenancy: { roomId: tenancy.roomId, ...OCCUPYING_TENANCY },
-        },
-      });
-      const occupants = activeTenancies + activeGuests;
+      const occupants = await countRoomOccupants(tx, tenancy.roomId);
       if (occupants >= tenancy.room.capacity) {
         throw new ConflictException(
           `Room is full (${occupants}/${tenancy.room.capacity} slots taken)`,

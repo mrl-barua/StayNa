@@ -138,6 +138,23 @@ describe('GuestsService.add — fee resolution', () => {
     ).rejects.toThrow(BadRequestException);
     expect(guestCreate).not.toHaveBeenCalled();
   });
+
+  it('treats room.guestFee of 0 as a valid fee (not falsy fallthrough)', async () => {
+    const { prisma, guestCreate } = addPrisma({
+      tenancy: tenancyFindFirst({
+        guestFee: 0,
+        defaultGuestFee: 500,
+      }),
+    });
+    const subscription = { assertRoomUnlocked: jest.fn() };
+    const uploads = { saveImage: jest.fn() };
+    const svc = await buildService(prisma, subscription, uploads);
+
+    await svc.add(OWNER_ID, TENANCY_ID, { name: 'Guest' });
+
+    const fee: Prisma.Decimal = guestCreate.mock.calls[0][0].data.feeAmount;
+    expect(fee.equals(new Prisma.Decimal(0))).toBe(true);
+  });
 });
 
 describe('GuestsService.add — guards & side-effects', () => {

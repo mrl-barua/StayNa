@@ -16,6 +16,8 @@ import {
 import { CreateOwnerDialog } from "@/components/create-owner-dialog";
 import { CredentialDialog } from "@/components/credential-dialog";
 import { OwnerActions } from "@/components/owner-actions";
+import { UpgradeRequestsPanel } from "@/components/upgrade-requests-panel";
+import { TIER_LABEL, isOverdue, tierBadgeVariant } from "@/lib/tiers";
 import type { Credential, Owner } from "@/lib/types";
 
 function formatDate(iso: string) {
@@ -50,13 +52,16 @@ export function OwnersDashboard() {
     void load();
   }, [load]);
 
+  const overdueCount = owners?.filter(isOverdue).length ?? 0;
+
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Owners</h1>
           <p className="text-sm text-muted-foreground">
-            {owners ? `${owners.length} total` : " "}
+            {owners
+              ? `${owners.length} total${overdueCount ? ` · ${overdueCount} overdue` : ""}` : " "}
           </p>
         </div>
         <CreateOwnerDialog
@@ -66,6 +71,8 @@ export function OwnersDashboard() {
           }}
         />
       </div>
+
+      <UpgradeRequestsPanel />
 
       <div className="rounded-lg border bg-card">
         {error ? (
@@ -86,6 +93,7 @@ export function OwnersDashboard() {
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden sm:table-cell">Email</TableHead>
                 <TableHead className="text-right">Houses</TableHead>
+                <TableHead>Plan</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="hidden md:table-cell">Created</TableHead>
                 <TableHead className="w-12" />
@@ -105,6 +113,25 @@ export function OwnersDashboard() {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {o._count.houses}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col items-start gap-0.5">
+                      <Badge variant={tierBadgeVariant(o.tier)}>
+                        {TIER_LABEL[o.tier]}
+                      </Badge>
+                      {isOverdue(o) ? (
+                        <span className="text-xs text-destructive">
+                          Overdue
+                        </span>
+                      ) : (
+                        o.tier !== "FREE" &&
+                        o.tierPaidThru && (
+                          <span className="text-xs text-muted-foreground">
+                            Paid thru {formatDate(o.tierPaidThru)}
+                          </span>
+                        )
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     {o.active ? (

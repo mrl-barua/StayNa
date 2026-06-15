@@ -1,7 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Ban, CircleCheck, KeyRound, MoreHorizontal } from "lucide-react";
+import {
+  Ban,
+  CircleCheck,
+  CreditCard,
+  KeyRound,
+  MoreHorizontal,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ManageSubscriptionDialog } from "@/components/manage-subscription-dialog";
 import type { Credential, Owner } from "@/lib/types";
 
 export function OwnerActions({
@@ -24,6 +31,7 @@ export function OwnerActions({
   onChanged: () => void;
 }) {
   const [confirm, setConfirm] = React.useState<"reset" | "suspend" | null>(null);
+  const [manageSub, setManageSub] = React.useState(false);
 
   async function post(path: string) {
     const res = await fetch(`/api/owners/${owner.id}${path}`, {
@@ -85,6 +93,10 @@ export function OwnerActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setManageSub(true)}>
+            <CreditCard className="h-4 w-4" />
+            Manage subscription
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setConfirm("reset")}>
             <KeyRound className="h-4 w-4" />
             Reset password
@@ -123,6 +135,12 @@ export function OwnerActions({
         confirmLabel="Suspend"
         destructive
         onConfirm={suspend}
+      />
+      <ManageSubscriptionDialog
+        owner={owner}
+        open={manageSub}
+        onOpenChange={setManageSub}
+        onSaved={onChanged}
       />
     </>
   );

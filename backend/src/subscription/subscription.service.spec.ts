@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Tier } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -204,5 +204,139 @@ describe('SubscriptionService.assertHouseUnlocked()', () => {
     await expect(svc.assertRoomUnlocked(ROOM_ID)).rejects.toThrow(
       ForbiddenException,
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getOwnerSubscription
+// ---------------------------------------------------------------------------
+describe('SubscriptionService.getOwnerSubscription()', () => {
+  it('reports caps and active usage, excluding locked houses/rooms', async () => {
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }),
+      },
+      boardingHouse: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'h1', name: 'A', lockedAt: null, rooms: [{ id: 'r1' }, { id: 'r2' }] },
+          { id: 'h2', name: 'B', lockedAt: new Date(), rooms: [{ id: 'r3' }] },
+        ]),
+      },
+    };
+    const svc = await buildService(prisma);
+    const result = await svc.getOwnerSubscription(OWNER_ID);
+
+    expect(result.tier).toBe(Tier.FREE);
+    expect(result.caps).toEqual({ houseCap: 1, roomCap: 5 });
+    expect(result.usage.activeHouses).toBe(1); // h2 is locked
+    expect(result.usage.totalHouses).toBe(2);
+    expect(result.usage.houses[0]).toEqual({
+      id: 'h1',
+      name: 'A',
+      locked: false,
+      activeRooms: 2,
+    });
+    expect(result.overCap).toBe(false);
+  });
+
+  it('flags overCap when an active house exceeds the room cap', async () => {
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }),
+      },
+      boardingHouse: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'h1',
+            name: 'A',
+            lockedAt: null,
+            rooms: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}` })),
+          },
+        ]),
+      },
+    };
+    const svc = await buildService(prisma);
+    const result = await svc.getOwnerSubscription(OWNER_ID);
+    expect(result.overCap).toBe(true); // 6 active rooms > FREE roomCap of 5
+  });
+});
+
+// ---------------------------------------------------------------------------
+// requestUpgrade
+// ---------------------------------------------------------------------------
+describe('SubscriptionService.requestUpgrade()', () => {
+  it('rejects a request that is not a strict upgrade', async () => {
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.PRO, name: 'Maria' }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(
+      svc.requestUpgrade(OWNER_ID, { requestedTier: Tier.STANDARD }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('creates a request and notifies every admin when none is open', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'req1' });
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, name: 'Maria' }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin1' }]),
+      },
+      upgradeRequest: { findFirst: jest.fn().mockResolvedValue(null), create },
+      notification: { createMany },
+    };
+    const svc = await buildService(prisma);
+    await svc.requestUpgrade(OWNER_ID, {
+      requestedTier: Tier.STANDARD,
+      note: 'pls',
+    });
+
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      ownerId: OWNER_ID,
+      requestedTier: Tier.STANDARD,
+      note: 'pls',
+    });
+    expect(createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ userId: 'admin1', type: 'UPGRADE_REQUESTED' }),
+    ]);
+  });
+
+  it('reuses the open request instead of creating a duplicate', async () => {
+    const update = jest.fn().mockResolvedValue({ id: 'req1' });
+    const create = jest.fn();
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, name: 'Maria' }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      upgradeRequest: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'req1' }),
+        update,
+        create,
+      },
+      notification: { createMany: jest.fn() },
+    };
+    const svc = await buildService(prisma);
+    await svc.requestUpgrade(OWNER_ID, { requestedTier: Tier.PRO });
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(update.mock.calls[0][0].data).toEqual({
+      requestedTier: Tier.PRO,
+      note: null,
+    });
   });
 });

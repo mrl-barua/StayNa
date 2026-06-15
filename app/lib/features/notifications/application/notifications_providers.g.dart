@@ -14,14 +14,14 @@ String _$notificationsHash() => r'32c1d66f11a5567bc59eca64c78f19e48ab9c564';
 @ProviderFor(notifications)
 final notificationsProvider =
     AutoDisposeFutureProvider<List<AppNotification>>.internal(
-  notifications,
-  name: r'notificationsProvider',
-  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-      ? null
-      : _$notificationsHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
+      notifications,
+      name: r'notificationsProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$notificationsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
@@ -35,8 +35,9 @@ String _$unreadCountHash() => r'53604fd66c8cc2e459a9c846a6f2c0954b9a0f6c';
 final unreadCountProvider = AutoDisposeFutureProvider<int>.internal(
   unreadCount,
   name: r'unreadCountProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$unreadCountHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$unreadCountHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );

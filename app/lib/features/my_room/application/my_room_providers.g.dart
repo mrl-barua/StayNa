@@ -13,8 +13,9 @@ String _$myRoomHash() => r'26c1c52d5b84c49f60b2f1c6a53d538289479fab';
 final myRoomProvider = AutoDisposeFutureProvider<MyRoom?>.internal(
   myRoom,
   name: r'myRoomProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$myRoomHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$myRoomHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );
@@ -29,8 +30,9 @@ String _$vacanciesHash() => r'03220665359cabc6aaaf578170170b4d9cfd1f0c';
 final vacanciesProvider = AutoDisposeFutureProvider<List<Vacancy>>.internal(
   vacancies,
   name: r'vacanciesProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$vacanciesHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$vacanciesHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );

@@ -47,21 +47,15 @@ class OwnerPaymentsFamily extends Family<AsyncValue<List<PaymentReview>>> {
   /// Payment submissions across the owner's houses, newest first.
   ///
   /// Copied from [ownerPayments].
-  OwnerPaymentsProvider call({
-    PaymentStatus? status,
-  }) {
-    return OwnerPaymentsProvider(
-      status: status,
-    );
+  OwnerPaymentsProvider call({PaymentStatus? status}) {
+    return OwnerPaymentsProvider(status: status);
   }
 
   @override
   OwnerPaymentsProvider getProviderOverride(
     covariant OwnerPaymentsProvider provider,
   ) {
-    return call(
-      status: provider.status,
-    );
+    return call(status: provider.status);
   }
 
   static const Iterable<ProviderOrFamily>? _dependencies = null;
@@ -87,24 +81,19 @@ class OwnerPaymentsProvider
   /// Payment submissions across the owner's houses, newest first.
   ///
   /// Copied from [ownerPayments].
-  OwnerPaymentsProvider({
-    PaymentStatus? status,
-  }) : this._internal(
-          (ref) => ownerPayments(
-            ref as OwnerPaymentsRef,
-            status: status,
-          ),
-          from: ownerPaymentsProvider,
-          name: r'ownerPaymentsProvider',
-          debugGetCreateSourceHash:
-              const bool.fromEnvironment('dart.vm.product')
-                  ? null
-                  : _$ownerPaymentsHash,
-          dependencies: OwnerPaymentsFamily._dependencies,
-          allTransitiveDependencies:
-              OwnerPaymentsFamily._allTransitiveDependencies,
-          status: status,
-        );
+  OwnerPaymentsProvider({PaymentStatus? status})
+    : this._internal(
+        (ref) => ownerPayments(ref as OwnerPaymentsRef, status: status),
+        from: ownerPaymentsProvider,
+        name: r'ownerPaymentsProvider',
+        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+            ? null
+            : _$ownerPaymentsHash,
+        dependencies: OwnerPaymentsFamily._dependencies,
+        allTransitiveDependencies:
+            OwnerPaymentsFamily._allTransitiveDependencies,
+        status: status,
+      );
 
   OwnerPaymentsProvider._internal(
     super._createNotifier, {
@@ -170,5 +159,6 @@ class _OwnerPaymentsProviderElement
   @override
   PaymentStatus? get status => (origin as OwnerPaymentsProvider).status;
 }
+
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

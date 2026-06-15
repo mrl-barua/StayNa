@@ -15,8 +15,9 @@ String _$myTicketsHash() => r'0cc706ffdf2cee28da5ba63286e6f5030b63025b';
 final myTicketsProvider = AutoDisposeFutureProvider<List<Ticket>>.internal(
   myTickets,
   name: r'myTicketsProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$myTicketsHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$myTicketsHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );
@@ -33,8 +34,9 @@ String _$ownerTicketsHash() => r'be80ed38c3452c5423598d3d03d45d5bedcb2ba2';
 final ownerTicketsProvider = AutoDisposeFutureProvider<List<Ticket>>.internal(
   ownerTickets,
   name: r'ownerTicketsProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$ownerTicketsHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$ownerTicketsHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );
@@ -75,21 +77,15 @@ class TicketDetailFamily extends Family<AsyncValue<Ticket>> {
   const TicketDetailFamily();
 
   /// See also [ticketDetail].
-  TicketDetailProvider call(
-    String ticketId,
-  ) {
-    return TicketDetailProvider(
-      ticketId,
-    );
+  TicketDetailProvider call(String ticketId) {
+    return TicketDetailProvider(ticketId);
   }
 
   @override
   TicketDetailProvider getProviderOverride(
     covariant TicketDetailProvider provider,
   ) {
-    return call(
-      provider.ticketId,
-    );
+    return call(provider.ticketId);
   }
 
   static const Iterable<ProviderOrFamily>? _dependencies = null;
@@ -110,24 +106,19 @@ class TicketDetailFamily extends Family<AsyncValue<Ticket>> {
 /// See also [ticketDetail].
 class TicketDetailProvider extends AutoDisposeFutureProvider<Ticket> {
   /// See also [ticketDetail].
-  TicketDetailProvider(
-    String ticketId,
-  ) : this._internal(
-          (ref) => ticketDetail(
-            ref as TicketDetailRef,
-            ticketId,
-          ),
-          from: ticketDetailProvider,
-          name: r'ticketDetailProvider',
-          debugGetCreateSourceHash:
-              const bool.fromEnvironment('dart.vm.product')
-                  ? null
-                  : _$ticketDetailHash,
-          dependencies: TicketDetailFamily._dependencies,
-          allTransitiveDependencies:
-              TicketDetailFamily._allTransitiveDependencies,
-          ticketId: ticketId,
-        );
+  TicketDetailProvider(String ticketId)
+    : this._internal(
+        (ref) => ticketDetail(ref as TicketDetailRef, ticketId),
+        from: ticketDetailProvider,
+        name: r'ticketDetailProvider',
+        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+            ? null
+            : _$ticketDetailHash,
+        dependencies: TicketDetailFamily._dependencies,
+        allTransitiveDependencies:
+            TicketDetailFamily._allTransitiveDependencies,
+        ticketId: ticketId,
+      );
 
   TicketDetailProvider._internal(
     super._createNotifier, {
@@ -186,11 +177,13 @@ mixin TicketDetailRef on AutoDisposeFutureProviderRef<Ticket> {
 }
 
 class _TicketDetailProviderElement
-    extends AutoDisposeFutureProviderElement<Ticket> with TicketDetailRef {
+    extends AutoDisposeFutureProviderElement<Ticket>
+    with TicketDetailRef {
   _TicketDetailProviderElement(super.provider);
 
   @override
   String get ticketId => (origin as TicketDetailProvider).ticketId;
 }
+
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

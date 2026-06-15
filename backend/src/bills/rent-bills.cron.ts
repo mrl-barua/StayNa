@@ -36,14 +36,35 @@ export class RentBillsCron implements OnApplicationBootstrap {
     );
   }
 
+  /** Creates a bill; returns 1 if created, 0 if it already existed for this period. */
+  private async createBillIfAbsent(
+    data: Prisma.BillUncheckedCreateInput,
+  ): Promise<number> {
+    try {
+      await this.prisma.bill.create({ data });
+      return 1;
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        return 0; // already generated for this period
+      }
+      throw e;
+    }
+  }
+
   @Cron('0 2 * * *', { timeZone: 'Asia/Manila' })
   async generateRentBills() {
     const today = manilaToday();
     const tenancies = await this.prisma.tenancy.findMany({
       where: { status: { not: TenancyStatus.ARCHIVED } },
+      include: { guests: { where: { removedAt: null } } },
     });
 
-    let created = 0;
+    let rentCreated = 0;
+    let guestCreated = 0;
+
     for (const tenancy of tenancies) {
       // This month's bill, plus next month's once inside the lead window
       // (covers due days early in the month, e.g. due Jul 3 appears Jun 26).
@@ -60,29 +81,42 @@ export class RentBillsCron implements OnApplicationBootstrap {
           continue;
         }
         const period = `${dueDate.getUTCFullYear()}-${String(dueDate.getUTCMonth() + 1).padStart(2, '0')}`;
-        try {
-          await this.prisma.bill.create({
-            data: {
+        const label = `${MONTHS[dueDate.getUTCMonth()]} ${dueDate.getUTCFullYear()}`;
+
+        // RENT bill — independent dedup
+        rentCreated += await this.createBillIfAbsent({
+          tenancyId: tenancy.id,
+          type: BillType.RENT,
+          description: `Rent for ${label}`,
+          amount: tenancy.monthlyRent,
+          dueDate,
+          period,
+        });
+
+        // GUEST bill — only when there are active guests with a non-zero total fee
+        if (tenancy.guests.length > 0) {
+          const amount = tenancy.guests.reduce(
+            (sum, g) => sum.plus(g.feeAmount),
+            new Prisma.Decimal(0),
+          );
+          if (amount.greaterThan(0)) {
+            guestCreated += await this.createBillIfAbsent({
               tenancyId: tenancy.id,
-              type: BillType.RENT,
-              description: `Rent for ${MONTHS[dueDate.getUTCMonth()]} ${dueDate.getUTCFullYear()}`,
-              amount: tenancy.monthlyRent,
+              type: BillType.GUEST,
+              description: `Guest fee for ${label} (${tenancy.guests.map((g) => g.name).join(', ')})`,
+              amount,
               dueDate,
               period,
-            },
-          });
-          created++;
-        } catch (e) {
-          if (
-            e instanceof Prisma.PrismaClientKnownRequestError &&
-            e.code === 'P2002'
-          ) {
-            continue; // already generated for this period
+            });
           }
-          throw e;
         }
       }
     }
-    if (created > 0) this.logger.log(`Generated ${created} rent bill(s)`);
+
+    if (rentCreated > 0 || guestCreated > 0) {
+      this.logger.log(
+        `Generated ${rentCreated} rent + ${guestCreated} guest bill(s)`,
+      );
+    }
   }
 }

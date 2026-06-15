@@ -15,6 +15,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/payments/domain/models.dart';
 import '../../features/payments/presentation/payment_review_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/rooms/domain/models.dart';
 import '../../features/rooms/presentation/house_form_screen.dart';
@@ -122,6 +123,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      // Neutral path so either role can edit their own profile.
+      GoRoute(
+        path: '/profile/edit',
+        pageBuilder: (context, state) => MaterialPage(
+          fullscreenDialog: true,
+          child: EditProfileScreen(user: state.extra as AuthUser),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

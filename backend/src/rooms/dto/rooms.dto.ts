@@ -53,6 +53,16 @@ export class UpdateRoomDto {
   @IsPositive()
   monthlyRate?: number;
 
+  @ApiProperty({
+    required: false,
+    example: 500,
+    description: 'Per-guest fee (₱); overrides the house default for this room',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  guestFee?: number;
+
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()

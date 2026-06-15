@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { CreateHouseDto, UpdateHouseDto } from './dto/houses.dto';
@@ -46,7 +47,14 @@ export class HousesService {
     await this.assertOwned(ownerId, houseId);
     return this.prisma.boardingHouse.update({
       where: { id: houseId },
-      data: dto,
+      data: {
+        name: dto.name,
+        address: dto.address,
+        defaultGuestFee:
+          dto.defaultGuestFee !== undefined
+            ? new Prisma.Decimal(dto.defaultGuestFee)
+            : undefined,
+      },
     });
   }
 

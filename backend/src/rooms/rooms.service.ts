@@ -112,6 +112,10 @@ export class RoomsService {
             dto.monthlyRate !== undefined
               ? new Prisma.Decimal(dto.monthlyRate)
               : undefined,
+          guestFee:
+            dto.guestFee !== undefined
+              ? new Prisma.Decimal(dto.guestFee)
+              : undefined,
         },
       });
     } catch (e) {

@@ -1,0 +1,158 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, TenancyStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { UploadsService } from '../uploads/uploads.service';
+import { CreateGuestDto, UpdateGuestDto } from './dto/guests.dto';
+
+// A guest occupies a slot just like a tenant; only ARCHIVED tenancies free up.
+const OCCUPYING_TENANCY = { status: { not: TenancyStatus.ARCHIVED } };
+
+@Injectable()
+export class GuestsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscription: SubscriptionService,
+    private readonly uploads: UploadsService,
+  ) {}
+
+  /**
+   * Adds a guest to a tenancy. The fee is snapshotted at add-time from the
+   * provided amount, falling back to the room's rate, then the house default.
+   * Guests count toward the room's capacity.
+   */
+  async add(
+    ownerId: string,
+    tenancyId: string,
+    dto: CreateGuestDto,
+    photo?: Express.Multer.File,
+  ) {
+    const tenancy = await this.prisma.tenancy.findFirst({
+      where: { id: tenancyId, room: { house: { ownerId } } },
+      select: {
+        id: true,
+        status: true,
+        roomId: true,
+        room: {
+          select: {
+            capacity: true,
+            guestFee: true,
+            house: { select: { defaultGuestFee: true } },
+          },
+        },
+      },
+    });
+    if (!tenancy) throw new NotFoundException('Tenancy not found');
+    if (tenancy.status === TenancyStatus.ARCHIVED) {
+      throw new ConflictException('Archived tenancies cannot receive guests');
+    }
+    await this.subscription.assertRoomUnlocked(tenancy.roomId);
+
+    // Fee snapshot: explicit override → per-room rate → house default.
+    const resolvedFee =
+      dto.feeAmount ??
+      tenancy.room.guestFee?.toNumber() ??
+      tenancy.room.house.defaultGuestFee?.toNumber();
+    if (resolvedFee == null) {
+      throw new BadRequestException(
+        'No guest fee is set for this room or house. Set a guest fee or provide one when adding the guest.',
+      );
+    }
+
+    const photoPath = photo
+      ? await this.uploads.saveImage(photo, 'guests')
+      : null;
+
+    return this.prisma.$transaction(async (tx) => {
+      const activeTenancies = await tx.tenancy.count({
+        where: { roomId: tenancy.roomId, ...OCCUPYING_TENANCY },
+      });
+      const activeGuests = await tx.guest.count({
+        where: {
+          removedAt: null,
+          tenancy: { roomId: tenancy.roomId, ...OCCUPYING_TENANCY },
+        },
+      });
+      const occupants = activeTenancies + activeGuests;
+      if (occupants >= tenancy.room.capacity) {
+        throw new ConflictException(
+          `Room is full (${occupants}/${tenancy.room.capacity} slots taken)`,
+        );
+      }
+
+      return tx.guest.create({
+        data: {
+          tenancyId,
+          name: dto.name,
+          feeAmount: new Prisma.Decimal(resolvedFee),
+          photoPath,
+        },
+      });
+    });
+  }
+
+  /** Active guests on a tenancy (owner view). */
+  async listForTenancy(ownerId: string, tenancyId: string) {
+    await this.assertTenancyOwned(ownerId, tenancyId);
+    return this.prisma.guest.findMany({
+      where: { tenancyId, removedAt: null },
+      orderBy: { addedAt: 'asc' },
+    });
+  }
+
+  /**
+   * Editing here is the ONLY way a guest's fee snapshot changes — later rate
+   * changes on the room/house do not retroactively touch existing guests.
+   */
+  async update(ownerId: string, guestId: string, dto: UpdateGuestDto) {
+    const guest = await this.assertOwned(ownerId, guestId);
+    await this.subscription.assertRoomUnlocked(guest.tenancy.roomId);
+    return this.prisma.guest.update({
+      where: { id: guestId },
+      data: {
+        name: dto.name,
+        feeAmount:
+          dto.feeAmount !== undefined
+            ? new Prisma.Decimal(dto.feeAmount)
+            : undefined,
+      },
+    });
+  }
+
+  /**
+   * Soft-removes a guest (frees the slot, stops the charge). Idempotent.
+   * NOT lock-guarded — reducing usage must stay allowed even when locked,
+   * consistent with move-out/archive being exempt.
+   */
+  async remove(ownerId: string, guestId: string) {
+    const guest = await this.assertOwned(ownerId, guestId);
+    if (guest.removedAt) return guest;
+    return this.prisma.guest.update({
+      where: { id: guestId },
+      data: { removedAt: new Date() },
+    });
+  }
+
+  private async assertTenancyOwned(ownerId: string, tenancyId: string) {
+    const tenancy = await this.prisma.tenancy.findFirst({
+      where: { id: tenancyId, room: { house: { ownerId } } },
+      select: { id: true },
+    });
+    if (!tenancy) throw new NotFoundException('Tenancy not found');
+    return tenancy;
+  }
+
+  private async assertOwned(ownerId: string, guestId: string) {
+    const guest = await this.prisma.guest.findFirst({
+      where: { id: guestId, tenancy: { room: { house: { ownerId } } } },
+      include: { tenancy: { select: { roomId: true } } },
+    });
+    if (!guest) throw new NotFoundException('Guest not found');
+    return guest;
+  }
+}

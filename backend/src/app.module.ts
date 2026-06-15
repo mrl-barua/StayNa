@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module';
 import { BillsModule } from './bills/bills.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { GuestsModule } from './guests/guests.module';
 import { HousesModule } from './houses/houses.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -33,6 +34,7 @@ import { UploadsModule } from './uploads/uploads.module';
     PaymentsModule,
     TicketsModule,
     NotificationsModule,
+    GuestsModule,
   ],
   controllers: [AppController],
   providers: [

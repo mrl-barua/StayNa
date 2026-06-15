@@ -81,6 +81,30 @@ export class FilesController {
     return this.stream(photoPath);
   }
 
+  @Get('guests/:filename')
+  @ApiOperation({ summary: 'Guest photo (tenancy host tenant or house owner)' })
+  async guestPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('filename') filename: string,
+  ): Promise<StreamableFile> {
+    if (!SAFE_FILENAME.test(filename)) {
+      throw new NotFoundException('File not found');
+    }
+    const photoPath = `guests/${filename}`;
+    const guest = await this.prisma.guest.findFirst({
+      where: {
+        photoPath,
+        tenancy:
+          user.role === Role.OWNER
+            ? { room: { house: { ownerId: user.id } } }
+            : { userId: user.id },
+      },
+      select: { id: true },
+    });
+    if (!guest) throw new NotFoundException('File not found');
+    return this.stream(photoPath);
+  }
+
   private stream(relativePath: string): StreamableFile {
     const absolute = this.uploads.absolutePath(relativePath);
     if (!existsSync(absolute)) throw new NotFoundException('File not found');

@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class CreateHouseDto {
   @ApiProperty({ example: 'Mabini Street House' })
@@ -25,4 +31,14 @@ export class UpdateHouseDto {
   @IsString()
   @IsNotEmpty()
   address?: string;
+
+  @ApiProperty({
+    required: false,
+    example: 500,
+    description: 'Default per-guest fee (₱) for rooms without their own rate',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  defaultGuestFee?: number;
 }

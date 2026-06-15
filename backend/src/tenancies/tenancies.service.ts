@@ -37,9 +37,14 @@ export class TenanciesService {
     await this.subscription.assertRoomUnlocked(roomId);
 
     return this.prisma.$transaction(async (tx) => {
-      const occupants = await tx.tenancy.count({
+      const activeTenancies = await tx.tenancy.count({
         where: { roomId, ...OCCUPYING },
       });
+      // Guests occupy slots too (PHASE1 §3): count them toward capacity.
+      const activeGuests = await tx.guest.count({
+        where: { removedAt: null, tenancy: { roomId, ...OCCUPYING } },
+      });
+      const occupants = activeTenancies + activeGuests;
       if (occupants >= room.capacity) {
         throw new ConflictException(
           `Room is full (${occupants}/${room.capacity} slots taken)`,

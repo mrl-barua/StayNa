@@ -40,6 +40,7 @@ describe('TenanciesService write-guard wiring', () => {
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn().mockResolvedValue({ id: TENANCY_ID }),
       },
+      guest: { count: jest.fn().mockResolvedValue(0) },
       inviteCode: { create: jest.fn().mockResolvedValue({ id: 'inv' }) },
     };
     const prisma = {
@@ -56,6 +57,32 @@ describe('TenanciesService write-guard wiring', () => {
     const svc = await buildService(prisma, rooms, subscription);
     await svc.create(OWNER_ID, ROOM_ID, CREATE_DTO);
     expect(subscription.assertRoomUnlocked).toHaveBeenCalledWith(ROOM_ID);
+  });
+
+  it('create() counts active guests toward capacity → "Room is full"', async () => {
+    const tx = {
+      // 1 tenant + 1 active guest fills a capacity-2 room.
+      tenancy: { count: jest.fn().mockResolvedValue(1), create: jest.fn() },
+      guest: { count: jest.fn().mockResolvedValue(1) },
+      inviteCode: { create: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const rooms = {
+      assertOwned: jest
+        .fn()
+        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null }),
+    };
+    const subscription = {
+      assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildService(prisma, rooms, subscription);
+    await expect(svc.create(OWNER_ID, ROOM_ID, CREATE_DTO)).rejects.toThrow(
+      /Room is full \(2\/2 slots taken\)/,
+    );
+    expect(tx.guest.count).toHaveBeenCalled();
+    expect(tx.tenancy.create).not.toHaveBeenCalled();
   });
 
   it('create() on a locked room → throws and never opens a transaction', async () => {

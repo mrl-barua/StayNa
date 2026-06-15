@@ -79,7 +79,7 @@ class _BillRow extends StatelessWidget {
               border: Border.all(color: colors.divider, width: 0.5),
             ),
             child: Icon(
-              bill.isRent ? Icons.home_outlined : Icons.receipt_long_outlined,
+              bill.type.icon,
               color: colors.textSecondary,
             ),
           ),

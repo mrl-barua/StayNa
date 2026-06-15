@@ -25,6 +25,15 @@ StatusBadge billStatusBadge(BuildContext context, BillStatus status) {
   );
 }
 
+/// Icon per bill category, for list/detail headers.
+extension BillTypeIcon on BillType {
+  IconData get icon => switch (this) {
+        BillType.rent => Icons.home_outlined,
+        BillType.guest => Icons.group_outlined,
+        BillType.extra => Icons.receipt_long_outlined,
+      };
+}
+
 StatusBadge paymentStatusBadge(BuildContext context, PaymentStatus status) {
   final colors = context.colors;
   return StatusBadge(

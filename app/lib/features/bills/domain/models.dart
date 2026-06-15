@@ -22,6 +22,34 @@ enum BillStatus {
       };
 }
 
+/// Bill category. GUEST bills carry the recurring per-guest fee (description
+/// enumerates the guests), shown to tenants distinctly from rent/other charges.
+enum BillType {
+  rent,
+  guest,
+  extra;
+
+  static BillType fromApi(String value) => switch (value) {
+        'RENT' => BillType.rent,
+        'GUEST' => BillType.guest,
+        _ => BillType.extra,
+      };
+
+  /// Detail "Type" row.
+  String get label => switch (this) {
+        BillType.rent => 'Monthly rent',
+        BillType.guest => 'Guest fee',
+        BillType.extra => 'Other charge',
+      };
+
+  /// Card / header subtitle.
+  String get subtitle => switch (this) {
+        BillType.rent => 'Rent bill',
+        BillType.guest => 'Guest fee',
+        BillType.extra => 'One-time bill',
+      };
+}
+
 enum PaymentStatus {
   pending,
   accepted,
@@ -78,7 +106,7 @@ class PaymentSubmission {
 class Bill {
   const Bill({
     required this.id,
-    required this.isRent,
+    required this.type,
     required this.description,
     required this.amount,
     required this.dueDate,
@@ -90,7 +118,7 @@ class Bill {
 
   factory Bill.fromJson(Map<String, dynamic> json) => Bill(
         id: json['id'] as String,
-        isRent: json['type'] == 'RENT',
+        type: BillType.fromApi(json['type'] as String),
         description: json['description'] as String,
         amount: parseDecimal(json['amount']),
         dueDate: DateTime.parse(json['dueDate'] as String),
@@ -104,7 +132,7 @@ class Bill {
       );
 
   final String id;
-  final bool isRent;
+  final BillType type;
   final String description;
   final double amount;
   final DateTime dueDate;

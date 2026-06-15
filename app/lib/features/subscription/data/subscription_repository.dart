@@ -1,0 +1,30 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_client.dart';
+import '../domain/models.dart';
+
+final subscriptionRepositoryProvider = Provider<SubscriptionRepository>(
+  (ref) => SubscriptionRepository(ref.watch(dioProvider)),
+);
+
+class SubscriptionRepository {
+  SubscriptionRepository(this._dio);
+
+  final Dio _dio;
+
+  Future<Subscription> mine() async {
+    final response = await _dio.get('/subscription');
+    return Subscription.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<void> requestUpgrade({
+    required Tier requestedTier,
+    String? note,
+  }) {
+    return _dio.post('/subscription/upgrade-request', data: {
+      'requestedTier': requestedTier.api,
+      if (note != null && note.isNotEmpty) 'note': note,
+    });
+  }
+}

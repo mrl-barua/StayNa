@@ -22,11 +22,13 @@ import '../../features/rooms/presentation/room_detail_screen.dart';
 import '../../features/rooms/presentation/room_form_screen.dart';
 import '../../features/rooms/presentation/rooms_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
+import '../../features/subscription/domain/models.dart';
+import '../../features/subscription/presentation/dashboard_screen.dart';
+import '../../features/subscription/presentation/request_upgrade_screen.dart';
 import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
-import '../widgets/placeholder_screen.dart';
 import 'role_shell.dart';
 
 const _tenantTabs = [
@@ -71,15 +73,6 @@ const _ownerTabs = [
       icon: Icons.person_outline,
       selectedIcon: Icons.person),
 ];
-
-GoRoute _placeholderRoute(String path, String title, IconData icon) {
-  return GoRoute(
-    path: path,
-    pageBuilder: (context, state) => NoTransitionPage(
-      child: PlaceholderScreen(title: title, icon: icon),
-    ),
-  );
-}
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
@@ -211,8 +204,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             RoleShell(navigationShell: navigationShell, tabs: _ownerTabs),
         branches: [
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/o/dashboard', 'Dashboard', Icons.space_dashboard_outlined),
+            GoRoute(
+              path: '/o/dashboard',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: DashboardScreen()),
+              routes: [
+                GoRoute(
+                  path: 'upgrade',
+                  pageBuilder: (context, state) {
+                    final subscription = state.extra as Subscription;
+                    return MaterialPage(
+                      fullscreenDialog: true,
+                      child: RequestUpgradeScreen(
+                        currentTier: subscription.tier,
+                        options: subscription.upgradeOptions,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(

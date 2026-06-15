@@ -124,3 +124,85 @@ describe('SubscriptionService.assertCanAddRoom()', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// assertHouseUnlocked
+// ---------------------------------------------------------------------------
+describe('SubscriptionService.assertHouseUnlocked()', () => {
+  const ROOM_ID = 'room-uuid';
+
+  it('unlocked house (lockedAt null) → resolves', async () => {
+    const prisma = {
+      boardingHouse: {
+        findUnique: jest.fn().mockResolvedValue({ lockedAt: null }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.assertHouseUnlocked(HOUSE_ID)).resolves.toBeUndefined();
+    expect(prisma.boardingHouse.findUnique).toHaveBeenCalledWith({
+      where: { id: HOUSE_ID },
+      select: { lockedAt: true },
+    });
+  });
+
+  it('locked house → throws ForbiddenException', async () => {
+    const prisma = {
+      boardingHouse: {
+        findUnique: jest.fn().mockResolvedValue({ lockedAt: new Date() }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.assertHouseUnlocked(HOUSE_ID)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  // ------------------------------------------------------------------------
+  // assertRoomUnlocked
+  // ------------------------------------------------------------------------
+  it('room + house both unlocked → resolves', async () => {
+    const prisma = {
+      room: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ lockedAt: null, house: { lockedAt: null } }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.assertRoomUnlocked(ROOM_ID)).resolves.toBeUndefined();
+    expect(prisma.room.findUnique).toHaveBeenCalledWith({
+      where: { id: ROOM_ID },
+      select: { lockedAt: true, house: { select: { lockedAt: true } } },
+    });
+  });
+
+  it('room locked → throws ForbiddenException', async () => {
+    const prisma = {
+      room: {
+        findUnique: jest.fn().mockResolvedValue({
+          lockedAt: new Date(),
+          house: { lockedAt: null },
+        }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.assertRoomUnlocked(ROOM_ID)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('room unlocked but parent house locked → throws ForbiddenException', async () => {
+    const prisma = {
+      room: {
+        findUnique: jest.fn().mockResolvedValue({
+          lockedAt: null,
+          house: { lockedAt: new Date() },
+        }),
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.assertRoomUnlocked(ROOM_ID)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+});

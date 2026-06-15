@@ -7,6 +7,7 @@ import { Prisma, TenancyStatus } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import {
   ArchiveTenancyDto,
   CreateTenancyDto,
@@ -25,6 +26,7 @@ export class TenanciesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly roomsService: RoomsService,
+    private readonly subscription: SubscriptionService,
   ) {}
 
   async create(ownerId: string, roomId: string, dto: CreateTenancyDto) {
@@ -32,6 +34,7 @@ export class TenanciesService {
     if (room.archivedAt) {
       throw new ConflictException('Cannot add a tenant to an archived room');
     }
+    await this.subscription.assertRoomUnlocked(roomId);
 
     return this.prisma.$transaction(async (tx) => {
       const occupants = await tx.tenancy.count({
@@ -138,6 +141,7 @@ export class TenanciesService {
     if (tenancy.status === TenancyStatus.ARCHIVED) {
       throw new ConflictException('Archived tenancies cannot be edited');
     }
+    await this.subscription.assertRoomUnlocked(tenancy.roomId);
     return this.prisma.tenancy.update({
       where: { id: tenancyId },
       data: {

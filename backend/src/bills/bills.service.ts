@@ -6,13 +6,17 @@ import {
 import { BillType, Prisma, Role, TenancyStatus } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { withDerivedStatus } from './bill-status';
 import { CreateExtraBillDto } from './dto/bills.dto';
 import { manilaToday } from './manila-date';
 
 @Injectable()
 export class BillsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscription: SubscriptionService,
+  ) {}
 
   /** Owner adds a one-off charge (electricity, water, penalty, ...). */
   async createExtra(
@@ -26,6 +30,7 @@ export class BillsService {
         'Archived tenancies cannot receive new charges',
       );
     }
+    await this.subscription.assertRoomUnlocked(tenancy.roomId);
     const bill = await this.prisma.bill.create({
       data: {
         tenancyId,

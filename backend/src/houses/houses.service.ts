@@ -50,6 +50,27 @@ export class HousesService {
     });
   }
 
+  /** Freeze owner management of a house and all its rooms (reduces active usage; always allowed). Idempotent. */
+  async lock(ownerId: string, houseId: string) {
+    const house = await this.assertOwned(ownerId, houseId);
+    if (house.lockedAt) return house;
+    return this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: new Date() },
+    });
+  }
+
+  /** Reclaim an active house slot. Allowed only if it keeps active houses within the plan cap. Idempotent. */
+  async unlock(ownerId: string, houseId: string) {
+    const house = await this.assertOwned(ownerId, houseId);
+    if (!house.lockedAt) return house;
+    await this.subscription.assertCanAddHouse(ownerId);
+    return this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: null },
+    });
+  }
+
   async assertOwned(ownerId: string, houseId: string) {
     const house = await this.prisma.boardingHouse.findFirst({
       where: { id: houseId, ownerId },

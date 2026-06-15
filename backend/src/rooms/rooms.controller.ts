@@ -50,7 +50,9 @@ export class RoomsController {
 
   @Roles(Role.TENANT)
   @Get('rooms/vacancies')
-  @ApiOperation({ summary: 'Rooms with free slots (availability + price only)' })
+  @ApiOperation({
+    summary: 'Rooms with free slots (availability + price only)',
+  })
   vacancies(@CurrentUser() user: AuthUser) {
     return this.roomsService.vacancies(user.id);
   }
@@ -78,6 +80,24 @@ export class RoomsController {
   @ApiOperation({ summary: 'Archive an empty room' })
   archive(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.roomsService.archive(user.id, id);
+  }
+
+  @Roles(Role.OWNER)
+  @Post('rooms/:id/lock')
+  @ApiOperation({
+    summary: 'Lock a room (freeze management; reduces active usage)',
+  })
+  lock(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.roomsService.lock(user.id, id);
+  }
+
+  @Roles(Role.OWNER)
+  @Post('rooms/:id/unlock')
+  @ApiOperation({
+    summary: 'Unlock a room (reclaim an active slot, within cap)',
+  })
+  unlock(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.roomsService.unlock(user.id, id);
   }
 
   @Roles(Role.OWNER)

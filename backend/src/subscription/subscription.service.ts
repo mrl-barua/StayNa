@@ -48,4 +48,42 @@ export class SubscriptionService {
       );
     }
   }
+
+  /**
+   * Owner-write guard: blocks management changes on a locked house.
+   * Reads (and the money pipeline) are exempt — callers only invoke this
+   * on owner-mutation paths (add/edit room, tenant, charge).
+   */
+  async assertHouseUnlocked(houseId: string): Promise<void> {
+    const house = await this.prisma.boardingHouse.findUnique({
+      where: { id: houseId },
+      select: { lockedAt: true },
+    });
+    if (house?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This boarding house is locked because it's over your plan's active limit. Unlock it or upgrade your plan to make changes.",
+      );
+    }
+  }
+
+  /**
+   * Owner-write guard: blocks management changes on a locked room, and on
+   * any room whose parent house is locked (a locked house freezes its rooms).
+   */
+  async assertRoomUnlocked(roomId: string): Promise<void> {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: { lockedAt: true, house: { select: { lockedAt: true } } },
+    });
+    if (room?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This room is locked because it's over your plan's active limit. Unlock it or upgrade your plan to make changes.",
+      );
+    }
+    if (room?.house?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This room's boarding house is locked. Unlock the house or upgrade your plan to make changes.",
+      );
+    }
+  }
 }

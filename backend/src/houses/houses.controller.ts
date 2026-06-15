@@ -35,4 +35,20 @@ export class HousesController {
   ) {
     return this.housesService.update(user.id, id, dto);
   }
+
+  @Post(':id/lock')
+  @ApiOperation({
+    summary: 'Lock a house (freeze management; reduces active usage)',
+  })
+  lock(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.housesService.lock(user.id, id);
+  }
+
+  @Post(':id/unlock')
+  @ApiOperation({
+    summary: 'Unlock a house (reclaim an active slot, within cap)',
+  })
+  unlock(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.housesService.unlock(user.id, id);
+  }
 }

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +27,7 @@ export class RoomsService {
 
   async create(ownerId: string, houseId: string, dto: CreateRoomDto) {
     await this.housesService.assertOwned(ownerId, houseId);
+    await this.subscription.assertHouseUnlocked(houseId);
     await this.subscription.assertCanAddRoom(ownerId, houseId);
     try {
       return await this.prisma.room.create({
@@ -100,6 +102,7 @@ export class RoomsService {
 
   async update(ownerId: string, roomId: string, dto: UpdateRoomDto) {
     await this.assertOwned(ownerId, roomId);
+    await this.subscription.assertRoomUnlocked(roomId);
     try {
       return await this.prisma.room.update({
         where: { id: roomId },
@@ -137,6 +140,37 @@ export class RoomsService {
     return this.prisma.room.update({
       where: { id: roomId },
       data: { archivedAt: new Date() },
+    });
+  }
+
+  /** Freeze owner management of a room (reduces active usage; always allowed). Idempotent. */
+  async lock(ownerId: string, roomId: string) {
+    const room = await this.assertOwned(ownerId, roomId);
+    if (room.lockedAt) return room;
+    return this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: new Date() },
+    });
+  }
+
+  /** Reclaim an active room slot. Allowed only if the parent house is unlocked and the room cap still holds. Idempotent. */
+  async unlock(ownerId: string, roomId: string) {
+    const room = await this.assertOwned(ownerId, roomId);
+    if (!room.lockedAt) return room;
+
+    const house = await this.prisma.boardingHouse.findUnique({
+      where: { id: room.houseId },
+      select: { lockedAt: true },
+    });
+    if (house?.lockedAt != null) {
+      throw new ForbiddenException('Unlock the boarding house first.');
+    }
+
+    await this.subscription.assertCanAddRoom(ownerId, room.houseId);
+
+    return this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: null },
     });
   }
 

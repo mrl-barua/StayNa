@@ -6,6 +6,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { HousesService } from '../houses/houses.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import {
   CreateRoomDto,
   CreateRoomItemDto,
@@ -20,10 +21,12 @@ export class RoomsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly housesService: HousesService,
+    private readonly subscription: SubscriptionService,
   ) {}
 
   async create(ownerId: string, houseId: string, dto: CreateRoomDto) {
     await this.housesService.assertOwned(ownerId, houseId);
+    await this.subscription.assertCanAddRoom(ownerId, houseId);
     try {
       return await this.prisma.room.create({
         data: {

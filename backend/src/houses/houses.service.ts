@@ -1,12 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { CreateHouseDto, UpdateHouseDto } from './dto/houses.dto';
 
 @Injectable()
 export class HousesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscription: SubscriptionService,
+  ) {}
 
-  create(ownerId: string, dto: CreateHouseDto) {
+  async create(ownerId: string, dto: CreateHouseDto) {
+    await this.subscription.assertCanAddHouse(ownerId);
     return this.prisma.boardingHouse.create({
       data: { ownerId, name: dto.name, address: dto.address },
     });

@@ -13,6 +13,12 @@ enum Role {
   TENANT
 }
 
+enum Tier {
+  FREE
+  STANDARD
+  PRO
+}
+
 enum TenancyStatus {
   INVITED
   ACTIVE
@@ -22,6 +28,7 @@ enum TenancyStatus {
 enum BillType {
   RENT
   EXTRA
+  GUEST
 }
 
 enum PaymentStatus {
@@ -43,22 +50,34 @@ enum TicketStatus {
   RESOLVED
 }
 
-model User {
-  id           String   @id @default(uuid())
-  role         Role
-  email        String   @unique
-  passwordHash String
-  name         String
-  phone        String?
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum UpgradeRequestStatus {
+  PENDING
+  HANDLED
+}
 
-  houses         BoardingHouse[]
-  tenancies      Tenancy[]
-  ticketComments TicketComment[]
-  notifications  Notification[]
-  refreshTokens  RefreshToken[]
+model User {
+  id               String    @id @default(uuid())
+  role             Role
+  email            String    @unique
+  passwordHash     String
+  name             String
+  phone            String?
+  active           Boolean   @default(true)
+  tier             Tier      @default(FREE)
+  tierPaidThru     DateTime? @db.Date
+  avatarPath       String?
+  permanentAddress String?
+  idType           String?
+  idNumber         String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  houses          BoardingHouse[]
+  tenancies       Tenancy[]
+  ticketComments  TicketComment[]
+  notifications   Notification[]
+  refreshTokens   RefreshToken[]
+  upgradeRequests UpgradeRequest[]
 }
 
 model RefreshToken {
@@ -74,27 +93,31 @@ model RefreshToken {
 }
 
 model BoardingHouse {
-  id        String   @id @default(uuid())
-  ownerId   String
-  name      String
-  address   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String    @id @default(uuid())
+  ownerId         String
+  name            String
+  address         String
+  lockedAt        DateTime?
+  defaultGuestFee Decimal?  @db.Decimal(10, 2)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   owner User   @relation(fields: [ownerId], references: [id])
   rooms Room[]
 }
 
 model Room {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   houseId     String
   name        String
-  capacity    Int      @default(1)
-  monthlyRate Decimal  @db.Decimal(10, 2)
+  capacity    Int       @default(1)
+  monthlyRate Decimal   @db.Decimal(10, 2)
   notes       String?
   archivedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  lockedAt    DateTime?
+  guestFee    Decimal?  @db.Decimal(10, 2)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   house     BoardingHouse @relation(fields: [houseId], references: [id])
   items     RoomItem[]
@@ -117,26 +140,27 @@ model RoomItem {
 }
 
 model Tenancy {
-  id           String        @id @default(uuid())
-  userId       String?
-  roomId       String
-  tenantName   String
-  monthlyRent  Decimal       @db.Decimal(10, 2)
-  dueDay       Int // 1-28, day of month rent is due
-  moveIn       DateTime      @db.Date
-  moveOut      DateTime?     @db.Date
-  depositHeld  Decimal       @default(0) @db.Decimal(10, 2)
-  advanceHeld  Decimal       @default(0) @db.Decimal(10, 2)
-  status       TenancyStatus @default(INVITED)
-  moveOutNote  String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id          String        @id @default(uuid())
+  userId      String?
+  roomId      String
+  tenantName  String
+  monthlyRent Decimal       @db.Decimal(10, 2)
+  dueDay      Int // 1-28, day of month rent is due
+  moveIn      DateTime      @db.Date
+  moveOut     DateTime?     @db.Date
+  depositHeld Decimal       @default(0) @db.Decimal(10, 2)
+  advanceHeld Decimal       @default(0) @db.Decimal(10, 2)
+  status      TenancyStatus @default(INVITED)
+  moveOutNote String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   user    User?        @relation(fields: [userId], references: [id])
   room    Room         @relation(fields: [roomId], references: [id])
   invites InviteCode[]
   bills   Bill[]
   tickets Ticket[]
+  guests  Guest[]
 
   @@index([roomId])
   @@index([userId])
@@ -243,4 +267,31 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+}
+
+model Guest {
+  id        String    @id @default(uuid())
+  tenancyId String
+  name      String
+  photoPath String?
+  feeAmount Decimal   @db.Decimal(10, 2)
+  addedAt   DateTime  @default(now())
+  removedAt DateTime?
+
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@index([tenancyId])
+}
+
+model UpgradeRequest {
+  id            String               @id @default(uuid())
+  ownerId       String
+  requestedTier Tier
+  note          String?
+  status        UpgradeRequestStatus @default(PENDING)
+  createdAt     DateTime             @default(now())
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
 }

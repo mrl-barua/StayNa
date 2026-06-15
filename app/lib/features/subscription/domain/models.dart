@@ -23,11 +23,11 @@ enum Tier {
         Tier.pro => 'Pro',
       };
 
-  /// Indicative monthly price (₱). FREE is, well, free.
+  /// Monthly price (₱), per PHASE1.md. FREE is, well, free.
   String get priceLabel => switch (this) {
         Tier.free => 'Free',
-        Tier.standard => '₱299 / month',
-        Tier.pro => '₱799 / month',
+        Tier.standard => '₱99 / month',
+        Tier.pro => '₱299 / month',
       };
 
   /// One-line summary of what the tier unlocks.

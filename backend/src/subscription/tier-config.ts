@@ -11,6 +11,7 @@ export const TIER_CAPS: Record<Tier, TierCaps> = {
   [Tier.PRO]:      { houseCap: null, roomCap: null },
 };
 
+// Accessor seam: callers use tierCaps() so they're isolated from the backing store if caps ever become per-owner/DB-backed.
 export function tierCaps(tier: Tier): TierCaps {
   return TIER_CAPS[tier];
 }

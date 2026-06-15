@@ -184,7 +184,8 @@ model Bill {
   description String
   amount      Decimal  @db.Decimal(10, 2)
   dueDate     DateTime @db.Date
-  // billing period for RENT bills, e.g. 2026-06; prevents duplicate cron generation
+  // RENT and GUEST bills are period-deduped via @@unique([tenancyId, type, period]) — one per tenancy/type/period.
+  // EXTRA bills leave period null so multiple are allowed (Postgres treats NULLs as distinct in unique constraints).
   period      String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -274,9 +275,12 @@ model Guest {
   tenancyId String
   name      String
   photoPath String?
+  // App-set snapshot at guest-add time; no DB default intentionally — a missing fee must surface as an error.
+  // Non-negative enforced at the service layer.
   feeAmount Decimal   @db.Decimal(10, 2)
   addedAt   DateTime  @default(now())
   removedAt DateTime?
+  updatedAt DateTime  @updatedAt
 
   tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
 

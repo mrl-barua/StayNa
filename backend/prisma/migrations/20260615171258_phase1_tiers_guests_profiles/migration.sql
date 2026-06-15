@@ -1,4 +1,4 @@
-﻿-- CreateEnum
+-- CreateEnum
 CREATE TYPE "Tier" AS ENUM ('FREE', 'STANDARD', 'PRO');
 
 -- CreateEnum
@@ -32,6 +32,7 @@ CREATE TABLE "Guest" (
     "feeAmount" DECIMAL(10,2) NOT NULL,
     "addedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "removedAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Guest_pkey" PRIMARY KEY ("id")
 );
@@ -59,3 +60,4 @@ ALTER TABLE "Guest" ADD CONSTRAINT "Guest_tenancyId_fkey" FOREIGN KEY ("tenancyI
 
 -- AddForeignKey
 ALTER TABLE "UpgradeRequest" ADD CONSTRAINT "UpgradeRequest_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

@@ -21,16 +21,10 @@ describe('TIER_CAPS', () => {
 });
 
 describe('tierCaps()', () => {
-  it('returns the correct caps for FREE', () => {
-    expect(tierCaps(Tier.FREE)).toEqual({ houseCap: 1, roomCap: 5 });
-  });
-
-  it('returns the correct caps for STANDARD', () => {
-    expect(tierCaps(Tier.STANDARD)).toEqual({ houseCap: 5, roomCap: null });
-  });
-
-  it('returns the correct caps for PRO', () => {
-    expect(tierCaps(Tier.PRO)).toEqual({ houseCap: null, roomCap: null });
+  it('delegates to TIER_CAPS for every tier', () => {
+    for (const tier of Object.values(Tier)) {
+      expect(tierCaps(tier)).toBe(TIER_CAPS[tier]);
+    }
   });
 });
 

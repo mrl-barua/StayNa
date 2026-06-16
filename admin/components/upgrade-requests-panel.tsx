@@ -21,29 +21,14 @@ function formatDate(iso: string) {
   });
 }
 
-export function UpgradeRequestsPanel() {
-  const [requests, setRequests] = React.useState<UpgradeRequest[] | null>(null);
+export function UpgradeRequestsPanel({
+  requests,
+  reload,
+}: {
+  requests: UpgradeRequest[] | null;
+  reload: () => Promise<void>;
+}) {
   const [busy, setBusy] = React.useState<string | null>(null);
-
-  const load = React.useCallback(async () => {
-    try {
-      const res = await fetch("/api/upgrade-requests");
-      if (res.status === 401) {
-        window.location.href = "/login";
-        return;
-      }
-      if (!res.ok) throw new Error();
-      setRequests((await res.json()) as UpgradeRequest[]);
-    } catch {
-      // A failed panel load is non-critical; leave it hidden rather than
-      // blocking the owners dashboard below it.
-      setRequests([]);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
 
   async function markHandled(id: string) {
     setBusy(id);
@@ -53,7 +38,7 @@ export function UpgradeRequestsPanel() {
       });
       if (!res.ok) throw new Error();
       toast.success("Marked handled");
-      await load();
+      await reload();
     } catch {
       toast.error("Could not update the request");
     } finally {

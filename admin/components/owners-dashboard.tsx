@@ -1,9 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { Ban, CircleCheck, Users } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Ban,
+  CircleCheck,
+  Search,
+  SlidersHorizontal,
+  Users,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -16,9 +35,13 @@ import {
 import { CreateOwnerDialog } from "@/components/create-owner-dialog";
 import { CredentialDialog } from "@/components/credential-dialog";
 import { OwnerActions } from "@/components/owner-actions";
+import { StatCards } from "@/components/stat-cards";
 import { UpgradeRequestsPanel } from "@/components/upgrade-requests-panel";
+import { useUpgradeRequests } from "@/hooks/use-upgrade-requests";
+import { cn } from "@/lib/utils";
 import { TIER_LABEL, isOverdue, tierBadgeVariant } from "@/lib/tiers";
-import type { Credential, Owner } from "@/lib/types";
+import { TIERS } from "@/lib/types";
+import type { Credential, Owner, Tier } from "@/lib/types";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -28,10 +51,32 @@ function formatDate(iso: string) {
   });
 }
 
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+type SortKey = "name" | "houses" | "tier" | "createdAt";
+type SortDir = "asc" | "desc";
+type StatusFilter = "all" | "active" | "suspended";
+type TierFilter = "all" | Tier;
+
 export function OwnersDashboard() {
   const [owners, setOwners] = React.useState<Owner[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [credential, setCredential] = React.useState<Credential | null>(null);
+  const { requests, reload: reloadRequests } = useUpgradeRequests();
+
+  const [query, setQuery] = React.useState("");
+  const [debouncedQuery, setDebouncedQuery] = React.useState("");
+  const [status, setStatus] = React.useState<StatusFilter>("all");
+  const [tier, setTier] = React.useState<TierFilter>("all");
+  const [sortKey, setSortKey] = React.useState<SortKey>("name");
+  const [sortDir, setSortDir] = React.useState<SortDir>("asc");
 
   const load = React.useCallback(async () => {
     setError(null);
@@ -52,16 +97,70 @@ export function OwnersDashboard() {
     void load();
   }, [load]);
 
+  // Debounce the search input so filtering doesn't run on every keystroke.
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 200);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const filtersActive = debouncedQuery !== "" || status !== "all" || tier !== "all";
+
+  function clearFilters() {
+    setQuery("");
+    setStatus("all");
+    setTier("all");
+  }
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  const visible = React.useMemo(() => {
+    if (!owners) return [];
+    const filtered = owners.filter((o) => {
+      if (status === "active" && !o.active) return false;
+      if (status === "suspended" && o.active) return false;
+      if (tier !== "all" && o.tier !== tier) return false;
+      if (debouncedQuery) {
+        const hay = `${o.name} ${o.email}`.toLowerCase();
+        if (!hay.includes(debouncedQuery)) return false;
+      }
+      return true;
+    });
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      switch (sortKey) {
+        case "houses":
+          return (a._count.houses - b._count.houses) * dir;
+        case "tier":
+          return (TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)) * dir;
+        case "createdAt":
+          return a.createdAt.localeCompare(b.createdAt) * dir;
+        case "name":
+        default:
+          return a.name.localeCompare(b.name) * dir;
+      }
+    });
+  }, [owners, status, tier, debouncedQuery, sortKey, sortDir]);
+
   const overdueCount = owners?.filter(isOverdue).length ?? 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4">
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Owners</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
             {owners
-              ? `${owners.length} total${overdueCount ? ` · ${overdueCount} overdue` : ""}` : " "}
+              ? `${owners.length} owner${owners.length === 1 ? "" : "s"}${
+                  overdueCount ? ` · ${overdueCount} overdue` : ""
+                }`
+              : "Loading owners…"}
           </p>
         </div>
         <CreateOwnerDialog
@@ -72,96 +171,179 @@ export function OwnersDashboard() {
         />
       </div>
 
-      <UpgradeRequestsPanel />
+      <section id="overview" className="scroll-mt-20">
+        <StatCards owners={owners} pendingUpgrades={requests?.length ?? null} />
+      </section>
 
-      <div className="rounded-lg border bg-card">
-        {error ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <p className="text-sm text-muted-foreground">{error}</p>
-            <Button variant="outline" size="sm" onClick={() => void load()}>
-              Try again
-            </Button>
+      <section id="upgrade-requests" className="scroll-mt-20">
+        <UpgradeRequestsPanel requests={requests} reload={reloadRequests} />
+      </section>
+
+      <section id="owners" className="scroll-mt-20 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name or email…"
+              aria-label="Search owners"
+              className="pl-9"
+            />
           </div>
-        ) : owners === null ? (
-          <LoadingTable />
-        ) : owners.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Email</TableHead>
-                <TableHead className="text-right">Houses</TableHead>
-                <TableHead>Plan</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden md:table-cell">Created</TableHead>
-                <TableHead className="w-12" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {owners.map((o) => (
-                <TableRow key={o.id}>
-                  <TableCell>
-                    <div className="font-medium">{o.name}</div>
-                    <div className="text-xs text-muted-foreground sm:hidden">
-                      {o.email}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {o.email}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {o._count.houses}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col items-start gap-0.5">
-                      <Badge variant={tierBadgeVariant(o.tier)}>
-                        {TIER_LABEL[o.tier]}
-                      </Badge>
-                      {isOverdue(o) ? (
-                        <span className="text-xs text-destructive">
-                          Overdue
-                        </span>
-                      ) : (
-                        o.tier !== "FREE" &&
-                        o.tierPaidThru && (
-                          <span className="text-xs text-muted-foreground">
-                            Paid thru {formatDate(o.tierPaidThru)}
-                          </span>
-                        )
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {o.active ? (
-                      <Badge variant="success">
-                        <CircleCheck className="h-3 w-3" />
-                        Active
-                      </Badge>
-                    ) : (
-                      <Badge variant="destructive">
-                        <Ban className="h-3 w-3" />
-                        Suspended
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground md:table-cell">
-                    {formatDate(o.createdAt)}
-                  </TableCell>
-                  <TableCell>
-                    <OwnerActions
-                      owner={o}
-                      onCredential={setCredential}
-                      onChanged={() => void load()}
-                    />
-                  </TableCell>
+
+          <FilterMenu
+            status={status}
+            tier={tier}
+            onStatus={setStatus}
+            onTier={setTier}
+            active={status !== "all" || tier !== "all"}
+          />
+
+          {filtersActive && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              <X className="h-4 w-4" />
+              Clear
+            </Button>
+          )}
+
+          {owners && (
+            <span className="ml-auto text-sm text-muted-foreground">
+              {filtersActive
+                ? `${visible.length} of ${owners.length}`
+                : `${owners.length} total`}
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-lg border bg-card">
+          {error ? (
+            <div className="flex flex-col items-center gap-3 py-16 text-center">
+              <p className="text-sm text-muted-foreground">{error}</p>
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                Try again
+              </Button>
+            </div>
+          ) : owners === null ? (
+            <LoadingTable />
+          ) : owners.length === 0 ? (
+            <EmptyState />
+          ) : visible.length === 0 ? (
+            <NoMatches onClear={clearFilters} />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <SortHeader
+                    label="Name"
+                    sortKey="name"
+                    active={sortKey}
+                    dir={sortDir}
+                    onSort={toggleSort}
+                  />
+                  <TableHead className="hidden sm:table-cell">Email</TableHead>
+                  <SortHeader
+                    label="Houses"
+                    sortKey="houses"
+                    active={sortKey}
+                    dir={sortDir}
+                    onSort={toggleSort}
+                    className="text-right"
+                  />
+                  <SortHeader
+                    label="Plan"
+                    sortKey="tier"
+                    active={sortKey}
+                    dir={sortDir}
+                    onSort={toggleSort}
+                  />
+                  <TableHead>Status</TableHead>
+                  <SortHeader
+                    label="Created"
+                    sortKey="createdAt"
+                    active={sortKey}
+                    dir={sortDir}
+                    onSort={toggleSort}
+                    className="hidden md:table-cell"
+                  />
+                  <TableHead className="w-12" />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
+              </TableHeader>
+              <TableBody>
+                {visible.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <span
+                          aria-hidden
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
+                        >
+                          {initials(o.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">{o.name}</div>
+                          <div className="truncate text-xs text-muted-foreground sm:hidden">
+                            {o.email}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground sm:table-cell">
+                      {o.email}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {o._count.houses}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col items-start gap-0.5">
+                        <Badge variant={tierBadgeVariant(o.tier)}>
+                          {TIER_LABEL[o.tier]}
+                        </Badge>
+                        {isOverdue(o) ? (
+                          <span className="text-xs text-destructive">
+                            Overdue
+                          </span>
+                        ) : (
+                          o.tier !== "FREE" &&
+                          o.tierPaidThru && (
+                            <span className="text-xs text-muted-foreground">
+                              Paid thru {formatDate(o.tierPaidThru)}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {o.active ? (
+                        <Badge variant="success">
+                          <CircleCheck className="h-3 w-3" />
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive">
+                          <Ban className="h-3 w-3" />
+                          Suspended
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">
+                      {formatDate(o.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <OwnerActions
+                        owner={o}
+                        onCredential={setCredential}
+                        onChanged={() => void load()}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </section>
 
       <CredentialDialog
         credential={credential}
@@ -171,11 +353,119 @@ export function OwnersDashboard() {
   );
 }
 
+function SortHeader({
+  label,
+  sortKey,
+  active,
+  dir,
+  onSort,
+  className,
+}: {
+  label: string;
+  sortKey: SortKey;
+  active: SortKey;
+  dir: SortDir;
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const isActive = active === sortKey;
+  return (
+    <TableHead
+      aria-sort={isActive ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      className={cn("p-0", className)}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          "flex h-12 w-full items-center gap-1 px-4 text-xs font-medium uppercase tracking-wide transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          className?.includes("text-right") && "justify-end",
+          isActive ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {label}
+        {isActive ? (
+          dir === "asc" ? (
+            <ArrowUp className="h-3.5 w-3.5" />
+          ) : (
+            <ArrowDown className="h-3.5 w-3.5" />
+          )
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />
+        )}
+      </button>
+    </TableHead>
+  );
+}
+
+function FilterMenu({
+  status,
+  tier,
+  onStatus,
+  onTier,
+  active,
+}: {
+  status: StatusFilter;
+  tier: TierFilter;
+  onStatus: (s: StatusFilter) => void;
+  onTier: (t: TierFilter) => void;
+  active: boolean;
+}) {
+  const statusOptions: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: "All statuses" },
+    { value: "active", label: "Active" },
+    { value: "suspended", label: "Suspended" },
+  ];
+  const tierOptions: { value: TierFilter; label: string }[] = [
+    { value: "all", label: "All plans" },
+    ...TIERS.map((t) => ({ value: t, label: TIER_LABEL[t] })),
+  ];
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(active && "border-primary text-primary")}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          Filters
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuLabel>Status</DropdownMenuLabel>
+        {statusOptions.map((o) => (
+          <DropdownMenuItem
+            key={o.value}
+            onSelect={() => onStatus(o.value)}
+            className={cn(status === o.value && "font-medium text-primary")}
+          >
+            {o.label}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Plan</DropdownMenuLabel>
+        {tierOptions.map((o) => (
+          <DropdownMenuItem
+            key={o.value}
+            onSelect={() => onTier(o.value)}
+            className={cn(tier === o.value && "font-medium text-primary")}
+          >
+            {o.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function LoadingTable() {
   return (
     <div className="divide-y">
       {Array.from({ length: 5 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 p-4">
+          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
           <Skeleton className="h-4 w-40" />
           <Skeleton className="hidden h-4 w-56 sm:block" />
           <Skeleton className="ml-auto h-4 w-10" />
@@ -196,6 +486,20 @@ function EmptyState() {
       <p className="max-w-xs text-sm text-muted-foreground">
         Create an owner to generate their login and hand over the credentials.
       </p>
+    </div>
+  );
+}
+
+function NoMatches({ onClear }: { onClear: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-16 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+        <Search className="h-6 w-6 text-muted-foreground" />
+      </div>
+      <h2 className="text-base font-medium">No owners match your filters</h2>
+      <Button variant="outline" size="sm" onClick={onClear}>
+        Clear filters
+      </Button>
     </div>
   );
 }

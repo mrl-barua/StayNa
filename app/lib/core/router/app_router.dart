@@ -34,6 +34,7 @@ import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import 'bubble_transition.dart';
 import 'role_shell.dart';
 
 const _tenantTabs = [
@@ -164,8 +165,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: 'bill/:billId',
-                  builder: (context, state) => BillDetailScreen(
-                    billId: state.pathParameters['billId']!,
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: BillDetailScreen(
+                      billId: state.pathParameters['billId']!,
+                    ),
                   ),
                   routes: [
                     GoRoute(
@@ -198,8 +202,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
                 GoRoute(
                   path: 'ticket/:ticketId',
-                  builder: (context, state) => TicketDetailScreen(
-                    ticketId: state.pathParameters['ticketId']!,
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: TicketDetailScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                    ),
                   ),
                 ),
               ],
@@ -266,8 +273,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
                 GoRoute(
                   path: 'room/:roomId',
-                  builder: (context, state) => RoomDetailScreen(
-                    roomId: state.pathParameters['roomId']!,
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: RoomDetailScreen(
+                      roomId: state.pathParameters['roomId']!,
+                    ),
                   ),
                   routes: [
                     GoRoute(
@@ -292,8 +302,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                     GoRoute(
                       path: 'tenancy/:tenancyId',
-                      builder: (context, state) => TenantDetailScreen(
-                        tenancyId: state.pathParameters['tenancyId']!,
+                      pageBuilder: (context, state) => bubbleRevealPage(
+                        state: state,
+                        child: TenantDetailScreen(
+                          tenancyId: state.pathParameters['tenancyId']!,
+                        ),
                       ),
                       routes: [
                         GoRoute(
@@ -335,8 +348,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: 'review/:paymentId',
-                  builder: (context, state) => PaymentReviewScreen(
-                    payment: state.extra as PaymentReview?,
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: PaymentReviewScreen(
+                      payment: state.extra as PaymentReview?,
+                    ),
                   ),
                 ),
               ],
@@ -350,8 +366,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: 'ticket/:ticketId',
-                  builder: (context, state) => TicketDetailScreen(
-                    ticketId: state.pathParameters['ticketId']!,
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: TicketDetailScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                    ),
                   ),
                 ),
               ],

@@ -26,6 +26,7 @@ import '../../features/rooms/presentation/guest_form_screen.dart';
 import '../../features/rooms/presentation/tenant_detail_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
 import '../../features/rooms/presentation/tenant_identity_screen.dart';
+import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/subscription/presentation/dashboard_screen.dart';
 import '../../features/subscription/presentation/request_upgrade_screen.dart';
@@ -126,6 +127,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      // Neutral path (no /t/ or /o/ prefix) so both roles reach a tenancy's
+      // Statement of Account: the owner from a tenant's detail (Pro-gated),
+      // the tenant from their bills screen.
+      GoRoute(
+        path: '/statement/:tenancyId',
+        builder: (context, state) => StatementScreen(
+          tenancyId: state.pathParameters['tenancyId']!,
+        ),
       ),
       // Neutral path so either role can edit their own profile.
       GoRoute(

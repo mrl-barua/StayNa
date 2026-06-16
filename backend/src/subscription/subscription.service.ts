@@ -1,0 +1,192 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { Role, Tier, UpgradeRequestStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RequestUpgradeDto } from './dto/subscription.dto';
+import { canAddWithinCap, isOverCap, tierCaps } from './tier-config';
+import { isUpgrade } from './tier-sizing';
+
+@Injectable()
+export class SubscriptionService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async ownerTier(ownerId: string): Promise<Tier> {
+    const owner = await this.prisma.user.findUniqueOrThrow({
+      where: { id: ownerId },
+      select: { tier: true },
+    });
+    return owner.tier;
+  }
+
+  async assertCanAddHouse(ownerId: string): Promise<void> {
+    const tier = await this.ownerTier(ownerId);
+
+    const count = await this.prisma.boardingHouse.count({
+      where: { ownerId, lockedAt: null },
+    });
+
+    const { houseCap } = tierCaps(tier);
+
+    if (!canAddWithinCap(count, houseCap)) {
+      const cap = houseCap as number;
+      throw new ForbiddenException(
+        `Your ${tier} plan allows up to ${cap} active boarding ${cap === 1 ? 'house' : 'houses'}. Upgrade your plan or lock another to add more.`,
+      );
+    }
+  }
+
+  async assertCanAddRoom(ownerId: string, houseId: string): Promise<void> {
+    const tier = await this.ownerTier(ownerId);
+
+    const count = await this.prisma.room.count({
+      where: { houseId, archivedAt: null, lockedAt: null },
+    });
+
+    const { roomCap } = tierCaps(tier);
+
+    if (!canAddWithinCap(count, roomCap)) {
+      const cap = roomCap as number;
+      throw new ForbiddenException(
+        `Your ${tier} plan allows up to ${cap} active ${cap === 1 ? 'room' : 'rooms'} per house. Upgrade your plan or lock another to add more.`,
+      );
+    }
+  }
+
+  /**
+   * Owner-write guard: blocks management changes on a locked house.
+   * Reads (and the money pipeline) are exempt — callers only invoke this
+   * on owner-mutation paths (add/edit room, tenant, charge).
+   */
+  async assertHouseUnlocked(houseId: string): Promise<void> {
+    const house = await this.prisma.boardingHouse.findUnique({
+      where: { id: houseId },
+      select: { lockedAt: true },
+    });
+    if (house?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This boarding house is locked because it's over your plan's active limit. Unlock it or upgrade your plan to make changes.",
+      );
+    }
+  }
+
+  /**
+   * Owner-write guard: blocks management changes on a locked room, and on
+   * any room whose parent house is locked (a locked house freezes its rooms).
+   */
+  async assertRoomUnlocked(roomId: string): Promise<void> {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: { lockedAt: true, house: { select: { lockedAt: true } } },
+    });
+    if (room?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This room is locked because it's over your plan's active limit. Unlock it or upgrade your plan to make changes.",
+      );
+    }
+    if (room?.house?.lockedAt != null) {
+      throw new ForbiddenException(
+        "This room's boarding house is locked. Unlock the house or upgrade your plan to make changes.",
+      );
+    }
+  }
+
+  /**
+   * Owner-facing snapshot: current tier, caps, and active usage per house —
+   * feeds the in-app usage view and upsell. Active = unlocked, unarchived.
+   */
+  async getOwnerSubscription(ownerId: string) {
+    const owner = await this.prisma.user.findUniqueOrThrow({
+      where: { id: ownerId },
+      select: { tier: true, tierPaidThru: true },
+    });
+    const houses = await this.prisma.boardingHouse.findMany({
+      where: { ownerId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        lockedAt: true,
+        rooms: {
+          where: { archivedAt: null, lockedAt: null },
+          select: { id: true },
+        },
+      },
+    });
+
+    const caps = tierCaps(owner.tier);
+    const houseUsage = houses.map((h) => ({
+      id: h.id,
+      name: h.name,
+      locked: h.lockedAt !== null,
+      activeRooms: h.rooms.length,
+    }));
+    const activeHouses = houseUsage.filter((h) => !h.locked).length;
+    const overCap =
+      isOverCap(activeHouses, caps.houseCap) ||
+      houseUsage.some((h) => !h.locked && isOverCap(h.activeRooms, caps.roomCap));
+
+    return {
+      tier: owner.tier,
+      tierPaidThru: owner.tierPaidThru,
+      caps,
+      usage: { activeHouses, totalHouses: houses.length, houses: houseUsage },
+      overCap,
+    };
+  }
+
+  /**
+   * Owner requests a higher tier (admin fulfils it offline). Reuses the
+   * owner's open request so they can't pile up duplicates, and pings admins.
+   */
+  async requestUpgrade(ownerId: string, dto: RequestUpgradeDto) {
+    const owner = await this.prisma.user.findUniqueOrThrow({
+      where: { id: ownerId },
+      select: { tier: true, name: true },
+    });
+    if (!isUpgrade(owner.tier, dto.requestedTier)) {
+      throw new BadRequestException(
+        `You're already on ${owner.tier}. Pick a higher tier to request an upgrade.`,
+      );
+    }
+
+    const open = await this.prisma.upgradeRequest.findFirst({
+      where: { ownerId, status: UpgradeRequestStatus.PENDING },
+      select: { id: true },
+    });
+    const request = open
+      ? await this.prisma.upgradeRequest.update({
+          where: { id: open.id },
+          data: { requestedTier: dto.requestedTier, note: dto.note ?? null },
+        })
+      : await this.prisma.upgradeRequest.create({
+          data: {
+            ownerId,
+            requestedTier: dto.requestedTier,
+            note: dto.note,
+          },
+        });
+
+    await this.notifyAdmins(owner.name, dto.requestedTier);
+    return request;
+  }
+
+  /** Fan an upgrade-request notification out to every admin. */
+  private async notifyAdmins(ownerName: string, requestedTier: Tier) {
+    const admins = await this.prisma.user.findMany({
+      where: { role: Role.ADMIN },
+      select: { id: true },
+    });
+    if (admins.length === 0) return;
+    await this.prisma.notification.createMany({
+      data: admins.map((a) => ({
+        userId: a.id,
+        type: 'UPGRADE_REQUESTED',
+        title: 'Tier upgrade requested',
+        body: `${ownerName} requested an upgrade to ${requestedTier}.`,
+      })),
+    });
+  }
+}

@@ -15,18 +15,25 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/payments/domain/models.dart';
 import '../../features/payments/presentation/payment_review_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/rooms/domain/models.dart';
 import '../../features/rooms/presentation/house_form_screen.dart';
 import '../../features/rooms/presentation/room_detail_screen.dart';
 import '../../features/rooms/presentation/room_form_screen.dart';
 import '../../features/rooms/presentation/rooms_screen.dart';
+import '../../features/rooms/presentation/guest_form_screen.dart';
+import '../../features/rooms/presentation/tenant_detail_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
+import '../../features/rooms/presentation/tenant_identity_screen.dart';
+import '../../features/statements/presentation/statement_screen.dart';
+import '../../features/subscription/domain/models.dart';
+import '../../features/subscription/presentation/dashboard_screen.dart';
+import '../../features/subscription/presentation/request_upgrade_screen.dart';
 import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
-import '../widgets/placeholder_screen.dart';
 import 'role_shell.dart';
 
 const _tenantTabs = [
@@ -71,15 +78,6 @@ const _ownerTabs = [
       icon: Icons.person_outline,
       selectedIcon: Icons.person),
 ];
-
-GoRoute _placeholderRoute(String path, String title, IconData icon) {
-  return GoRoute(
-    path: path,
-    pageBuilder: (context, state) => NoTransitionPage(
-      child: PlaceholderScreen(title: title, icon: icon),
-    ),
-  );
-}
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
@@ -129,6 +127,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      // Neutral path (no /t/ or /o/ prefix) so both roles reach a tenancy's
+      // Statement of Account: the owner from a tenant's detail (Pro-gated),
+      // the tenant from their bills screen.
+      GoRoute(
+        path: '/statement/:tenancyId',
+        builder: (context, state) => StatementScreen(
+          tenancyId: state.pathParameters['tenancyId']!,
+        ),
+      ),
+      // Neutral path so either role can edit their own profile.
+      GoRoute(
+        path: '/profile/edit',
+        pageBuilder: (context, state) => MaterialPage(
+          fullscreenDialog: true,
+          child: EditProfileScreen(user: state.extra as AuthUser),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -211,8 +226,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             RoleShell(navigationShell: navigationShell, tabs: _ownerTabs),
         branches: [
           StatefulShellBranch(routes: [
-            _placeholderRoute(
-                '/o/dashboard', 'Dashboard', Icons.space_dashboard_outlined),
+            GoRoute(
+              path: '/o/dashboard',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: DashboardScreen()),
+              routes: [
+                GoRoute(
+                  path: 'upgrade',
+                  pageBuilder: (context, state) {
+                    final subscription = state.extra as Subscription;
+                    return MaterialPage(
+                      fullscreenDialog: true,
+                      child: RequestUpgradeScreen(
+                        currentTier: subscription.tier,
+                        options: subscription.upgradeOptions,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -256,6 +289,38 @@ final routerProvider = Provider<GoRouter>((ref) {
                         roomId: state.pathParameters['roomId']!,
                         existing: state.extra as Tenancy?,
                       ),
+                    ),
+                    GoRoute(
+                      path: 'tenancy/:tenancyId',
+                      builder: (context, state) => TenantDetailScreen(
+                        tenancyId: state.pathParameters['tenancyId']!,
+                      ),
+                      routes: [
+                        GoRoute(
+                          path: 'identity',
+                          builder: (context, state) => TenantIdentityScreen(
+                            detail: state.extra as TenancyDetail,
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'add-guest',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: GuestFormScreen(
+                              tenancyId: state.pathParameters['tenancyId']!,
+                              roomId: state.pathParameters['roomId']!,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'guest/:guestId',
+                          builder: (context, state) => GuestFormScreen(
+                            tenancyId: state.pathParameters['tenancyId']!,
+                            roomId: state.pathParameters['roomId']!,
+                            existing: state.extra as Guest?,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -1,0 +1,239 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../auth/application/auth_controller.dart';
+import '../../auth/domain/auth_user.dart';
+import '../data/profiles_repository.dart';
+
+/// Full-screen self-service profile edit (owner or tenant): avatar, name,
+/// phone. Email and role are not editable here.
+class EditProfileScreen extends ConsumerStatefulWidget {
+  const EditProfileScreen({super.key, required this.user});
+
+  final AuthUser user;
+
+  @override
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.user.name);
+  late final _phone = TextEditingController(text: widget.user.phone);
+  XFile? _photo;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1024,
+      imageQuality: 85,
+    );
+    if (picked != null && mounted) {
+      setState(() => _photo = picked);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _error = null);
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(profilesRepositoryProvider).updateMe(
+            name: _name.text.trim(),
+            phone: _phone.text.trim(),
+            photo: _photo,
+          );
+      // Refresh /auth/me so the avatar/name/phone update everywhere.
+      await ref.read(authControllerProvider.notifier).refreshUser();
+      if (mounted) {
+        Haptics.success();
+        context.pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile updated')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Haptics.warning();
+        setState(() {
+          _saving = false;
+          _error = apiErrorMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit profile')),
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: _AvatarPicker(
+                    photo: _photo,
+                    avatarPath: widget.user.avatarPath,
+                    fallbackInitial: widget.user.name.isNotEmpty
+                        ? widget.user.name[0].toUpperCase()
+                        : '?',
+                    onTap: _pickPhoto,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                LabeledTextField(
+                  label: 'Name',
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                ),
+                const SizedBox(height: 16),
+                LabeledTextField(
+                  label: 'Phone (optional)',
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _save(),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    _error!,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium!
+                        .copyWith(color: colors.danger),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Save changes'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AvatarPicker extends StatelessWidget {
+  const _AvatarPicker({
+    required this.photo,
+    required this.avatarPath,
+    required this.fallbackInitial,
+    required this.onTap,
+  });
+
+  final XFile? photo;
+  final String? avatarPath;
+  final String fallbackInitial;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    const size = 96.0;
+    Widget inner;
+    if (photo != null) {
+      inner = Image.file(File(photo!.path), fit: BoxFit.cover);
+    } else if (avatarPath != null) {
+      inner = AuthImage(path: avatarPath!);
+    } else {
+      inner = ColoredBox(
+        color: colors.accent,
+        child: Center(
+          child: Text(
+            fallbackInitial,
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall!
+                .copyWith(color: Colors.white),
+          ),
+        ),
+      );
+    }
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(size),
+      child: Stack(
+        children: [
+          ClipOval(
+            child: SizedBox(width: size, height: size, child: inner),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: colors.accent,
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.surface, width: 2),
+              ),
+              child: const Icon(Icons.edit, size: 14, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

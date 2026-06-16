@@ -30,7 +30,10 @@ export class CreateTenancyDto {
   @Max(28)
   dueDay: number;
 
-  @ApiProperty({ example: '2026-07-01', description: 'Move-in date (ISO date)' })
+  @ApiProperty({
+    example: '2026-07-01',
+    description: 'Move-in date (ISO date)',
+  })
   @IsDateString()
   moveIn: string;
 

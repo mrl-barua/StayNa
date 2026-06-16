@@ -7,11 +7,13 @@ import { Prisma, TenancyStatus } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import {
   ArchiveTenancyDto,
   CreateTenancyDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
+import { countRoomOccupants } from '../common/room-occupancy';
 
 // No 0/O/1/I/L — codes are read aloud or retyped from a chat message.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -25,6 +27,7 @@ export class TenanciesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly roomsService: RoomsService,
+    private readonly subscription: SubscriptionService,
   ) {}
 
   async create(ownerId: string, roomId: string, dto: CreateTenancyDto) {
@@ -32,11 +35,10 @@ export class TenanciesService {
     if (room.archivedAt) {
       throw new ConflictException('Cannot add a tenant to an archived room');
     }
+    await this.subscription.assertRoomUnlocked(roomId);
 
     return this.prisma.$transaction(async (tx) => {
-      const occupants = await tx.tenancy.count({
-        where: { roomId, ...OCCUPYING },
-      });
+      const occupants = await countRoomOccupants(tx, roomId);
       if (occupants >= room.capacity) {
         throw new ConflictException(
           `Room is full (${occupants}/${room.capacity} slots taken)`,
@@ -120,7 +122,20 @@ export class TenanciesService {
             house: { select: { id: true, name: true } },
           },
         },
-        user: { select: { id: true, email: true, name: true, phone: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            phone: true,
+            // Owner-only view: owner-managed fields they entered for this
+            // tenant. NEVER add these to list() or any tenant-facing response.
+            avatarPath: true,
+            permanentAddress: true,
+            idType: true,
+            idNumber: true,
+          },
+        },
         invites: {
           where: { usedAt: null, expiresAt: { gt: new Date() } },
           orderBy: { createdAt: 'desc' },
@@ -138,6 +153,7 @@ export class TenanciesService {
     if (tenancy.status === TenancyStatus.ARCHIVED) {
       throw new ConflictException('Archived tenancies cannot be edited');
     }
+    await this.subscription.assertRoomUnlocked(tenancy.roomId);
     return this.prisma.tenancy.update({
       where: { id: tenancyId },
       data: {

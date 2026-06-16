@@ -156,7 +156,10 @@ export class PaymentsService {
   }
 
   private async notifyTenant(
-    payment: { id: string; bill: { id: string; tenancy: { userId: string | null } } },
+    payment: {
+      id: string;
+      bill: { id: string; tenancy: { userId: string | null } };
+    },
     title: string,
     body: string,
   ) {

@@ -9,11 +9,14 @@ import { AuthModule } from './auth/auth.module';
 import { BillsModule } from './bills/bills.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { GuestsModule } from './guests/guests.module';
 import { HousesModule } from './houses/houses.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { RoomsModule } from './rooms/rooms.module';
+import { StatementsModule } from './statements/statements.module';
 import { TenanciesModule } from './tenancies/tenancies.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -33,6 +36,9 @@ import { UploadsModule } from './uploads/uploads.module';
     PaymentsModule,
     TicketsModule,
     NotificationsModule,
+    GuestsModule,
+    ProfilesModule,
+    StatementsModule,
   ],
   controllers: [AppController],
   providers: [

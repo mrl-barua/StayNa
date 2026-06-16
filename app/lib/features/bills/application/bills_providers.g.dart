@@ -15,8 +15,9 @@ String _$myBillsHash() => r'19e6ccb94055efd5500f84dd6eff1e93d9e7d9ab';
 final myBillsProvider = AutoDisposeFutureProvider<List<Bill>>.internal(
   myBills,
   name: r'myBillsProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$myBillsHash,
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$myBillsHash,
   dependencies: null,
   allTransitiveDependencies: null,
 );
@@ -57,21 +58,15 @@ class BillDetailFamily extends Family<AsyncValue<Bill>> {
   const BillDetailFamily();
 
   /// See also [billDetail].
-  BillDetailProvider call(
-    String billId,
-  ) {
-    return BillDetailProvider(
-      billId,
-    );
+  BillDetailProvider call(String billId) {
+    return BillDetailProvider(billId);
   }
 
   @override
   BillDetailProvider getProviderOverride(
     covariant BillDetailProvider provider,
   ) {
-    return call(
-      provider.billId,
-    );
+    return call(provider.billId);
   }
 
   static const Iterable<ProviderOrFamily>? _dependencies = null;
@@ -92,24 +87,18 @@ class BillDetailFamily extends Family<AsyncValue<Bill>> {
 /// See also [billDetail].
 class BillDetailProvider extends AutoDisposeFutureProvider<Bill> {
   /// See also [billDetail].
-  BillDetailProvider(
-    String billId,
-  ) : this._internal(
-          (ref) => billDetail(
-            ref as BillDetailRef,
-            billId,
-          ),
-          from: billDetailProvider,
-          name: r'billDetailProvider',
-          debugGetCreateSourceHash:
-              const bool.fromEnvironment('dart.vm.product')
-                  ? null
-                  : _$billDetailHash,
-          dependencies: BillDetailFamily._dependencies,
-          allTransitiveDependencies:
-              BillDetailFamily._allTransitiveDependencies,
-          billId: billId,
-        );
+  BillDetailProvider(String billId)
+    : this._internal(
+        (ref) => billDetail(ref as BillDetailRef, billId),
+        from: billDetailProvider,
+        name: r'billDetailProvider',
+        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+            ? null
+            : _$billDetailHash,
+        dependencies: BillDetailFamily._dependencies,
+        allTransitiveDependencies: BillDetailFamily._allTransitiveDependencies,
+        billId: billId,
+      );
 
   BillDetailProvider._internal(
     super._createNotifier, {
@@ -174,5 +163,6 @@ class _BillDetailProviderElement extends AutoDisposeFutureProviderElement<Bill>
   @override
   String get billId => (origin as BillDetailProvider).billId;
 }
+
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

@@ -39,7 +39,7 @@ class BillDetailScreen extends ConsumerWidget {
               const SectionHeader(title: 'Details'),
               _DetailRow(
                 label: 'Type',
-                value: bill.isRent ? 'Monthly rent' : 'Other charge',
+                value: bill.type.label,
               ),
               _DetailRow(
                 label: 'Billed amount',
@@ -139,9 +139,7 @@ class _BillSummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    bill.isRent
-                        ? Icons.home_outlined
-                        : Icons.receipt_long_outlined,
+                    bill.type.icon,
                     color: colors.accent,
                   ),
                 ),
@@ -152,7 +150,7 @@ class _BillSummaryCard extends StatelessWidget {
                     children: [
                       Text(bill.description, style: theme.textTheme.titleLarge),
                       Text(
-                        bill.isRent ? 'Rent bill' : 'One-time bill',
+                        bill.type.subtitle,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],

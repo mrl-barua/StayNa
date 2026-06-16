@@ -43,6 +43,7 @@ dependencies:
   cached_network_image: ^3.4.1
   image_picker: ^1.2.1
   flutter_slidable: ^4.0.3
+  printing: ^5.13.3
 
 dev_dependencies:
   flutter_test:
@@ -54,9 +55,9 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
-  riverpod_generator: 2.6.1
-  riverpod_lint: 2.6.1
-  custom_lint: ^0.6.10
+  riverpod_generator: ^2.6.5
+  riverpod_lint: ^2.6.5
+  custom_lint: ^0.7.0
   build_runner: ^2.5.4
   flutter_launcher_icons: ^0.14.4
 

@@ -22,7 +22,10 @@ export class CreateRoomDto {
   @Max(20)
   capacity: number;
 
-  @ApiProperty({ example: 4500, description: 'Default rent for new tenancies (₱)' })
+  @ApiProperty({
+    example: 4500,
+    description: 'Default rent for new tenancies (₱)',
+  })
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   monthlyRate: number;
@@ -52,6 +55,16 @@ export class UpdateRoomDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   monthlyRate?: number;
+
+  @ApiProperty({
+    required: false,
+    example: 500,
+    description: 'Per-guest fee (₱); overrides the house default for this room',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  guestFee?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()

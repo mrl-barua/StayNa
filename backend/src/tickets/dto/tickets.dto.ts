@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { TicketCategory, TicketStatus } from '@prisma/client';
-import { IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateTicketDto {
   @ApiProperty({ enum: TicketCategory, example: TicketCategory.MAINTENANCE })
@@ -13,7 +19,9 @@ export class CreateTicketDto {
   @MaxLength(120)
   title: string;
 
-  @ApiProperty({ example: 'The cold-water faucet drips constantly since Monday.' })
+  @ApiProperty({
+    example: 'The cold-water faucet drips constantly since Monday.',
+  })
   @IsString()
   @IsNotEmpty()
   description: string;

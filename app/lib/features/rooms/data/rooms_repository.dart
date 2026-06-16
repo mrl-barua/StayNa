@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../domain/models.dart';
@@ -165,4 +166,59 @@ class RoomsRepository {
         'moveOutNote': moveOutNote,
     });
   }
+
+  Future<TenancyDetail> tenancyDetail(String tenancyId) async {
+    final response = await _dio.get('/tenancies/$tenancyId');
+    return TenancyDetail.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Owner-managed private fields (collected on paper) for a registered tenant.
+  Future<void> updateTenantProfile(
+    String tenancyId, {
+    String? permanentAddress,
+    String? idType,
+    String? idNumber,
+  }) {
+    return _dio.patch('/profiles/tenants/$tenancyId', data: {
+      'permanentAddress': permanentAddress ?? '',
+      'idType': idType ?? '',
+      'idNumber': idNumber ?? '',
+    });
+  }
+
+  Future<List<Guest>> listGuests(String tenancyId) async {
+    final response = await _dio.get('/tenancies/$tenancyId/guests');
+    return [
+      for (final guest in response.data as List)
+        Guest.fromJson(guest as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> addGuest(
+    String tenancyId, {
+    required String name,
+    double? feeAmount,
+    XFile? photo,
+  }) async {
+    final form = FormData.fromMap({
+      'name': name,
+      if (feeAmount != null) 'feeAmount': feeAmount,
+      if (photo != null)
+        'photo': await MultipartFile.fromFile(photo.path, filename: photo.name),
+    });
+    await _dio.post('/tenancies/$tenancyId/guests', data: form);
+  }
+
+  Future<void> updateGuest(
+    String guestId, {
+    String? name,
+    double? feeAmount,
+  }) {
+    return _dio.patch('/guests/$guestId', data: {
+      if (name != null) 'name': name,
+      if (feeAmount != null) 'feeAmount': feeAmount,
+    });
+  }
+
+  Future<void> removeGuest(String guestId) => _dio.delete('/guests/$guestId');
 }

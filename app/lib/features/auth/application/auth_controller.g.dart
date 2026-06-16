@@ -6,20 +6,20 @@ part of 'auth_controller.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$authControllerHash() => r'd0cb6ddabb0ed37b8c7ff5c58694644365d3f229';
+String _$authControllerHash() => r'0def5f187e787573ee09313e4fc5c81201279cf4';
 
 /// See also [AuthController].
 @ProviderFor(AuthController)
 final authControllerProvider =
     AsyncNotifierProvider<AuthController, AuthUser?>.internal(
-  AuthController.new,
-  name: r'authControllerProvider',
-  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-      ? null
-      : _$authControllerHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
+      AuthController.new,
+      name: r'authControllerProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$authControllerHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
 
 typedef _$AuthController = AsyncNotifier<AuthUser?>;
 // ignore_for_file: type=lint

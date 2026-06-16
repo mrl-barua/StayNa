@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/auth_image.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 
@@ -16,22 +18,41 @@ class ProfileScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profile'),
-        actions: const [NotificationBell()],
+        actions: [
+          if (user != null)
+            IconButton(
+              tooltip: 'Edit profile',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => context.push('/profile/edit', extra: user),
+            ),
+          const NotificationBell(),
+        ],
       ),
       body: ListView(
         children: [
           const SizedBox(height: 24),
-          CircleAvatar(
-            radius: 40,
-            backgroundColor: colors.accent,
-            child: Text(
-              (user?.name.isNotEmpty ?? false)
-                  ? user!.name[0].toUpperCase()
-                  : '?',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall!
-                  .copyWith(color: Colors.white),
+          Center(
+            child: ClipOval(
+              child: SizedBox(
+                width: 80,
+                height: 80,
+                child: user?.avatarPath != null
+                    ? AuthImage(path: user!.avatarPath!)
+                    : ColoredBox(
+                        color: colors.accent,
+                        child: Center(
+                          child: Text(
+                            (user?.name.isNotEmpty ?? false)
+                                ? user!.name[0].toUpperCase()
+                                : '?',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall!
+                                .copyWith(color: Colors.white),
+                          ),
+                        ),
+                      ),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -48,6 +69,15 @@ class ProfileScreen extends ConsumerWidget {
                 .bodyMedium!
                 .copyWith(color: colors.textSecondary),
           ),
+          if (user?.phone != null && user!.phone!.isNotEmpty)
+            Text(
+              user.phone!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium!
+                  .copyWith(color: colors.textSecondary),
+            ),
           const SizedBox(height: 24),
           Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)

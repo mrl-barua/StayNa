@@ -3,16 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  Prisma,
-  Role,
-  TenancyStatus,
-  TicketStatus,
-} from '@prisma/client';
+import { Prisma, Role, TenancyStatus, TicketStatus } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
-import { AddCommentDto, CreateTicketDto, UpdateTicketStatusDto } from './dto/tickets.dto';
+import {
+  AddCommentDto,
+  CreateTicketDto,
+  UpdateTicketStatusDto,
+} from './dto/tickets.dto';
 
 const STATUS_LABEL: Record<TicketStatus, string> = {
   OPEN: 'Open',
@@ -135,14 +134,25 @@ export class TicketsService {
   }
 
   /** Owner moves the ticket through its lifecycle; the tenant is notified. */
-  async updateStatus(ownerId: string, ticketId: string, dto: UpdateTicketStatusDto) {
+  async updateStatus(
+    ownerId: string,
+    ticketId: string,
+    dto: UpdateTicketStatusDto,
+  ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, tenancy: { room: { house: { ownerId } } } },
-      select: { id: true, title: true, status: true, tenancy: { select: { userId: true } } },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        tenancy: { select: { userId: true } },
+      },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
     if (ticket.status === dto.status) {
-      throw new ConflictException(`Ticket is already ${STATUS_LABEL[dto.status]}`);
+      throw new ConflictException(
+        `Ticket is already ${STATUS_LABEL[dto.status]}`,
+      );
     }
 
     const updated = await this.prisma.ticket.update({

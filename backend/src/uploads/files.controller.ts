@@ -81,6 +81,63 @@ export class FilesController {
     return this.stream(photoPath);
   }
 
+  @Get('guests/:filename')
+  @ApiOperation({ summary: 'Guest photo (tenancy host tenant or house owner)' })
+  async guestPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('filename') filename: string,
+  ): Promise<StreamableFile> {
+    if (!SAFE_FILENAME.test(filename)) {
+      throw new NotFoundException('File not found');
+    }
+    const photoPath = `guests/${filename}`;
+    const guest = await this.prisma.guest.findFirst({
+      where: {
+        photoPath,
+        tenancy:
+          user.role === Role.OWNER
+            ? { room: { house: { ownerId: user.id } } }
+            : { userId: user.id },
+      },
+      select: { id: true },
+    });
+    if (!guest) throw new NotFoundException('File not found');
+    return this.stream(photoPath);
+  }
+
+  @Get('avatars/:filename')
+  @ApiOperation({ summary: 'Profile avatar (self, or your tenants if owner)' })
+  async avatar(
+    @CurrentUser() user: AuthUser,
+    @Param('filename') filename: string,
+  ): Promise<StreamableFile> {
+    if (!SAFE_FILENAME.test(filename)) {
+      throw new NotFoundException('File not found');
+    }
+    const avatarPath = `avatars/${filename}`;
+    // ADMIN sees any avatar. Otherwise: own avatar, or any of the requester's
+    // tenants' avatars (the tenancies-ownerId branch can't match for a tenant).
+    const owner = await this.prisma.user.findFirst({
+      where:
+        user.role === Role.ADMIN
+          ? { avatarPath }
+          : {
+              avatarPath,
+              OR: [
+                { id: user.id },
+                {
+                  tenancies: {
+                    some: { room: { house: { ownerId: user.id } } },
+                  },
+                },
+              ],
+            },
+      select: { id: true },
+    });
+    if (!owner) throw new NotFoundException('File not found');
+    return this.stream(avatarPath);
+  }
+
   private stream(relativePath: string): StreamableFile {
     const absolute = this.uploads.absolutePath(relativePath);
     if (!existsSync(absolute)) throw new NotFoundException('File not found');

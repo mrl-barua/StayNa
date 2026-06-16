@@ -57,13 +57,10 @@ class _StatementScreenState extends ConsumerState<StatementScreen> {
             widget.tenancyId,
             StatementRange(from: _from, to: _to),
           );
-      final messenger = ScaffoldMessenger.of(context);
       await Printing.sharePdf(
         bytes: bytes,
         filename: 'soa-${_fromArg ?? 'start'}-to-${_toArg ?? 'today'}.pdf',
       );
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
     } catch (e) {
       if (!mounted) return;
       Haptics.warning();
@@ -79,8 +76,8 @@ class _StatementScreenState extends ConsumerState<StatementScreen> {
   Widget build(BuildContext context) {
     final provider = statementProvider(
       widget.tenancyId,
-      from: _fromArg,
-      to: _toArg,
+      fromDate: _fromArg,
+      toDate: _toArg,
     );
     final statement = ref.watch(provider);
 

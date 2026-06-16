@@ -13,12 +13,12 @@ part 'statements_providers.g.dart';
 Future<Statement> statement(
   Ref ref,
   String tenancyId, {
-  String? from,
-  String? to,
+  String? fromDate,
+  String? toDate,
 }) {
   final range = StatementRange(
-    from: from == null ? null : DateTime.parse(from),
-    to: to == null ? null : DateTime.parse(to),
+    from: fromDate == null ? null : DateTime.parse(fromDate),
+    to: toDate == null ? null : DateTime.parse(toDate),
   );
   return ref.watch(statementsRepositoryProvider).statement(tenancyId, range);
 }

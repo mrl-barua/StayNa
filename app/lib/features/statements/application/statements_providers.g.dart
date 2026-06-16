@@ -6,7 +6,7 @@ part of 'statements_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$statementHash() => r'003cdc4b1008995e61b27c8a657a94a7254e8d4e';
+String _$statementHash() => r'2bd2246c99d4615628ee9d2ff9490f6e0f7b9e77';
 
 /// Copied from Dart SDK
 class _SystemHash {
@@ -55,13 +55,17 @@ class StatementFamily extends Family<AsyncValue<Statement>> {
   /// response's period on first load.
   ///
   /// Copied from [statement].
-  StatementProvider call(String tenancyId, {String? from, String? to}) {
-    return StatementProvider(tenancyId, from: from, to: to);
+  StatementProvider call(String tenancyId, {String? fromDate, String? toDate}) {
+    return StatementProvider(tenancyId, fromDate: fromDate, toDate: toDate);
   }
 
   @override
   StatementProvider getProviderOverride(covariant StatementProvider provider) {
-    return call(provider.tenancyId, from: provider.from, to: provider.to);
+    return call(
+      provider.tenancyId,
+      fromDate: provider.fromDate,
+      toDate: provider.toDate,
+    );
   }
 
   static const Iterable<ProviderOrFamily>? _dependencies = null;
@@ -90,9 +94,14 @@ class StatementProvider extends AutoDisposeFutureProvider<Statement> {
   /// response's period on first load.
   ///
   /// Copied from [statement].
-  StatementProvider(String tenancyId, {String? from, String? to})
+  StatementProvider(String tenancyId, {String? fromDate, String? toDate})
     : this._internal(
-        (ref) => statement(ref as StatementRef, tenancyId, from: from, to: to),
+        (ref) => statement(
+          ref as StatementRef,
+          tenancyId,
+          fromDate: fromDate,
+          toDate: toDate,
+        ),
         from: statementProvider,
         name: r'statementProvider',
         debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
@@ -101,8 +110,8 @@ class StatementProvider extends AutoDisposeFutureProvider<Statement> {
         dependencies: StatementFamily._dependencies,
         allTransitiveDependencies: StatementFamily._allTransitiveDependencies,
         tenancyId: tenancyId,
-        from: from,
-        to: to,
+        fromDate: fromDate,
+        toDate: toDate,
       );
 
   StatementProvider._internal(
@@ -113,13 +122,13 @@ class StatementProvider extends AutoDisposeFutureProvider<Statement> {
     required super.debugGetCreateSourceHash,
     required super.from,
     required this.tenancyId,
-    required this.from,
-    required this.to,
+    required this.fromDate,
+    required this.toDate,
   }) : super.internal();
 
   final String tenancyId;
-  final String? from;
-  final String? to;
+  final String? fromDate;
+  final String? toDate;
 
   @override
   Override overrideWith(
@@ -135,8 +144,8 @@ class StatementProvider extends AutoDisposeFutureProvider<Statement> {
         allTransitiveDependencies: null,
         debugGetCreateSourceHash: null,
         tenancyId: tenancyId,
-        from: from,
-        to: to,
+        fromDate: fromDate,
+        toDate: toDate,
       ),
     );
   }
@@ -150,16 +159,16 @@ class StatementProvider extends AutoDisposeFutureProvider<Statement> {
   bool operator ==(Object other) {
     return other is StatementProvider &&
         other.tenancyId == tenancyId &&
-        other.from == from &&
-        other.to == to;
+        other.fromDate == fromDate &&
+        other.toDate == toDate;
   }
 
   @override
   int get hashCode {
     var hash = _SystemHash.combine(0, runtimeType.hashCode);
     hash = _SystemHash.combine(hash, tenancyId.hashCode);
-    hash = _SystemHash.combine(hash, from.hashCode);
-    hash = _SystemHash.combine(hash, to.hashCode);
+    hash = _SystemHash.combine(hash, fromDate.hashCode);
+    hash = _SystemHash.combine(hash, toDate.hashCode);
 
     return _SystemHash.finish(hash);
   }
@@ -171,11 +180,11 @@ mixin StatementRef on AutoDisposeFutureProviderRef<Statement> {
   /// The parameter `tenancyId` of this provider.
   String get tenancyId;
 
-  /// The parameter `from` of this provider.
-  String? get from;
+  /// The parameter `fromDate` of this provider.
+  String? get fromDate;
 
-  /// The parameter `to` of this provider.
-  String? get to;
+  /// The parameter `toDate` of this provider.
+  String? get toDate;
 }
 
 class _StatementProviderElement
@@ -186,9 +195,9 @@ class _StatementProviderElement
   @override
   String get tenancyId => (origin as StatementProvider).tenancyId;
   @override
-  String? get from => (origin as StatementProvider).from;
+  String? get fromDate => (origin as StatementProvider).fromDate;
   @override
-  String? get to => (origin as StatementProvider).to;
+  String? get toDate => (origin as StatementProvider).toDate;
 }
 
 // ignore_for_file: type=lint

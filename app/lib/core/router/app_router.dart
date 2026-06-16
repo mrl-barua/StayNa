@@ -34,8 +34,17 @@ import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import '../widgets/swipeable_shell_body.dart';
 import 'bubble_transition.dart';
 import 'role_shell.dart';
+
+// One navigator key per branch, shared between each StatefulShellBranch and the
+// SwipeableShellBody so the pager can read a branch's `canPop` (root-only swipe
+// gate). Length must equal the tab count of the matching shell.
+final _tenantBranchKeys =
+    List.generate(5, (_) => GlobalKey<NavigatorState>());
+final _ownerBranchKeys =
+    List.generate(5, (_) => GlobalKey<NavigatorState>());
 
 const _tenantTabs = [
   ShellTab(label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
@@ -146,18 +155,24 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: EditProfileScreen(user: state.extra as AuthUser),
         ),
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, navigationShell) =>
             RoleShell(navigationShell: navigationShell, tabs: _tenantTabs),
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            SwipeableShellBody(
+          navigationShell: navigationShell,
+          branches: children,
+          branchKeys: _tenantBranchKeys,
+        ),
         branches: [
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _tenantBranchKeys[0], routes: [
             GoRoute(
               path: '/t/home',
               pageBuilder: (context, state) =>
                   const NoTransitionPage(child: MyRoomScreen()),
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _tenantBranchKeys[1], routes: [
             GoRoute(
               path: '/t/bills',
               pageBuilder: (context, state) =>
@@ -187,7 +202,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _tenantBranchKeys[2], routes: [
             GoRoute(
               path: '/t/tickets',
               pageBuilder: (context, state) =>
@@ -212,14 +227,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _tenantBranchKeys[3], routes: [
             GoRoute(
               path: '/t/alerts',
               pageBuilder: (context, state) =>
                   const NoTransitionPage(child: NotificationsScreen()),
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _tenantBranchKeys[4], routes: [
             GoRoute(
               path: '/t/profile',
               pageBuilder: (context, state) =>
@@ -228,11 +243,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
         ],
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, navigationShell) =>
             RoleShell(navigationShell: navigationShell, tabs: _ownerTabs),
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            SwipeableShellBody(
+          navigationShell: navigationShell,
+          branches: children,
+          branchKeys: _ownerBranchKeys,
+        ),
         branches: [
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _ownerBranchKeys[0], routes: [
             GoRoute(
               path: '/o/dashboard',
               pageBuilder: (context, state) =>
@@ -254,7 +275,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _ownerBranchKeys[1], routes: [
             GoRoute(
               path: '/o/rooms',
               pageBuilder: (context, state) =>
@@ -340,7 +361,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _ownerBranchKeys[2], routes: [
             GoRoute(
               path: '/o/payments',
               pageBuilder: (context, state) =>
@@ -358,7 +379,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _ownerBranchKeys[3], routes: [
             GoRoute(
               path: '/o/tickets',
               pageBuilder: (context, state) =>
@@ -376,7 +397,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: _ownerBranchKeys[4], routes: [
             GoRoute(
               path: '/o/profile',
               pageBuilder: (context, state) =>

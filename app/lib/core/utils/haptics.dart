@@ -7,6 +7,10 @@ abstract final class Haptics {
   /// A swipe action fired (full swipe or revealed-button tap).
   static void impact() => HapticFeedback.mediumImpact();
 
+  /// A swipe committed to a new bottom-nav tab (selection change). Lighter
+  /// than [impact]; deliberately NOT wired into tab taps, only the gesture.
+  static void selection() => HapticFeedback.selectionClick();
+
   /// An async operation succeeded (form submitted).
   static void success() => HapticFeedback.lightImpact();
 

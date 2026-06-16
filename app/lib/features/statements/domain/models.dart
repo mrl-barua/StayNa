@@ -1,4 +1,4 @@
-import '../../../core/utils/formats.dart';
+import 'package:intl/intl.dart';
 
 /// One ledger row in a Statement of Account. Money fields are kept as the
 /// fixed 2-dp strings the backend sends; format with ₱ only at display time.
@@ -119,5 +119,9 @@ class Statement {
   final DateTime generatedAt;
 }
 
-/// Format a 2-dp money string ("8000.00") for display as "₱8,000".
-String formatMoneyString(String value) => formatPeso(double.parse(value));
+/// A formal ledger shows consistent centavos, unlike the app-wide loose
+/// peso format — so 8000.50 reads "₱8,000.50", not "₱8,000.5".
+final _money2dp = NumberFormat('#,##0.00');
+
+/// Format a 2-dp money string ("8000.00") for display as "₱8,000.00".
+String formatMoneyString(String value) => '₱${_money2dp.format(double.parse(value))}';

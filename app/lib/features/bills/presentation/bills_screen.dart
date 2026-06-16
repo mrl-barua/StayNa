@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../my_room/application/my_room_providers.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import 'widgets/badges.dart';
@@ -16,9 +17,23 @@ class BillsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(myBillsProvider);
+    // Tenancy id for the Statement of Account. The SOA screen surfaces a 403
+    // gracefully when the owner isn't on Pro, so we always offer the action
+    // when there's an active tenancy.
+    final tenancyId = ref.watch(myRoomProvider).valueOrNull?.id;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bills')),
+      appBar: AppBar(
+        title: const Text('Bills'),
+        actions: [
+          if (tenancyId != null)
+            IconButton(
+              tooltip: 'Statement of account',
+              icon: const Icon(Icons.description_outlined),
+              onPressed: () => context.push('/statement/$tenancyId'),
+            ),
+        ],
+      ),
       body: bills.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(

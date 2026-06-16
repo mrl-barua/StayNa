@@ -10,6 +10,8 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../subscription/application/subscription_providers.dart';
+import '../../subscription/domain/models.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -63,6 +65,7 @@ class TenantDetailScreen extends ConsumerWidget {
               else
                 _IdentityCard(detail: data),
               _GuestsSection(tenancyId: tenancyId, tenancy: data.tenancy),
+              _StatementSection(tenancyId: tenancyId),
             ],
           ),
         ),
@@ -379,6 +382,97 @@ class _GuestRow extends ConsumerWidget {
           ),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
+      ],
+    );
+  }
+}
+
+/// Statement of Account entry. Gated on the owner's PRO tier: Pro owners open
+/// the SOA directly; others see an upsell that routes to the upgrade flow
+/// instead of calling the (would-be-403) endpoint.
+class _StatementSection extends ConsumerWidget {
+  const _StatementSection({required this.tenancyId});
+
+  final String tenancyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subscription = ref.watch(subscriptionProvider);
+    final colors = context.colors;
+    return Column(
+      children: [
+        const SectionHeader(title: 'Statement of account'),
+        subscription.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (error, _) => _Hint(apiErrorMessage(error)),
+          data: (data) {
+            if (data.tier == Tier.pro) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Card(
+                  child: ListTile(
+                    leading: Icon(Icons.description_outlined,
+                        color: colors.textSecondary),
+                    title: const Text('View statement'),
+                    subtitle: const Text(
+                      'A dated ledger of charges and payments, with PDF export.',
+                    ),
+                    trailing: Icon(Icons.chevron_right,
+                        color: colors.textSecondary),
+                    onTap: () => context.push('/statement/$tenancyId'),
+                  ),
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.accent.withValues(alpha: 0.4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.workspace_premium_outlined,
+                            color: colors.accent, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('Statements are a Pro feature',
+                              style: Theme.of(context).textTheme.titleMedium),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Upgrade to Pro to generate a Statement of Account for '
+                      'each tenant, with a printable PDF.',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium!
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => context.push(
+                        '/o/dashboard/upgrade',
+                        extra: data,
+                      ),
+                      child: const Text('Request upgrade'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

@@ -4,6 +4,7 @@ import '../../rooms/domain/models.dart' show RoomItem;
 /// The tenant's own tenancy + room, from GET /tenancies/me.
 class MyRoom {
   const MyRoom({
+    required this.id,
     required this.monthlyRent,
     required this.dueDay,
     required this.moveIn,
@@ -21,6 +22,7 @@ class MyRoom {
   factory MyRoom.fromJson(Map<String, dynamic> json) {
     final room = json['room'] as Map<String, dynamic>;
     return MyRoom(
+      id: json['id'] as String,
       monthlyRent: parseDecimal(json['monthlyRent']),
       dueDay: json['dueDay'] as int,
       moveIn: DateTime.parse(json['moveIn'] as String),
@@ -39,6 +41,7 @@ class MyRoom {
     );
   }
 
+  final String id;
   final double monthlyRent;
   final int dueDay;
   final DateTime moveIn;

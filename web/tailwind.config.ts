@@ -1,31 +1,34 @@
 import type { Config } from "tailwindcss";
 
-/* StayNa landing — Japandi warm-minimalism.
-   Named tokens (not the admin's HSL var system) — this page has its own
-   warm identity, distinct from the app's IG-blue theme. */
+/* StayNa landing — colors synced to the app's DEFAULT theme
+   (app/lib/core/theme/app_colors.dart): IG-blue accent + flat neutrals.
+   Token names (sand/ink/clay/…) are kept to avoid component churn; their
+   values mirror the app palette. Typography stays Fraunces + Inter. */
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        sand: "#F7F3EC", // page canvas (warm off-white)
-        surface: "#FBF8F2", // cards
+        // Synced to the app's DEFAULT theme (app/lib/core/theme/app_colors.dart).
+        // Token names are kept to avoid component churn; values mirror the app.
+        sand: "#FAFAFA", // background — page canvas
+        surface: "#FFFFFF", // surface — cards
         paper: "#FFFFFF", // crisp surfaces (mockup screens)
         ink: {
-          DEFAULT: "#1C1A17", // headings / body
-          soft: "#6B6357", // secondary text
-          faint: "#9A9081", // captions / meta
+          DEFAULT: "#111111", // textPrimary — headings / body
+          soft: "#737373", // textSecondary
+          faint: "#A8A8A8", // captions / meta (lighter neutral; no exact app token)
         },
         clay: {
-          DEFAULT: "#B25C3B", // the one accent
-          press: "#9A4E31", // hover / pressed
-          tint: "#EFE3DA", // accent-tinted backgrounds, badges
+          DEFAULT: "#0095F6", // accent
+          press: "#1877C9", // accentPressed — hover / pressed
+          tint: "#E6F4FE", // accent tint — tinted backgrounds, badges
         },
-        line: "#E4DBCE", // hairline borders / dividers
-        // Muted, earthy status hues — used only inside the recreated app UI.
-        sage: "#5C7A52", // paid / accepted / resolved
-        terracotta: "#B4502E", // overdue / rejected
-        ochre: "#9A7B2E", // partial / pending
+        line: "#DBDBDB", // divider — hairline borders
+        // Semantic status hues (mirror the app's success / danger / warning).
+        sage: "#1B873F", // success — paid / accepted / resolved
+        terracotta: "#DC2626", // danger — overdue / rejected
+        ochre: "#B45309", // warning — partial / pending
       },
       fontFamily: {
         serif: ["var(--font-fraunces)", "Georgia", "Cambria", "serif"],
@@ -42,9 +45,9 @@ const config: Config = {
         "3xl": "1.75rem",
       },
       boxShadow: {
-        soft: "0 1px 2px rgba(28,26,23,0.04), 0 10px 28px -16px rgba(28,26,23,0.20)",
-        lift: "0 2px 6px rgba(28,26,23,0.05), 0 28px 64px -28px rgba(28,26,23,0.28)",
-        frame: "0 36px 90px -36px rgba(28,26,23,0.42)",
+        soft: "0 1px 2px rgba(17,17,17,0.04), 0 10px 28px -16px rgba(17,17,17,0.20)",
+        lift: "0 2px 6px rgba(17,17,17,0.05), 0 28px 64px -28px rgba(17,17,17,0.28)",
+        frame: "0 36px 90px -36px rgba(17,17,17,0.42)",
       },
       keyframes: {
         "accordion-down": {

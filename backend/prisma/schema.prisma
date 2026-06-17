@@ -55,6 +55,13 @@ enum UpgradeRequestStatus {
   HANDLED
 }
 
+enum BrandPreset {
+  DEFAULT
+  JAPANESE
+  FOREST
+  SUNSET
+}
+
 model User {
   id               String    @id @default(uuid())
   role             Role
@@ -78,6 +85,7 @@ model User {
   notifications   Notification[]
   refreshTokens   RefreshToken[]
   upgradeRequests UpgradeRequest[]
+  branding        OwnerBranding?
 }
 
 model RefreshToken {
@@ -298,4 +306,21 @@ model UpgradeRequest {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId])
+}
+
+/// Per-owner app branding. Applied to the owner's own app and propagated to
+/// all their tenants (via tenancies/me). One row per owner; absent row = defaults.
+model OwnerBranding {
+  ownerId String @id
+
+  /// Curated theme. The client maps this to a full light+dark token set.
+  preset BrandPreset @default(DEFAULT)
+
+  /// Optional custom accent as #RRGGBB. Null = use the preset's accent.
+  /// The pressed/hover shade is always derived client-side, never stored.
+  accentHex String?
+
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 }

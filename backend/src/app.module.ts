@@ -7,6 +7,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BillsModule } from './bills/bills.module';
+import { BrandingModule } from './branding/branding.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { GuestsModule } from './guests/guests.module';
@@ -28,6 +29,7 @@ import { UploadsModule } from './uploads/uploads.module';
     PrismaModule,
     AuthModule,
     AdminModule,
+    BrandingModule,
     HousesModule,
     RoomsModule,
     TenanciesModule,

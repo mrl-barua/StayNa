@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/app_router.dart';
 import 'core/router/bubble_transition.dart';
 import 'core/theme/app_theme.dart';
+import 'features/branding/application/branding_providers.dart';
 
-void main() {
-  runApp(const ProviderScope(child: BoardingHouseApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Load prefs before first paint so the saved brand + theme mode apply with no
+  // flash; provided synchronously to the app via an override.
+  final prefs = await SharedPreferences.getInstance();
+  runApp(
+    ProviderScope(
+      overrides: [sharedPrefsProvider.overrideWithValue(prefs)],
+      child: const BoardingHouseApp(),
+    ),
+  );
 }
 
 class BoardingHouseApp extends ConsumerWidget {
@@ -14,11 +25,13 @@ class BoardingHouseApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ref.watch(resolvedColorsProvider);
     return MaterialApp.router(
       title: 'Boarding House',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.build(colors.light, Brightness.light),
+      darkTheme: AppTheme.build(colors.dark, Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
       // Record where the user last touched down so route transitions can
       // originate a bubble reveal from the tap point. Translucent so it never

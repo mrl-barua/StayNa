@@ -1,4 +1,5 @@
 import '../../../core/utils/formats.dart';
+import '../../branding/domain/brand.dart';
 import '../../rooms/domain/models.dart' show RoomItem;
 
 /// The tenant's own tenancy + room, from GET /tenancies/me.
@@ -17,6 +18,7 @@ class MyRoom {
     required this.occupied,
     required this.items,
     this.notes,
+    this.brand,
   });
 
   factory MyRoom.fromJson(Map<String, dynamic> json) {
@@ -38,6 +40,9 @@ class MyRoom {
         for (final item in (room['items'] as List? ?? []))
           RoomItem.fromJson(item as Map<String, dynamic>),
       ],
+      brand: json['branding'] == null
+          ? null
+          : Brand.fromJson(json['branding'] as Map<String, dynamic>),
     );
   }
 
@@ -54,6 +59,9 @@ class MyRoom {
   final int occupied;
   final String? notes;
   final List<RoomItem> items;
+
+  /// The landlord's app brand, propagated via tenancies/me. Null if absent.
+  final Brand? brand;
 }
 
 /// A room with free slots, as shown to tenants (availability + price only).

@@ -79,6 +79,12 @@ class ProfileScreen extends ConsumerWidget {
                   .copyWith(color: colors.textSecondary),
             ),
           const SizedBox(height: 24),
+          ListTile(
+            leading: Icon(Icons.palette_outlined, color: colors.textPrimary),
+            title: const Text('Appearance'),
+            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+            onTap: () => context.push('/appearance'),
+          ),
           Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)
           const SizedBox(height: 24),

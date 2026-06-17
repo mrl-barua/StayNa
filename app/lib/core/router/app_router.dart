@@ -26,6 +26,7 @@ import '../../features/rooms/presentation/guest_form_screen.dart';
 import '../../features/rooms/presentation/tenant_detail_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
 import '../../features/rooms/presentation/tenant_identity_screen.dart';
+import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/subscription/presentation/dashboard_screen.dart';
@@ -154,6 +155,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           fullscreenDialog: true,
           child: EditProfileScreen(user: state.extra as AuthUser),
         ),
+      ),
+      // Neutral path so either role reaches Appearance settings; pushes over the
+      // current tab. Not under /t/ or /o/, so the role redirect won't bounce it.
+      GoRoute(
+        path: '/appearance',
+        builder: (context, state) => const AppearanceScreen(),
       ),
       StatefulShellRoute(
         builder: (context, state, navigationShell) =>

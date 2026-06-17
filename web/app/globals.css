@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-fraunces: "Fraunces", Georgia, "Times New Roman", serif;
+    --font-inter: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem; /* offset anchors under the sticky nav */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-sand text-ink antialiased;
+  }
+
+  /* Warm, accessible focus ring for keyboard users. */
+  :focus-visible {
+    outline: 2px solid #b25c3b;
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: #efe3da;
+    color: #1c1a17;
+  }
+
+  /* Honor the OS "reduce motion" preference. */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Tabular figures for currency and ledger amounts. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  /* Subtle warm paper grain (tiled SVG noise). */
+  .paper-grain {
+    background-image: url("/paper-grain.svg");
+    background-size: 180px 180px;
+    background-repeat: repeat;
+  }
+}

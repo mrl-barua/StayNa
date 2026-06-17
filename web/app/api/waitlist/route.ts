@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+interface Payload {
+  name?: string;
+  email?: string;
+  houses?: string;
+  message?: string;
+  company?: string; // honeypot
+}
+
+interface Lead {
+  name: string;
+  email: string;
+  houses: string;
+  message: string;
+  at: string;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function POST(req: Request) {
+  let body: Payload;
+  try {
+    body = (await req.json()) as Payload;
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  // Honeypot: a filled hidden field means a bot. Accept silently, deliver nothing.
+  if (body.company && body.company.trim() !== "") {
+    return NextResponse.json({ ok: true });
+  }
+
+  const name = (body.name ?? "").trim();
+  const email = (body.email ?? "").trim();
+  const houses = (body.houses ?? "").trim();
+  const message = (body.message ?? "").trim();
+
+  const errors: Record<string, string> = {};
+  if (name.length < 2) errors.name = "Please enter your name.";
+  if (!EMAIL_RE.test(email)) errors.email = "Please enter a valid email.";
+  if (!houses) errors.houses = "Please choose one.";
+  if (Object.keys(errors).length > 0) {
+    return NextResponse.json({ errors }, { status: 422 });
+  }
+
+  const lead: Lead = { name, email, houses, message, at: new Date().toISOString() };
+
+  try {
+    await deliver(lead);
+  } catch (err) {
+    // The lead is still captured in logs; never fail the user-facing request on delivery.
+    console.error("[waitlist] delivery failed:", err);
+  }
+
+  return NextResponse.json({ ok: true });
+}
+
+async function deliver(lead: Lead): Promise<void> {
+  const webhook = process.env.WAITLIST_WEBHOOK_URL;
+  const resendKey = process.env.RESEND_API_KEY;
+  const to = process.env.WAITLIST_TO;
+  const from = process.env.WAITLIST_FROM ?? "StayNa <onboarding@resend.dev>";
+
+  const summary = `New StayNa access request — ${lead.name} <${lead.email}> · ${lead.houses}${
+    lead.message ? ` · "${lead.message}"` : ""
+  }`;
+
+  // Option A — webhook (Slack/Discord/Make/Zapier).
+  if (webhook) {
+    const res = await fetch(webhook, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: summary, lead }),
+    });
+    if (!res.ok) throw new Error(`webhook responded ${res.status}`);
+    return;
+  }
+
+  // Option B — email via Resend.
+  if (resendKey && to) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${resendKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to,
+        subject: `StayNa access request — ${lead.name}`,
+        text: [
+          `Name: ${lead.name}`,
+          `Email: ${lead.email}`,
+          `Boarding houses: ${lead.houses}`,
+          `Message: ${lead.message || "—"}`,
+          `Received: ${lead.at}`,
+        ].join("\n"),
+      }),
+    });
+    if (!res.ok) throw new Error(`resend responded ${res.status}`);
+    return;
+  }
+
+  // Dev fallback — no delivery configured. Log so the lead isn't lost locally.
+  console.log(
+    "[waitlist] new lead (set WAITLIST_WEBHOOK_URL or RESEND_API_KEY to deliver):",
+    lead
+  );
+}

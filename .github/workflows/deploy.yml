@@ -1,0 +1,145 @@
+name: Deploy backend to EC2
+
+# Builds & tests the NestJS API, then deploys it to the single EC2 host by
+# SSHing in and re-running the Docker Compose stack. This mirrors DEPLOY.md
+# "Option A — Docker Compose" (git pull -> docker compose up -d --build) so the
+# automated path stays identical to the documented manual one.
+#
+# Required GitHub Actions secrets (Settings -> Secrets and variables -> Actions):
+#   EC2_HOST         Elastic IP or hostname of the EC2 instance
+#   EC2_USER         SSH user (e.g. "ubuntu")
+#   EC2_SSH_KEY      private key text (full PEM / OpenSSH) with access to that host
+#   EC2_KNOWN_HOSTS  output of:  ssh-keyscan -t rsa,ed25519 <EC2_HOST>
+#
+# Optional repository variable:
+#   HEALTHCHECK_URL  a public URL that returns 2xx/3xx when the API is up
+#                    (e.g. https://api.yourdomain.com/docs). Step is skipped if unset.
+#
+# Assumes the host is already provisioned per DEPLOY.md: the repo cloned at
+# /opt/StayNa, a /opt/StayNa/.env present (secrets live there, never in CI), and
+# Docker + git available to EC2_USER.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'docker-compose.prod.yml'
+      - 'Caddyfile'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+# One deploy at a time; never cancel an in-flight deploy mid-run.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Build & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: stayna
+          POSTGRES_PASSWORD: stayna
+          POSTGRES_DB: boarding_house_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stayna -d boarding_house_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://stayna:stayna@localhost:5432/boarding_house_test?schema=public
+      JWT_ACCESS_SECRET: ci-access-secret
+      JWT_REFRESH_SECRET: ci-refresh-secret
+      JWT_ACCESS_TTL_SECONDS: '900'
+      JWT_REFRESH_TTL_DAYS: '30'
+      TZ: Asia/Manila
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply migrations (test DB)
+        run: npx prisma migrate deploy
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test -- --passWithNoTests
+
+  deploy:
+    name: Deploy to EC2
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.EC2_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy over SSH
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes \
+            "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}" 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          cd /opt/StayNa
+
+          echo "==> Fetching latest main"
+          git fetch --all --prune
+          git reset --hard origin/main
+
+          echo "==> Rebuilding and restarting the stack"
+          docker compose -f docker-compose.prod.yml up -d --build
+          docker image prune -f
+
+          echo "==> Waiting for the API container to settle"
+          sleep 10
+          running="$(docker compose -f docker-compose.prod.yml ps -q api | xargs docker inspect -f '{{.State.Running}}')"
+          if [ "$running" != "true" ]; then
+            echo "API container is not running -- recent logs:" >&2
+            docker compose -f docker-compose.prod.yml logs --tail=80 api >&2
+            exit 1
+          fi
+          docker compose -f docker-compose.prod.yml ps
+          REMOTE
+
+      - name: Public health check
+        if: vars.HEALTHCHECK_URL != ''
+        run: |
+          for i in 1 2 3 4 5; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.HEALTHCHECK_URL }}" || true)"
+            echo "Attempt $i: HTTP $code"
+            case "$code" in 2*|3*) echo "Healthy"; exit 0 ;; esac
+            sleep 10
+          done
+          echo "Health check failed for the configured HEALTHCHECK_URL" >&2
+          exit 1

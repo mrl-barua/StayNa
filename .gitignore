@@ -12,3 +12,4 @@ coverage/
 /backend/uploads/
 .DS_Store
 Thumbs.db
+.gstack/

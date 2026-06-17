@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, TenancyStatus } from '@prisma/client';
 import { randomInt } from 'crypto';
+import { BrandingService } from '../branding/branding.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -28,6 +29,7 @@ export class TenanciesService {
     private readonly prisma: PrismaService,
     private readonly roomsService: RoomsService,
     private readonly subscription: SubscriptionService,
+    private readonly branding: BrandingService,
   ) {}
 
   async create(ownerId: string, roomId: string, dto: CreateTenancyDto) {
@@ -203,7 +205,7 @@ export class TenanciesService {
       include: {
         room: {
           include: {
-            house: { select: { name: true, address: true } },
+            house: { select: { name: true, address: true, ownerId: true } },
             items: { orderBy: { createdAt: 'asc' } },
             _count: { select: { tenancies: { where: OCCUPYING } } },
           },
@@ -216,6 +218,9 @@ export class TenanciesService {
 
     const { room, ...rest } = tenancy;
     const { _count, house, ...roomRest } = room;
+    // Propagate the landlord's app brand to the tenant. ownerId is selected
+    // only to resolve this and is not leaked in the response.
+    const branding = await this.branding.resolveForOwner(house.ownerId);
     return {
       ...rest,
       room: {
@@ -224,6 +229,7 @@ export class TenanciesService {
         houseAddress: house.address,
         occupied: _count.tenancies,
       },
+      branding,
     };
   }
 

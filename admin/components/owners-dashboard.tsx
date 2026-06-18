@@ -1,12 +1,16 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   Ban,
+  ChevronLeft,
+  ChevronRight,
   CircleCheck,
+  ExternalLink,
   Search,
   SlidersHorizontal,
   Users,
@@ -41,7 +45,9 @@ import { useUpgradeRequests } from "@/hooks/use-upgrade-requests";
 import { cn } from "@/lib/utils";
 import { TIER_LABEL, isOverdue, tierBadgeVariant } from "@/lib/tiers";
 import { TIERS } from "@/lib/types";
-import type { Credential, Owner, Tier } from "@/lib/types";
+import type { Credential, Owner, Page, Tier } from "@/lib/types";
+
+const LIMIT = 20;
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -66,13 +72,15 @@ type StatusFilter = "all" | "active" | "suspended";
 type TierFilter = "all" | Tier;
 
 export function OwnersDashboard() {
-  const [owners, setOwners] = React.useState<Owner[] | null>(null);
+  const [page, setPage] = React.useState<Page<Owner> | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [credential, setCredential] = React.useState<Credential | null>(null);
+  const [overdueTotal, setOverdueTotal] = React.useState<number | null>(null);
   const { requests, reload: reloadRequests } = useUpgradeRequests();
 
   const [query, setQuery] = React.useState("");
-  const [debouncedQuery, setDebouncedQuery] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  const [pageNum, setPageNum] = React.useState(1);
   const [status, setStatus] = React.useState<StatusFilter>("all");
   const [tier, setTier] = React.useState<TierFilter>("all");
   const [sortKey, setSortKey] = React.useState<SortKey>("name");
@@ -81,29 +89,58 @@ export function OwnersDashboard() {
   const load = React.useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch("/api/owners");
+      const params = new URLSearchParams({
+        page: String(pageNum),
+        limit: String(LIMIT),
+      });
+      if (search) params.set("search", search);
+      const res = await fetch(`/api/owners?${params.toString()}`);
       if (res.status === 401) {
         window.location.href = "/login";
         return;
       }
       if (!res.ok) throw new Error("Failed to load owners.");
-      setOwners((await res.json()) as Owner[]);
+      setPage((await res.json()) as Page<Owner>);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [pageNum, search]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
 
-  // Debounce the search input so filtering doesn't run on every keystroke.
+  // The overdue stat is account-wide, not page-scoped — load it separately.
+  const reloadOverdue = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/owners/overdue");
+      if (!res.ok) throw new Error();
+      setOverdueTotal(((await res.json()) as Owner[]).length);
+    } catch {
+      setOverdueTotal(null);
+    }
+  }, []);
+
   React.useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 200);
+    void reloadOverdue();
+  }, [reloadOverdue]);
+
+  // Debounce the search box; reset to page 1 whenever the term changes.
+  React.useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query.trim());
+      setPageNum(1);
+    }, 250);
     return () => clearTimeout(t);
   }, [query]);
 
-  const filtersActive = debouncedQuery !== "" || status !== "all" || tier !== "all";
+  function reload() {
+    void load();
+    void reloadOverdue();
+  }
+
+  const refineActive = status !== "all" || tier !== "all";
+  const filtersActive = search !== "" || refineActive;
 
   function clearFilters() {
     setQuery("");
@@ -120,16 +157,14 @@ export function OwnersDashboard() {
     }
   }
 
+  // Status/tier filtering and sorting refine the current page client-side;
+  // search and pagination are server-driven.
   const visible = React.useMemo(() => {
-    if (!owners) return [];
-    const filtered = owners.filter((o) => {
+    const rows = page?.data ?? [];
+    const filtered = rows.filter((o) => {
       if (status === "active" && !o.active) return false;
       if (status === "suspended" && o.active) return false;
       if (tier !== "all" && o.tier !== tier) return false;
-      if (debouncedQuery) {
-        const hay = `${o.name} ${o.email}`.toLowerCase();
-        if (!hay.includes(debouncedQuery)) return false;
-      }
       return true;
     });
     const dir = sortDir === "asc" ? 1 : -1;
@@ -146,9 +181,12 @@ export function OwnersDashboard() {
           return a.name.localeCompare(b.name) * dir;
       }
     });
-  }, [owners, status, tier, debouncedQuery, sortKey, sortDir]);
+  }, [page, status, tier, sortKey, sortDir]);
 
-  const overdueCount = owners?.filter(isOverdue).length ?? 0;
+  const total = page?.total ?? null;
+  const totalPages = total !== null ? Math.max(1, Math.ceil(total / LIMIT)) : 1;
+  const rangeStart = total ? (pageNum - 1) * LIMIT + 1 : 0;
+  const rangeEnd = total ? Math.min(pageNum * LIMIT, total) : 0;
 
   return (
     <div className="space-y-8">
@@ -156,9 +194,9 @@ export function OwnersDashboard() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
-            {owners
-              ? `${owners.length} owner${owners.length === 1 ? "" : "s"}${
-                  overdueCount ? ` · ${overdueCount} overdue` : ""
+            {total !== null
+              ? `${total} owner${total === 1 ? "" : "s"}${
+                  overdueTotal ? ` · ${overdueTotal} overdue` : ""
                 }`
               : "Loading owners…"}
           </p>
@@ -166,13 +204,18 @@ export function OwnersDashboard() {
         <CreateOwnerDialog
           onCreated={(c) => {
             setCredential(c);
-            void load();
+            reload();
           }}
         />
       </div>
 
       <section id="overview" className="scroll-mt-20">
-        <StatCards owners={owners} pendingUpgrades={requests?.length ?? null} />
+        <StatCards
+          total={total}
+          overdue={overdueTotal}
+          pendingUpgrades={requests?.length ?? null}
+          loading={page === null && error === null}
+        />
       </section>
 
       <section id="upgrade-requests" className="scroll-mt-20">
@@ -198,7 +241,7 @@ export function OwnersDashboard() {
             tier={tier}
             onStatus={setStatus}
             onTier={setTier}
-            active={status !== "all" || tier !== "all"}
+            active={refineActive}
           />
 
           {filtersActive && (
@@ -208,11 +251,11 @@ export function OwnersDashboard() {
             </Button>
           )}
 
-          {owners && (
+          {total !== null && (
             <span className="ml-auto text-sm text-muted-foreground">
-              {filtersActive
-                ? `${visible.length} of ${owners.length}`
-                : `${owners.length} total`}
+              {total === 0
+                ? "0 owners"
+                : `Showing ${rangeStart}–${rangeEnd} of ${total}`}
             </span>
           )}
         </div>
@@ -225,10 +268,14 @@ export function OwnersDashboard() {
                 Try again
               </Button>
             </div>
-          ) : owners === null ? (
+          ) : page === null ? (
             <LoadingTable />
-          ) : owners.length === 0 ? (
-            <EmptyState />
+          ) : total === 0 ? (
+            search ? (
+              <NoMatches onClear={clearFilters} />
+            ) : (
+              <EmptyState />
+            )
           ) : visible.length === 0 ? (
             <NoMatches onClear={clearFilters} />
           ) : (
@@ -282,7 +329,12 @@ export function OwnersDashboard() {
                           {initials(o.name)}
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate font-medium">{o.name}</div>
+                          <Link
+                            href={`/owners/${o.id}`}
+                            className="truncate font-medium hover:underline"
+                          >
+                            {o.name}
+                          </Link>
                           <div className="truncate text-xs text-muted-foreground sm:hidden">
                             {o.email}
                           </div>
@@ -331,11 +383,26 @@ export function OwnersDashboard() {
                       {formatDate(o.createdAt)}
                     </TableCell>
                     <TableCell>
-                      <OwnerActions
-                        owner={o}
-                        onCredential={setCredential}
-                        onChanged={() => void load()}
-                      />
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                        >
+                          <Link
+                            href={`/owners/${o.id}`}
+                            aria-label={`View ${o.name}`}
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                        <OwnerActions
+                          owner={o}
+                          onCredential={setCredential}
+                          onChanged={reload}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -343,6 +410,34 @@ export function OwnersDashboard() {
             </Table>
           )}
         </div>
+
+        {total !== null && total > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              Page {pageNum} of {totalPages}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pageNum <= 1}
+                onClick={() => setPageNum((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pageNum >= totalPages}
+                onClick={() => setPageNum((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
 
       <CredentialDialog

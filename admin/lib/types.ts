@@ -32,3 +32,92 @@ export type Credential = {
   email: string;
   password: string;
 };
+
+/** A page of results from a paginated admin list endpoint. */
+export type Page<T> = {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type TenancyStatus = "INVITED" | "ACTIVE" | "ARCHIVED";
+
+/** Owner drill-down: profile + houses → rooms → tenancies + payments summary. */
+export type OwnerDetail = {
+  owner: Owner & { houseCount: number };
+  houses: DetailHouse[];
+  paymentsSummary: PaymentsSummary;
+};
+
+export type DetailHouse = {
+  id: string;
+  name: string;
+  address: string;
+  lockedAt: string | null;
+  rooms: DetailRoom[];
+};
+
+export type DetailRoom = {
+  id: string;
+  name: string;
+  capacity: number;
+  /** Decimal serialised as a fixed 2-dp string. */
+  monthlyRate: string;
+  lockedAt: string | null;
+  tenancies: DetailTenancy[];
+};
+
+export type DetailTenancy = {
+  id: string;
+  tenantName: string;
+  status: TenancyStatus;
+  monthlyRent: string;
+  dueDay: number;
+  moveIn: string;
+};
+
+/** Counts + fixed-2dp totals, one bucket per payment status plus the total. */
+export type PaymentBucket = { count: number; total: string };
+export type PaymentsSummary = {
+  pending: PaymentBucket;
+  accepted: PaymentBucket;
+  rejected: PaymentBucket;
+  total: PaymentBucket;
+};
+
+/** One admin action audit-trail row. */
+export type AuditLog = {
+  id: string;
+  actorId: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+};
+
+/** Statement of account (mirrors the backend StatementData shape). */
+export type Statement = {
+  house: { name: string; address: string };
+  ownerName: string;
+  tenantName: string;
+  roomName: string;
+  period: { from: string; to: string };
+  openingBalance: string;
+  entries: {
+    date: string;
+    description: string;
+    charge: string | null;
+    payment: string | null;
+    balance: string;
+  }[];
+  totals: { charges: string; payments: string };
+  closingBalance: string;
+  memos: {
+    depositHeld: string;
+    advanceHeld: string;
+    pending: { count: number; total: string };
+  };
+  generatedAt: string;
+};

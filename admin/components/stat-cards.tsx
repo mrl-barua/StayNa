@@ -1,12 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CircleCheck, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, Sparkles, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { isOverdue } from "@/lib/tiers";
-import type { Owner } from "@/lib/types";
 
 type Tone = "neutral" | "success" | "warning" | "primary";
 
@@ -53,17 +51,26 @@ function StatCard({
   );
 }
 
+/**
+ * Account-wide KPIs. Figures are global (not page-scoped): `total` comes from
+ * the paginated list's total, `overdue` from /admin/owners/overdue, and
+ * `pendingUpgrades` from the upgrade-requests endpoint.
+ */
 export function StatCards({
-  owners,
+  total,
+  overdue,
   pendingUpgrades,
+  loading,
 }: {
-  owners: Owner[] | null;
+  total: number | null;
+  overdue: number | null;
   pendingUpgrades: number | null;
+  loading: boolean;
 }) {
-  if (owners === null) {
+  if (loading || total === null) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
           <Card key={i} className="p-4">
             <Skeleton className="h-4 w-20" />
             <Skeleton className="mt-2 h-7 w-12" />
@@ -74,13 +81,11 @@ export function StatCards({
     );
   }
 
-  const total = owners.length;
-  const active = owners.filter((o) => o.active).length;
-  const overdue = owners.filter(isOverdue).length;
+  const overdueCount = overdue ?? 0;
   const pending = pendingUpgrades ?? 0;
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <StatCard
         label="Total owners"
         value={total}
@@ -89,18 +94,11 @@ export function StatCards({
         tone="primary"
       />
       <StatCard
-        label="Active"
-        value={active}
-        hint={`${total - active} suspended`}
-        icon={CircleCheck}
-        tone="success"
-      />
-      <StatCard
         label="Overdue"
-        value={overdue}
-        hint={overdue ? "Payment past due" : "All paid up"}
+        value={overdueCount}
+        hint={overdueCount ? "Payment past due" : "All paid up"}
         icon={AlertTriangle}
-        tone={overdue ? "warning" : "neutral"}
+        tone={overdueCount ? "warning" : "neutral"}
       />
       <StatCard
         label="Pending upgrades"

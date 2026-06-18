@@ -5,7 +5,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { BillsService } from './bills.service';
-import { CreateExtraBillDto } from './dto/bills.dto';
+import { CreateExtraBillDto, VoidBillDto } from './dto/bills.dto';
 
 @ApiTags('bills')
 @ApiBearerAuth()
@@ -46,5 +46,20 @@ export class BillsController {
   @ApiOperation({ summary: 'Bill detail with payment history' })
   detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.billsService.detail(user, id);
+  }
+
+  @Roles(Role.OWNER)
+  @Post('bills/:id/void')
+  @ApiOperation({
+    summary:
+      'Void a bill. The bill and its payments drop out of the ledger/SOA; ' +
+      'pending submissions are auto-rejected. Correct a mistake via void + re-create.',
+  })
+  voidBill(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: VoidBillDto,
+  ) {
+    return this.billsService.voidBill(user.id, id, dto);
   }
 }

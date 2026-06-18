@@ -192,16 +192,22 @@ model Bill {
   description String
   amount      Decimal  @db.Decimal(10, 2)
   dueDate     DateTime @db.Date
-  // RENT and GUEST bills are period-deduped via @@unique([tenancyId, type, period]) — one per tenancy/type/period.
+  // RENT and GUEST bills are period-deduped via a partial unique index (one LIVE bill per tenancy/type/period).
   // EXTRA bills leave period null so multiple are allowed (Postgres treats NULLs as distinct in unique constraints).
   period      String?
+  // Soft-void (correction path): a voided bill and its payments drop out of every
+  // ledger/list read; the row and its payment proofs are retained for audit.
+  voidedAt    DateTime?
+  voidReason  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   tenancy  Tenancy             @relation(fields: [tenancyId], references: [id])
   payments PaymentSubmission[]
 
-  @@unique([tenancyId, type, period])
+  // One LIVE bill per (tenancy, type, period) is enforced by a partial unique index
+  // (WHERE "voidedAt" IS NULL) created in the migration — Prisma can't express partial
+  // uniques, so it lives in raw SQL. This lets a corrected bill reuse a voided period.
   @@index([tenancyId])
   @@index([dueDate])
 }

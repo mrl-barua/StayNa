@@ -3,12 +3,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BillType, Prisma, Role, TenancyStatus } from '@prisma/client';
+import {
+  BillType,
+  PaymentStatus,
+  Prisma,
+  Role,
+  TenancyStatus,
+} from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { withDerivedStatus } from './bill-status';
-import { CreateExtraBillDto } from './dto/bills.dto';
+import { CreateExtraBillDto, VoidBillDto } from './dto/bills.dto';
 import { manilaToday } from './manila-date';
 
 @Injectable()
@@ -46,7 +52,7 @@ export class BillsService {
   async listForTenancy(ownerId: string, tenancyId: string) {
     await this.assertOwned(ownerId, tenancyId);
     const bills = await this.prisma.bill.findMany({
-      where: { tenancyId },
+      where: { tenancyId, voidedAt: null },
       orderBy: { dueDate: 'desc' },
       include: { payments: { orderBy: { createdAt: 'desc' } } },
     });
@@ -57,7 +63,7 @@ export class BillsService {
   /** All bills across the logged-in tenant's tenancies. */
   async myBills(userId: string) {
     const bills = await this.prisma.bill.findMany({
-      where: { tenancy: { userId } },
+      where: { voidedAt: null, tenancy: { userId } },
       orderBy: { dueDate: 'desc' },
       include: { payments: { orderBy: { createdAt: 'desc' } } },
     });
@@ -70,6 +76,7 @@ export class BillsService {
     const bill = await this.prisma.bill.findFirst({
       where: {
         id: billId,
+        voidedAt: null,
         tenancy:
           user.role === Role.OWNER
             ? { room: { house: { ownerId: user.id } } }
@@ -90,6 +97,60 @@ export class BillsService {
     });
     if (!bill) throw new NotFoundException('Bill not found');
     return withDerivedStatus(bill, manilaToday());
+  }
+
+  /**
+   * Void (cancel) a bill — the correction path. The bill and its payments drop
+   * out of every ledger/list read (filtered on `voidedAt`); the rows and proofs
+   * are retained for audit. Any PENDING submissions are auto-rejected so the
+   * owner's queue and the tenant's view clear. Idempotent guard: re-voiding 409s.
+   */
+  async voidBill(ownerId: string, billId: string, dto: VoidBillDto) {
+    const bill = await this.prisma.bill.findFirst({
+      where: { id: billId, tenancy: { room: { house: { ownerId } } } },
+      include: {
+        tenancy: { select: { userId: true } },
+        payments: {
+          where: { status: PaymentStatus.PENDING },
+          select: { id: true, amount: true },
+        },
+      },
+    });
+    if (!bill) throw new NotFoundException('Bill not found');
+    if (bill.voidedAt) {
+      throw new ConflictException('This bill is already voided');
+    }
+
+    const now = new Date();
+    const tenantUserId = bill.tenancy.userId;
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.bill.update({
+        where: { id: billId },
+        data: { voidedAt: now, voidReason: dto.reason },
+      });
+      if (bill.payments.length > 0) {
+        await tx.paymentSubmission.updateMany({
+          where: { billId, status: PaymentStatus.PENDING },
+          data: {
+            status: PaymentStatus.REJECTED,
+            rejectReason: `Bill voided: ${dto.reason}`,
+            decidedAt: now,
+          },
+        });
+        if (tenantUserId) {
+          await tx.notification.createMany({
+            data: bill.payments.map((p) => ({
+              userId: tenantUserId,
+              type: 'PAYMENT_DECIDED',
+              title: 'Payment rejected',
+              body: `Your ₱${p.amount.toString()} payment for "${bill.description}" was rejected: the bill was voided`,
+              payload: { paymentId: p.id, billId },
+            })),
+          });
+        }
+      }
+      return updated;
+    });
   }
 
   private async assertOwned(ownerId: string, tenancyId: string) {

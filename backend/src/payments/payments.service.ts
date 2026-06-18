@@ -46,7 +46,7 @@ export class PaymentsService {
     proof: Express.Multer.File,
   ) {
     const bill = await this.prisma.bill.findFirst({
-      where: { id: billId, tenancy: { userId } },
+      where: { id: billId, voidedAt: null, tenancy: { userId } },
       include: {
         payments: true,
         tenancy: {
@@ -90,7 +90,7 @@ export class PaymentsService {
   async listForOwner(ownerId: string, status?: PaymentStatus) {
     return this.prisma.paymentSubmission.findMany({
       where: {
-        bill: { tenancy: { room: { house: { ownerId } } } },
+        bill: { voidedAt: null, tenancy: { room: { house: { ownerId } } } },
         ...(status ? { status } : {}),
       },
       orderBy: { createdAt: 'desc' },
@@ -136,7 +136,7 @@ export class PaymentsService {
     const payment = await this.prisma.paymentSubmission.findFirst({
       where: {
         id: paymentId,
-        bill: { tenancy: { room: { house: { ownerId } } } },
+        bill: { voidedAt: null, tenancy: { room: { house: { ownerId } } } },
       },
       include: {
         bill: {

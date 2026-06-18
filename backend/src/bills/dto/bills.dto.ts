@@ -22,3 +22,13 @@ export class CreateExtraBillDto {
   @IsDateString()
   dueDate: string;
 }
+
+export class VoidBillDto {
+  @ApiProperty({
+    example: 'Wrong amount — re-issued as a corrected bill.',
+    description: 'Why the bill is being voided (shown to the tenant).',
+  })
+  @IsString()
+  @IsNotEmpty()
+  reason: string;
+}

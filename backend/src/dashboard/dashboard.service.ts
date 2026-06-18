@@ -47,7 +47,10 @@ export class DashboardService {
     const seriesStart = new Date(Date.UTC(y, m - 5, 1)); // first of the 6th-oldest month
 
     // Owner scope for payment queries (payment → bill → tenancy → room → house).
-    const ownerBillScope = { tenancy: { room: { house: { ownerId } } } };
+    const ownerBillScope = {
+      voidedAt: null,
+      tenancy: { room: { house: { ownerId } } },
+    };
 
     // --- Revenue: accepted payments across the trailing 6 months ---
     const acceptedPayments = await this.prisma.paymentSubmission.findMany({
@@ -80,6 +83,7 @@ export class DashboardService {
     // --- Outstanding & overdue: across non-archived tenancies ---
     const bills = await this.prisma.bill.findMany({
       where: {
+        voidedAt: null,
         tenancy: {
           status: { not: TenancyStatus.ARCHIVED },
           room: { house: { ownerId } },

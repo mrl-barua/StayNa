@@ -39,6 +39,7 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
     const today = manilaToday();
     const bills = await this.prisma.bill.findMany({
       where: {
+        voidedAt: null,
         tenancy: {
           status: { not: TenancyStatus.ARCHIVED },
           userId: { not: null },

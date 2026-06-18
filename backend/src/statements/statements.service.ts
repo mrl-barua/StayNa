@@ -108,12 +108,12 @@ export class StatementsService {
     toEnd.setUTCDate(toEnd.getUTCDate() + 1);
 
     const bills = await this.prisma.bill.findMany({
-      where: { tenancyId },
+      where: { tenancyId, voidedAt: null },
       select: { description: true, amount: true, dueDate: true },
     });
     const payments = await this.prisma.paymentSubmission.findMany({
       where: {
-        bill: { tenancyId },
+        bill: { tenancyId, voidedAt: null },
         status: { in: [PaymentStatus.ACCEPTED, PaymentStatus.PENDING] },
       },
       select: {

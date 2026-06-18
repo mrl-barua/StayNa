@@ -305,6 +305,23 @@ model DeviceToken {
   @@index([userId])
 }
 
+/// An admin action audit trail (Phase 1.3). One row per mutating admin action
+/// (set-tier, activate/deactivate, reset-password, handle upgrade request).
+/// `actorId` is the admin User; `targetId` is the affected entity's id (e.g. a
+/// User or UpgradeRequest). Append-only — never updated or deleted.
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String // e.g. SET_TIER, SET_ACTIVE, RESET_PASSWORD, HANDLE_UPGRADE_REQUEST
+  targetType String // e.g. 'User', 'UpgradeRequest'
+  targetId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
 model Guest {
   id        String    @id @default(uuid())
   tenancyId String

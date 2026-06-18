@@ -9,9 +9,16 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Role, UpgradeRequestStatus } from '@prisma/client';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AdminService } from './admin.service';
-import { CreateOwnerDto, SetSubscriptionDto } from './dto/admin.dto';
+import {
+  CreateOwnerDto,
+  ListAuditLogsQueryDto,
+  ListOwnersQueryDto,
+  SetSubscriptionDto,
+} from './dto/admin.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -21,33 +28,17 @@ export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
   @Get('owners')
-  @ApiOperation({ summary: 'List all owners with their house count' })
-  listOwners() {
-    return this.admin.listOwners();
+  @ApiOperation({
+    summary: 'List owners (search + paginated) with their house count',
+  })
+  listOwners(@Query() query: ListOwnersQueryDto) {
+    return this.admin.listOwners(query);
   }
 
   @Post('owners')
   @ApiOperation({ summary: 'Create an owner (returns a one-time password)' })
   createOwner(@Body() dto: CreateOwnerDto) {
     return this.admin.createOwner(dto);
-  }
-
-  @Post('owners/:id/reset-password')
-  @ApiOperation({ summary: "Reset an owner's password (one-time plaintext)" })
-  resetPassword(@Param('id') id: string) {
-    return this.admin.resetPassword(id);
-  }
-
-  @Post('owners/:id/deactivate')
-  @ApiOperation({ summary: 'Suspend an owner (blocks login, kills sessions)' })
-  deactivate(@Param('id') id: string) {
-    return this.admin.setActive(id, false);
-  }
-
-  @Post('owners/:id/activate')
-  @ApiOperation({ summary: 'Re-enable a suspended owner' })
-  activate(@Param('id') id: string) {
-    return this.admin.setActive(id, true);
   }
 
   @Get('owners/overdue')
@@ -58,10 +49,63 @@ export class AdminController {
     return this.admin.listOverdueOwners();
   }
 
+  @Get('owners/:id/detail')
+  @ApiOperation({
+    summary: "An owner's houses → rooms → tenancies + payments summary",
+  })
+  ownerDetail(@Param('id') id: string) {
+    return this.admin.getOwnerDetail(id);
+  }
+
+  @Post('owners/:id/reset-password')
+  @ApiOperation({ summary: "Reset an owner's password (one-time plaintext)" })
+  resetPassword(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.resetPassword(id, user.id);
+  }
+
+  @Post('owners/:id/deactivate')
+  @ApiOperation({ summary: 'Suspend an owner (blocks login, kills sessions)' })
+  deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.setActive(id, false, user.id);
+  }
+
+  @Post('owners/:id/activate')
+  @ApiOperation({ summary: 'Re-enable a suspended owner' })
+  activate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.setActive(id, true, user.id);
+  }
+
   @Patch('owners/:id/subscription')
   @ApiOperation({ summary: "Set an owner's tier and/or paid-through date" })
-  setSubscription(@Param('id') id: string, @Body() dto: SetSubscriptionDto) {
-    return this.admin.setSubscription(id, dto);
+  setSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: SetSubscriptionDto,
+  ) {
+    return this.admin.setSubscription(id, dto, user.id);
+  }
+
+  @Get('tenancies/:tenancyId/soa')
+  @ApiQuery({ name: 'from', required: false, example: '2026-01-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-06-30' })
+  @ApiOperation({
+    summary: "Any tenancy's statement of account for support (admin-scoped)",
+  })
+  tenancySoa(
+    @CurrentUser() user: AuthUser,
+    @Param('tenancyId') tenancyId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.admin.getTenancySoa(user.id, tenancyId, from, to);
+  }
+
+  @Get('audit-logs')
+  @ApiOperation({
+    summary: 'Admin action audit log (newest first, paginated)',
+  })
+  auditLogs(@Query() query: ListAuditLogsQueryDto) {
+    return this.admin.listAuditLogs(query);
   }
 
   @Get('upgrade-requests')
@@ -83,7 +127,7 @@ export class AdminController {
 
   @Post('upgrade-requests/:id/handle')
   @ApiOperation({ summary: 'Mark an upgrade request as handled' })
-  handleUpgradeRequest(@Param('id') id: string) {
-    return this.admin.handleUpgradeRequest(id);
+  handleUpgradeRequest(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.handleUpgradeRequest(id, user.id);
   }
 }

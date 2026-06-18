@@ -74,11 +74,12 @@ const dupe = await api('POST', '/admin/owners', {
 });
 check('duplicate email is 409', dupe.status === 409);
 
-// --- list ---
+// --- list (now paginated: { data, total, page, limit }) ---
 const list = await api('GET', '/admin/owners', { token: admin });
-const row = list.data.find?.((o) => o.id === ownerId);
+const row = list.data.data?.find?.((o) => o.id === ownerId);
 check('owner appears in list with house count + active',
-  list.status === 200 && row && row._count?.houses === 0 && row.active === true,
+  list.status === 200 && typeof list.data.total === 'number' &&
+  row && row._count?.houses === 0 && row.active === true,
   JSON.stringify(row));
 
 // --- reset password ---

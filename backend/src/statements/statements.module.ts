@@ -5,5 +5,6 @@ import { StatementsService } from './statements.service';
 @Module({
   controllers: [StatementsController],
   providers: [StatementsService],
+  exports: [StatementsService],
 })
 export class StatementsModule {}

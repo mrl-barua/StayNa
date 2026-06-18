@@ -7,11 +7,15 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../dashboard/application/dashboard_providers.dart';
+import '../../dashboard/presentation/widgets/dashboard_analytics_section.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/subscription_providers.dart';
 import '../domain/models.dart';
 
-/// Owner Dashboard: current plan, usage vs caps, and an upsell to upgrade.
+/// Owner Dashboard. Pro owners get an analytics overview (revenue, occupancy,
+/// what needs attention) above their plan; everyone sees their current plan,
+/// usage vs caps, and an upsell to upgrade.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -31,10 +35,19 @@ class DashboardScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(subscriptionProvider),
         ),
         data: (data) => RefreshIndicator(
-          onRefresh: () => ref.refresh(subscriptionProvider.future),
+          onRefresh: () {
+            if (data.tier == Tier.pro) {
+              ref.invalidate(dashboardSummaryProvider);
+            }
+            return ref.refresh(subscriptionProvider.future);
+          },
           child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
+              if (data.tier == Tier.pro) ...[
+                const DashboardAnalyticsSection(),
+                const SectionHeader(title: 'Your plan'),
+              ],
               _PlanCard(subscription: data),
               if (data.overCap || data.tier != Tier.pro)
                 _UpsellCard(subscription: data),

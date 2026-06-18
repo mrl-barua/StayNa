@@ -243,35 +243,53 @@ flutter build apk --release --dart-define=API_BASE_URL=https://api.yourdomain.co
 
 ---
 
-## 9. Backups (nightly DB + uploads)
+## 9. Backups (automated nightly DB dump → S3 + tested restore)
 
-Money/history must survive instance loss. Back up Postgres **and** `UPLOAD_DIR`.
-Easiest durable target is an S3 bucket via an IAM role attached to the instance.
+Money/history must survive instance loss — the single most important operational
+task. Two halves:
 
-`/opt/StayNa/scripts/backup.sh`:
+- **Uploads** (payment proofs, IDs, ticket photos) are stored directly in **S3**
+  when `UPLOAD_BUCKET` is set (see `.env`), so they're durable on their own — enable
+  **bucket versioning** for accidental-delete protection. No file backup needed while
+  S3 storage is on. *(If you run with local-disk uploads instead, you must also back
+  up the `uploads` volume — see `DR-RUNBOOK.md`.)*
+- **Database** is dumped nightly to S3 by a committed script on a systemd timer.
+
+### What's in the repo
+- `scripts/backup.sh` — `pg_dump` out of the running `db` container → gzip →
+  `s3://$BACKUP_BUCKET/db/<timestamp>.sql.gz`. Reads `/opt/StayNa/.env`.
+- `scripts/restore.sh` — pull a dump and load it into a **scratch** DB
+  (default `boarding_house_restore`); refuses the live DB unless `--force`.
+- `deploy/stayna-backup.service` + `deploy/stayna-backup.timer` — run the backup at
+  **02:30 Asia/Manila** nightly (after the 02:00 rent + 03:00 reminder crons).
+
+### One-time host setup
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-STAMP=$(date +%F)
-BUCKET=s3://your-stayna-backups
-
-# DB dump
-sudo -u postgres pg_dump boarding_house | gzip > /tmp/db-$STAMP.sql.gz
-aws s3 cp /tmp/db-$STAMP.sql.gz $BUCKET/db/
-
-# Uploads
-tar czf /tmp/uploads-$STAMP.tar.gz -C /var/lib/stayna uploads
-aws s3 cp /tmp/uploads-$STAMP.tar.gz $BUCKET/uploads/
-
-rm -f /tmp/db-$STAMP.sql.gz /tmp/uploads-$STAMP.tar.gz
+sudo apt-get install -y awscli
+# In /opt/StayNa/.env set BACKUP_BUCKET (+ AWS_REGION), and grant the instance's IAM
+# role s3:PutObject/GetObject on it (preferred over static keys). Enable S3 bucket
+# versioning + a lifecycle rule to expire old dumps (e.g. 90 days).
 ```
+The deploy workflow installs/refreshes the timer automatically (best-effort; needs
+passwordless sudo). To do it by hand:
 ```bash
-chmod +x /opt/StayNa/scripts/backup.sh
-sudo apt install -y awscli
-crontab -e        # add: 30 2 * * * /opt/StayNa/scripts/backup.sh >> /var/log/stayna-backup.log 2>&1
+sudo cp /opt/StayNa/deploy/stayna-backup.service /opt/StayNa/deploy/stayna-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now stayna-backup.timer
+systemctl list-timers stayna-backup.timer      # confirm it's scheduled
 ```
-Restore: `gunzip -c db-DATE.sql.gz | sudo -u postgres psql boarding_house` and untar
-the uploads back into `/var/lib/stayna`.
+
+### Tested restore — run this drill quarterly
+A backup you've never restored is not a backup. This never touches prod:
+```bash
+aws s3 ls s3://$BACKUP_BUCKET/db/                       # list dumps
+bash /opt/StayNa/scripts/restore.sh 2026-06-18_0230.sql.gz   # → boarding_house_restore
+docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U "$POSTGRES_USER" -d boarding_house_restore \
+  -c 'SELECT (SELECT count(*) FROM "User") users, (SELECT count(*) FROM "Bill") bills, (SELECT count(*) FROM "PaymentSubmission") payments;'
+docker compose -f docker-compose.prod.yml exec -T db dropdb -U "$POSTGRES_USER" boarding_house_restore
+```
+Full disaster recovery (rebuild the box, restore into prod) is in **`DR-RUNBOOK.md`**.
 
 ---
 

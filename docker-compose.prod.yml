@@ -39,11 +39,30 @@ services:
       JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-30}
       PORT: 3001
       UPLOAD_DIR: /app/uploads
+      NODE_ENV: ${NODE_ENV:-production}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Durable uploads: set UPLOAD_BUCKET (+ AWS creds via instance role) to store
+      # proofs/IDs/photos in S3. Empty → local-disk volume below.
+      AWS_REGION: ${AWS_REGION:-}
+      UPLOAD_BUCKET: ${UPLOAD_BUCKET:-}
       TZ: ${TZ:-Asia/Manila}
     volumes:
       - uploads:/app/uploads   # payment proofs / ticket photos persist here
     expose:
       - "3001"
+    healthcheck:
+      # /health pings the DB. node is always present (bookworm-slim has no wget/curl).
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     # IMPORTANT: keep this at a single replica — the rent/reminder crons run
     # in-process and would double-fire with more than one instance.
 

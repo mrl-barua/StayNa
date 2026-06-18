@@ -1,0 +1,11 @@
+[Unit]
+Description=StayNa nightly database backup to S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/StayNa
+# Invoked via bash so a missing +x bit (Windows-authored file) never blocks it.
+ExecStart=/bin/bash /opt/StayNa/scripts/backup.sh
+# Output goes to the journal: journalctl -u stayna-backup.service

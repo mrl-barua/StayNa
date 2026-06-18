@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the StayNa database backup nightly (02:30 Asia/Manila)
+
+[Timer]
+# After the 02:00 rent cron and 03:00 reminder cron, so the dump captures the
+# day's generated bills. Timezone is pinned regardless of the host clock.
+OnCalendar=*-*-* 02:30:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

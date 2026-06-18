@@ -10,6 +10,7 @@ import { BillsModule } from './bills/bills.module';
 import { BrandingModule } from './branding/branding.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
 import { HousesModule } from './houses/houses.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -30,6 +31,7 @@ import { UploadsModule } from './uploads/uploads.module';
     AuthModule,
     AdminModule,
     BrandingModule,
+    DashboardModule,
     HousesModule,
     RoomsModule,
     TenanciesModule,

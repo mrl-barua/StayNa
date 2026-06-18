@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { createReadStream, existsSync } from 'fs';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -138,11 +137,10 @@ export class FilesController {
     return this.stream(avatarPath);
   }
 
-  private stream(relativePath: string): StreamableFile {
-    const absolute = this.uploads.absolutePath(relativePath);
-    if (!existsSync(absolute)) throw new NotFoundException('File not found');
-    return new StreamableFile(createReadStream(absolute), {
-      type: this.uploads.contentType(relativePath),
+  private async stream(key: string): Promise<StreamableFile> {
+    const body = await this.uploads.getStream(key);
+    return new StreamableFile(body, {
+      type: this.uploads.contentType(key),
       disposition: 'inline',
     });
   }

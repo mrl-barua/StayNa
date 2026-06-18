@@ -1,12 +1,13 @@
-import {
-  Injectable,
-  NotFoundException,
-  UnsupportedMediaTypeException,
-} from '@nestjs/common';
+import { Injectable, UnsupportedMediaTypeException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
-import { join, resolve, sep } from 'path';
+import { resolve } from 'path';
+import { Readable } from 'stream';
+import {
+  LocalDiskStorageDriver,
+  S3StorageDriver,
+  StorageDriver,
+} from './storage';
 
 // Photos are compressed client-side before upload (DESIGN.md), so 8 MB is generous.
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
@@ -25,13 +26,19 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 @Injectable()
 export class UploadsService {
-  private readonly root: string;
+  private readonly driver: StorageDriver;
 
   constructor(config: ConfigService) {
-    this.root = resolve(config.get<string>('UPLOAD_DIR') ?? './uploads');
+    // UPLOAD_BUCKET set → durable S3 (prod); unset → local disk (dev/CI/e2e).
+    const bucket = config.get<string>('UPLOAD_BUCKET');
+    this.driver = bucket
+      ? new S3StorageDriver(bucket, config.get<string>('AWS_REGION'))
+      : new LocalDiskStorageDriver(
+          resolve(config.get<string>('UPLOAD_DIR') ?? './uploads'),
+        );
   }
 
-  /** Stores an uploaded image and returns its relative path, e.g. "proofs/<uuid>.jpg". */
+  /** Stores an uploaded image and returns its storage key, e.g. "proofs/<uuid>.jpg". */
   async saveImage(file: Express.Multer.File, subdir: string): Promise<string> {
     const extension = EXTENSION_BY_MIME[file.mimetype];
     if (!extension) {
@@ -39,19 +46,14 @@ export class UploadsService {
         'Only JPEG, PNG or WebP images are accepted',
       );
     }
-    const filename = `${randomUUID()}.${extension}`;
-    await mkdir(join(this.root, subdir), { recursive: true });
-    await writeFile(join(this.root, subdir, filename), file.buffer);
-    return `${subdir}/${filename}`;
+    const key = `${subdir}/${randomUUID()}.${extension}`;
+    await this.driver.put(key, file.buffer, file.mimetype);
+    return key;
   }
 
-  /** Resolves a stored relative path, refusing anything outside the upload root. */
-  absolutePath(relativePath: string): string {
-    const absolute = resolve(this.root, relativePath);
-    if (!absolute.startsWith(this.root + sep)) {
-      throw new NotFoundException('File not found');
-    }
-    return absolute;
+  /** Opens a stored image for streaming back to an authorized client. */
+  getStream(key: string): Promise<Readable> {
+    return this.driver.getStream(key);
   }
 
   contentType(path: string): string {

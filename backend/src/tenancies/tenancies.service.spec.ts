@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TenancyStatus } from '@prisma/client';
+import { BrandingService } from '../branding/branding.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -28,6 +29,10 @@ async function buildService(
       { provide: PrismaService, useValue: prismaMock },
       { provide: RoomsService, useValue: roomsMock },
       { provide: SubscriptionService, useValue: subscriptionMock },
+      {
+        provide: BrandingService,
+        useValue: { resolveForOwner: jest.fn().mockResolvedValue({}) },
+      },
     ],
   }).compile();
   return module.get<TenanciesService>(TenanciesService);

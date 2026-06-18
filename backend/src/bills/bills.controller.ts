@@ -1,11 +1,15 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { BillsService } from './bills.service';
-import { CreateExtraBillDto, VoidBillDto } from './dto/bills.dto';
+import {
+  CreateExtraBillDto,
+  OwnerBillsQueryDto,
+  VoidBillDto,
+} from './dto/bills.dto';
 
 @ApiTags('bills')
 @ApiBearerAuth()
@@ -39,6 +43,15 @@ export class BillsController {
   @ApiOperation({ summary: "The logged-in tenant's bills" })
   myBills(@CurrentUser() user: AuthUser) {
     return this.billsService.myBills(user.id);
+  }
+
+  @Roles(Role.OWNER)
+  @Get('bills/owner')
+  @ApiOperation({
+    summary: "All bills across the owner's tenancies (status-filterable)",
+  })
+  listForOwner(@CurrentUser() user: AuthUser, @Query() query: OwnerBillsQueryDto) {
+    return this.billsService.listForOwner(user.id, query.status);
   }
 
   @Roles(Role.OWNER, Role.TENANT)

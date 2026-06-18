@@ -1,11 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
+  IsIn,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsPositive,
   IsString,
 } from 'class-validator';
+import type { BillStatus } from '../bill-status';
 
 export class CreateExtraBillDto {
   @ApiProperty({ example: 'Electricity — May 2026' })
@@ -31,4 +34,14 @@ export class VoidBillDto {
   @IsString()
   @IsNotEmpty()
   reason: string;
+}
+
+export class OwnerBillsQueryDto {
+  @ApiPropertyOptional({
+    enum: ['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'],
+    description: 'Filter by derived status (computed, not stored).',
+  })
+  @IsOptional()
+  @IsIn(['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'])
+  status?: BillStatus;
 }

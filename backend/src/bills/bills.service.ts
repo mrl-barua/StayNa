@@ -14,7 +14,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationType } from '../notifications/notification-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
-import { withDerivedStatus } from './bill-status';
+import { BillStatus, withDerivedStatus } from './bill-status';
 import { CreateExtraBillDto, VoidBillDto } from './dto/bills.dto';
 import { manilaToday } from './manila-date';
 
@@ -70,6 +70,40 @@ export class BillsService {
     });
     const today = manilaToday();
     return bills.map((bill) => withDerivedStatus(bill, today));
+  }
+
+  /**
+   * Every bill across the owner's non-archived tenancies, newest first, with
+   * derived status and tenancy/room context. The optional status filter is
+   * computed (status is never stored); powers the owner-wide bills screen and
+   * the dashboard's overdue drill-down.
+   */
+  async listForOwner(ownerId: string, status?: BillStatus) {
+    const bills = await this.prisma.bill.findMany({
+      where: {
+        voidedAt: null,
+        tenancy: {
+          status: { not: TenancyStatus.ARCHIVED },
+          room: { house: { ownerId } },
+        },
+      },
+      orderBy: { dueDate: 'desc' },
+      include: {
+        payments: { orderBy: { createdAt: 'desc' } },
+        tenancy: {
+          select: {
+            id: true,
+            tenantName: true,
+            room: { select: { name: true, house: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+    const today = manilaToday();
+    const withStatus = bills.map((bill) => withDerivedStatus(bill, today));
+    return status
+      ? withStatus.filter((bill) => bill.status === status)
+      : withStatus;
   }
 
   /** Bill with payment history; visible to the bill's tenant and the house owner. */

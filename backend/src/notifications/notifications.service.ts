@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationDeliveryService } from './notification-delivery.service';
 import { NotificationType } from './notification-types';
 
 /** How many notifications a list call returns (newest first). */
@@ -8,13 +9,16 @@ const LIST_LIMIT = 100;
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: NotificationDeliveryService,
+  ) {}
 
   /**
-   * Persist a notification — the in-app row every client reads — and (once
-   * delivery is wired in Phase 1.1) fan it out to the recipient's push/email
-   * channels. This is the single choke point every emit site routes through,
-   * so `type` is a checked {@link NotificationType} rather than a magic string.
+   * Persist a notification — the in-app row every client reads — and fan it out
+   * to the recipient's push/email channels (best-effort, env-gated). This is the
+   * single choke point every emit site routes through, so `type` is a checked
+   * {@link NotificationType} rather than a magic string.
    */
   async create(input: {
     userId: string;
@@ -23,7 +27,7 @@ export class NotificationsService {
     body: string;
     payload?: Prisma.InputJsonValue;
   }) {
-    return this.prisma.notification.create({
+    const notification = await this.prisma.notification.create({
       data: {
         userId: input.userId,
         type: input.type,
@@ -32,6 +36,25 @@ export class NotificationsService {
         payload: input.payload,
       },
     });
+    // Fire-and-forget fan-out to push/email; never blocks or fails the caller.
+    void this.delivery.dispatch(notification);
+    return notification;
+  }
+
+  /** Register (or re-point) a device's push token to the current user. */
+  async registerDevice(userId: string, token: string, platform: string) {
+    await this.prisma.deviceToken.upsert({
+      where: { token },
+      create: { userId, token, platform },
+      update: { userId, platform },
+    });
+    return { registered: true };
+  }
+
+  /** Drop a device token (on logout / unregister). */
+  async unregisterDevice(userId: string, token: string) {
+    await this.prisma.deviceToken.deleteMany({ where: { token, userId } });
+    return { unregistered: true };
   }
 
   /** The user's own notifications, newest first; optionally unread only. */

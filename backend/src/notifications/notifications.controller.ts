@@ -1,10 +1,21 @@
-import { Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { ListNotificationsQueryDto } from './dto/notifications.dto';
+import {
+  ListNotificationsQueryDto,
+  RegisterDeviceDto,
+} from './dto/notifications.dto';
 import { NotificationsService } from './notifications.service';
 
 @ApiTags('notifications')
@@ -13,6 +24,24 @@ import { NotificationsService } from './notifications.service';
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
+
+  @Post('devices')
+  @ApiOperation({ summary: 'Register this device for push notifications' })
+  registerDevice(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RegisterDeviceDto,
+  ) {
+    return this.notifications.registerDevice(user.id, dto.token, dto.platform);
+  }
+
+  @Delete('devices/:token')
+  @ApiOperation({ summary: 'Unregister a device push token (e.g. on logout)' })
+  unregisterDevice(
+    @CurrentUser() user: AuthUser,
+    @Param('token') token: string,
+  ) {
+    return this.notifications.unregisterDevice(user.id, token);
+  }
 
   @Get('me')
   @ApiOperation({ summary: 'My notifications, newest first' })

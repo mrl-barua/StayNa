@@ -1,4 +1,7 @@
 import { Global, Module } from '@nestjs/common';
+import { EmailDriver } from './delivery/email.driver';
+import { PushDriver } from './delivery/push.driver';
+import { NotificationDeliveryService } from './notification-delivery.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 
@@ -8,7 +11,12 @@ import { NotificationsService } from './notifications.service';
 @Global()
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService],
+  providers: [
+    NotificationsService,
+    NotificationDeliveryService,
+    PushDriver,
+    EmailDriver,
+  ],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

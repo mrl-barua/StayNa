@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -26,6 +27,9 @@ import { UploadsModule } from './uploads/uploads.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // Auth endpoints are tightened per-route via @Throttle; everything else gets
+    // this generous default. In-memory store is fine for the single API instance.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60000, limit: 120 }]),
     ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
@@ -47,6 +51,8 @@ import { UploadsModule } from './uploads/uploads.module';
   controllers: [AppController],
   providers: [
     AppService,
+    // ThrottlerGuard first so request floods are rejected before auth/role work.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

@@ -171,20 +171,21 @@ class _UpsellCard extends StatelessWidget {
             Text(
               overCap
                   ? 'Some houses or rooms are locked because they exceed your '
-                      '${subscription.tier.label} limits. Upgrade to unlock '
-                      'them, or lock others to stay within the cap.'
+                      '${subscription.tier.label} limits. Upgrade to unlock them.'
                   : 'Upgrade for more boarding houses and rooms as you grow.',
               style: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => context.push(
-                '/o/dashboard/upgrade',
-                extra: subscription,
+            if (subscription.upgradeOptions.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => context.push(
+                  '/o/dashboard/upgrade',
+                  extra: subscription,
+                ),
+                child: const Text('Request upgrade'),
               ),
-              child: const Text('Request upgrade'),
-            ),
+            ],
           ],
         ),
       ),

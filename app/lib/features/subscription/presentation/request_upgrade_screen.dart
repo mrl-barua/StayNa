@@ -29,7 +29,9 @@ class RequestUpgradeScreen extends ConsumerStatefulWidget {
 }
 
 class _RequestUpgradeScreenState extends ConsumerState<RequestUpgradeScreen> {
-  late Tier _selected = widget.options.last;
+  // Pre-select the top option; null when there are no upgrade options (already on
+  // the highest tier) — build() guards that case so .last is never read on [].
+  late Tier? _selected = widget.options.isEmpty ? null : widget.options.last;
   final _note = TextEditingController();
   bool _submitting = false;
   String? _error;
@@ -47,7 +49,7 @@ class _RequestUpgradeScreenState extends ConsumerState<RequestUpgradeScreen> {
     });
     try {
       await ref.read(subscriptionRepositoryProvider).requestUpgrade(
-            requestedTier: _selected,
+            requestedTier: _selected!,
             note: _note.text.trim(),
           );
       ref.invalidate(subscriptionProvider);
@@ -76,6 +78,37 @@ class _RequestUpgradeScreenState extends ConsumerState<RequestUpgradeScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (widget.options.isEmpty) {
+      // Already on the highest tier (e.g. Pro over-cap): nothing to request.
+      return Scaffold(
+        appBar: AppBar(title: const Text('Request upgrade')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  "You're already on the ${widget.currentTier.label} plan — the "
+                  "highest tier, so there's nothing to upgrade to.",
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyLarge!
+                      .copyWith(color: colors.textSecondary),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Request upgrade')),
       body: SafeArea(
@@ -129,7 +162,7 @@ class _RequestUpgradeScreenState extends ConsumerState<RequestUpgradeScreen> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white),
                       )
-                    : Text('Request ${_selected.label}'),
+                    : Text('Request ${_selected!.label}'),
               ),
             ],
           ),

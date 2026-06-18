@@ -112,6 +112,8 @@ model BoardingHouse {
 
   owner User   @relation(fields: [ownerId], references: [id])
   rooms Room[]
+
+  @@index([ownerId])
 }
 
 model Room {
@@ -145,6 +147,8 @@ model RoomItem {
   updatedAt     DateTime @updatedAt
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
 }
 
 model Tenancy {

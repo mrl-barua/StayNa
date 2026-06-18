@@ -12,8 +12,9 @@ name: Deploy backend to EC2
 #   EC2_KNOWN_HOSTS  output of:  ssh-keyscan -t rsa,ed25519 <EC2_HOST>
 #
 # Optional repository variable:
-#   HEALTHCHECK_URL  a public URL that returns 2xx/3xx when the API is up
-#                    (e.g. https://api.yourdomain.com/docs). Step is skipped if unset.
+#   HEALTHCHECK_URL  a public URL that returns 2xx when the API is up
+#                    (e.g. https://api.yourdomain.com/health). Optional extra check;
+#                    the mandatory gate is the container-health wait in the deploy job.
 #
 # Assumes the host is already provisioned per DEPLOY.md: the repo cloned at
 # /opt/StayNa, a /opt/StayNa/.env present (secrets live there, never in CI), and
@@ -91,6 +92,9 @@ jobs:
       - name: Test
         run: npm test -- --passWithNoTests
 
+      - name: E2E tests (money path + health)
+        run: npm run test:e2e
+
   deploy:
     name: Deploy to EC2
     needs: ci
@@ -121,24 +125,41 @@ jobs:
           docker compose -f docker-compose.prod.yml up -d --build
           docker image prune -f
 
-          echo "==> Waiting for the API container to settle"
-          sleep 10
-          running="$(docker compose -f docker-compose.prod.yml ps -q api | xargs docker inspect -f '{{.State.Running}}')"
-          if [ "$running" != "true" ]; then
-            echo "API container is not running -- recent logs:" >&2
-            docker compose -f docker-compose.prod.yml logs --tail=80 api >&2
-            exit 1
-          fi
+          echo "==> Waiting for the API to become healthy (DB-ping /health gate)"
+          deadline=$((SECONDS+180))
+          while true; do
+            status="$(docker compose -f docker-compose.prod.yml ps -q api | xargs -r docker inspect -f '{{.State.Health.Status}}' 2>/dev/null || echo unknown)"
+            echo "api health: $status"
+            [ "$status" = "healthy" ] && break
+            if [ "$status" = "unhealthy" ] || [ "$SECONDS" -ge "$deadline" ]; then
+              echo "API did not become healthy in time -- recent logs:" >&2
+              docker compose -f docker-compose.prod.yml logs --tail=120 api >&2
+              exit 1
+            fi
+            sleep 5
+          done
           docker compose -f docker-compose.prod.yml ps
+
+          echo "==> Syncing the nightly backup timer (best-effort; needs passwordless sudo)"
+          if command -v systemctl >/dev/null 2>&1 \
+            && sudo -n cp deploy/stayna-backup.service deploy/stayna-backup.timer /etc/systemd/system/ 2>/dev/null \
+            && sudo -n systemctl daemon-reload \
+            && sudo -n systemctl enable --now stayna-backup.timer; then
+            echo "backup timer active"
+          else
+            echo "WARN: could not install the backup timer automatically -- install it manually per DEPLOY.md section 9" >&2
+          fi
           REMOTE
 
-      - name: Public health check
+      - name: Public health check (optional extra)
+        # The mandatory gate is the in-SSH container-health wait above. This adds an
+        # external check of the full public path (Caddy + TLS) when configured.
         if: vars.HEALTHCHECK_URL != ''
         run: |
           for i in 1 2 3 4 5; do
             code="$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.HEALTHCHECK_URL }}" || true)"
             echo "Attempt $i: HTTP $code"
-            case "$code" in 2*|3*) echo "Healthy"; exit 0 ;; esac
+            case "$code" in 2*) echo "Healthy"; exit 0 ;; esac
             sleep 10
           done
           echo "Health check failed for the configured HEALTHCHECK_URL" >&2

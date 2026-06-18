@@ -14,6 +14,14 @@ enum BillStatus {
         _ => BillStatus.unpaid,
       };
 
+  /// Server value for the `?status=` filter on the owner-wide bills endpoint.
+  String get api => switch (this) {
+        BillStatus.unpaid => 'UNPAID',
+        BillStatus.partial => 'PARTIAL',
+        BillStatus.paid => 'PAID',
+        BillStatus.overdue => 'OVERDUE',
+      };
+
   String get label => switch (this) {
         BillStatus.unpaid => 'Unpaid',
         BillStatus.partial => 'Partial',

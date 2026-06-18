@@ -268,7 +268,10 @@ class _GuestsSection extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => _Hint(apiErrorMessage(error)),
+          error: (error, _) => _SectionError(
+            error: error,
+            onRetry: () => ref.invalidate(tenancyGuestsProvider(tenancyId)),
+          ),
           data: (list) => list.isEmpty
               ? const _Hint('No guests added to this tenancy.')
               : Column(
@@ -407,7 +410,10 @@ class _StatementSection extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => _Hint(apiErrorMessage(error)),
+          error: (error, _) => _SectionError(
+            error: error,
+            onRetry: () => ref.invalidate(subscriptionProvider),
+          ),
           data: (data) {
             if (data.tier == Tier.pro) {
               return Padding(
@@ -493,6 +499,38 @@ class _Hint extends StatelessWidget {
             .textTheme
             .bodyMedium!
             .copyWith(color: context.colors.textSecondary),
+      ),
+    );
+  }
+}
+
+/// Inline error for a nested async section (guests, statement): the message plus
+/// a Try-again, so a transient failure recovers without a full-screen refresh.
+class _SectionError extends StatelessWidget {
+  const _SectionError({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              apiErrorMessage(error),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium!
+                  .copyWith(color: colors.textSecondary),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
       ),
     );
   }

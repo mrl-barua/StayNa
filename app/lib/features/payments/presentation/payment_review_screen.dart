@@ -8,23 +8,65 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../bills/domain/models.dart';
 import '../../bills/presentation/widgets/badges.dart';
 import '../application/payments_providers.dart';
 import '../data/payments_repository.dart';
 import '../domain/models.dart';
 
-class PaymentReviewScreen extends ConsumerStatefulWidget {
-  const PaymentReviewScreen({super.key, this.payment});
+/// Owner reviews one payment proof and accepts/rejects it. [payment] is the
+/// fast path (tapped from the queue); when null — a cold notification/deep-link
+/// tap — the payment is fetched by [paymentId] so the screen still resolves.
+class PaymentReviewScreen extends ConsumerWidget {
+  const PaymentReviewScreen({super.key, required this.paymentId, this.payment});
 
+  final String paymentId;
   final PaymentReview? payment;
 
   @override
-  ConsumerState<PaymentReviewScreen> createState() =>
-      _PaymentReviewScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final passed = payment;
+    if (passed != null) return _PaymentReviewBody(payment: passed);
+
+    final async = ref.watch(paymentByIdProvider(paymentId));
+    return async.when(
+      loading: () => Scaffold(
+        appBar: AppBar(title: const Text('Review payment')),
+        body: const SkeletonList(),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(title: const Text('Review payment')),
+        body: ErrorRetryView(
+          error: error,
+          onRetry: () => ref.invalidate(paymentByIdProvider(paymentId)),
+        ),
+      ),
+      data: (resolved) => resolved == null
+          ? Scaffold(
+              appBar: AppBar(title: const Text('Payment')),
+              body: const EmptyStateView(
+                icon: Icons.payments_outlined,
+                title: 'Payment not found',
+                message: 'It may have been decided already. '
+                    'Open it from the Payments tab.',
+              ),
+            )
+          : _PaymentReviewBody(payment: resolved),
+    );
+  }
 }
 
-class _PaymentReviewScreenState extends ConsumerState<PaymentReviewScreen> {
+class _PaymentReviewBody extends ConsumerStatefulWidget {
+  const _PaymentReviewBody({required this.payment});
+
+  final PaymentReview payment;
+
+  @override
+  ConsumerState<_PaymentReviewBody> createState() => _PaymentReviewBodyState();
+}
+
+class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
   bool _busy = false;
 
   Future<void> _decide(Future<void> Function() action, String message) async {
@@ -46,8 +88,32 @@ class _PaymentReviewScreenState extends ConsumerState<PaymentReviewScreen> {
     }
   }
 
-  Future<void> _accept(PaymentReview payment) {
-    return _decide(
+  /// Accepting a payment posts it to the ledger, so confirm first — mirrors the
+  /// reject flow's reason sheet (both money actions are gated).
+  Future<void> _accept(PaymentReview payment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Accept payment?'),
+        content: Text(
+          'Accept ${formatPeso(payment.amount)} from ${payment.tenantName} '
+          'for "${payment.billDescription}". This posts to the bill and the '
+          'tenant is notified.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Accept'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _decide(
       () => ref.read(paymentsRepositoryProvider).accept(payment.id),
       'Payment accepted',
     );
@@ -71,17 +137,6 @@ class _PaymentReviewScreenState extends ConsumerState<PaymentReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final payment = widget.payment;
-    if (payment == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Payment')),
-        body: const EmptyStateView(
-          icon: Icons.payments_outlined,
-          title: 'Payment not found',
-          message: 'Open this payment from the Payments tab.',
-        ),
-      );
-    }
-
     final theme = Theme.of(context);
     final colors = context.colors;
     return Scaffold(

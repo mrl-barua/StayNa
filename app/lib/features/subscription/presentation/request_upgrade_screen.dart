@@ -5,17 +5,59 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../application/subscription_providers.dart';
 import '../data/subscription_repository.dart';
 import '../domain/models.dart';
 
 /// Full-screen creation flow (DESIGN.md): pick a higher tier + optional note,
 /// then POST the upgrade request. The admin fulfils it offline.
-class RequestUpgradeScreen extends ConsumerStatefulWidget {
-  const RequestUpgradeScreen({
-    super.key,
+///
+/// [subscription] is passed in for the fast path (a tap from the dashboard);
+/// when null — e.g. a cold deep-link tap that started the app — it is fetched
+/// from [subscriptionProvider] so the screen still works.
+class RequestUpgradeScreen extends ConsumerWidget {
+  const RequestUpgradeScreen({super.key, this.subscription});
+
+  final Subscription? subscription;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final passed = subscription;
+    if (passed != null) {
+      return _RequestUpgradeForm(
+        currentTier: passed.tier,
+        options: passed.upgradeOptions,
+      );
+    }
+    // Cold start with no object in hand — fetch the current subscription.
+    final async = ref.watch(subscriptionProvider);
+    return async.when(
+      loading: () => const Scaffold(
+        body: SafeArea(child: SkeletonList()),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(title: const Text('Request upgrade')),
+        body: ErrorRetryView(
+          error: error,
+          onRetry: () => ref.invalidate(subscriptionProvider),
+        ),
+      ),
+      data: (data) => _RequestUpgradeForm(
+        currentTier: data.tier,
+        options: data.upgradeOptions,
+      ),
+    );
+  }
+}
+
+/// The pick-a-tier form. Split out so [RequestUpgradeScreen] can resolve the
+/// subscription (passed or fetched) before building it.
+class _RequestUpgradeForm extends ConsumerStatefulWidget {
+  const _RequestUpgradeForm({
     required this.currentTier,
     required this.options,
   });
@@ -24,11 +66,11 @@ class RequestUpgradeScreen extends ConsumerStatefulWidget {
   final List<Tier> options;
 
   @override
-  ConsumerState<RequestUpgradeScreen> createState() =>
-      _RequestUpgradeScreenState();
+  ConsumerState<_RequestUpgradeForm> createState() =>
+      _RequestUpgradeFormState();
 }
 
-class _RequestUpgradeScreenState extends ConsumerState<RequestUpgradeScreen> {
+class _RequestUpgradeFormState extends ConsumerState<_RequestUpgradeForm> {
   // Pre-select the top option; null when there are no upgrade options (already on
   // the highest tier) — build() guards that case so .last is never read on [].
   late Tier? _selected = widget.options.isEmpty ? null : widget.options.last;

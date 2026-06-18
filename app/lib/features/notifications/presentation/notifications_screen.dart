@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
@@ -17,8 +18,9 @@ import '../domain/models.dart';
 
 /// In-app notification centre, shared by both roles (each user only ever sees
 /// their own rows). The tenant reaches it as the Alerts tab; the owner pushes
-/// it from the app-bar bell. Swipe right marks a row read; tapping marks it
-/// read and opens its target (ticket / bill / payment queue).
+/// it from the app-bar bell. Swipe right marks a row read; swipe left dismisses
+/// (removes) it; tapping marks it read and opens its target (ticket / bill /
+/// payment review).
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
@@ -33,6 +35,26 @@ class NotificationsScreen extends ConsumerWidget {
     await ref.read(notificationsRepositoryProvider).markAllRead();
     ref.invalidate(notificationsProvider);
     ref.invalidate(unreadCountProvider);
+  }
+
+  /// Swipe-away: removes the notification (distinct from mark-read — this drops
+  /// the row entirely via DELETE /notifications/:id). A SnackBar confirms it.
+  Future<void> _dismiss(BuildContext context, WidgetRef ref, String id) async {
+    try {
+      await ref.read(notificationsRepositoryProvider).dismiss(id);
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(unreadCountProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Notification dismissed')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    }
   }
 
   void _open(BuildContext context, WidgetRef ref, AppNotification n) {
@@ -91,6 +113,9 @@ class NotificationsScreen extends ConsumerWidget {
                     editLabel: 'Mark read',
                     editIcon: Icons.done_all,
                     onEdit: n.isUnread ? () => _markRead(ref, n.id) : null,
+                    destructiveLabel: 'Dismiss',
+                    destructiveIcon: Icons.clear,
+                    onDestructive: () => _dismiss(context, ref, n.id),
                     child: _NotificationRow(
                       notification: n,
                       onTap: () => _open(context, ref, n),

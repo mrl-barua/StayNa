@@ -79,10 +79,11 @@ class AppNotification {
 
   String? get _ticketId => payload['ticketId'] as String?;
   String? get _billId => payload['billId'] as String?;
+  String? get _paymentId => payload['paymentId'] as String?;
 
   /// Where a tap should navigate for [role], or null if there is nothing to
-  /// open. Payment-submitted lands the owner on the review queue (the review
-  /// screen needs the full object, which the list doesn't hold).
+  /// open. Payment-submitted lands the owner directly on the review screen,
+  /// which fetches the submission by id when opened cold (no object in hand).
   String? targetRoute(UserRole role) {
     final ticketId = _ticketId;
     if (ticketId != null) {
@@ -91,7 +92,13 @@ class AppNotification {
           : '/t/tickets/ticket/$ticketId';
     }
     if (kind == NotificationKind.paymentSubmitted) {
-      return role == UserRole.owner ? '/o/payments' : null;
+      final paymentId = _paymentId;
+      if (role == UserRole.owner) {
+        return paymentId != null
+            ? '/o/payments/review/$paymentId'
+            : '/o/payments';
+      }
+      return null;
     }
     final billId = _billId;
     if (billId != null && role == UserRole.tenant) {

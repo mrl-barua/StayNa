@@ -6,6 +6,7 @@ import 'core/router/app_router.dart';
 import 'core/router/bubble_transition.dart';
 import 'core/theme/app_theme.dart';
 import 'features/branding/application/branding_providers.dart';
+import 'features/notifications/presentation/notification_lifecycle.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,11 +36,14 @@ class BoardingHouseApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       // Record where the user last touched down so route transitions can
       // originate a bubble reveal from the tap point. Translucent so it never
-      // consumes the gesture.
-      builder: (context, child) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) => TapOrigin.last = event.position,
-        child: child,
+      // consumes the gesture. Wrapped by the notification refresher so the
+      // unread badge/list stay fresh on resume + a slow poll (push bridge).
+      builder: (context, child) => NotificationLifecycleRefresher(
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (event) => TapOrigin.last = event.position,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

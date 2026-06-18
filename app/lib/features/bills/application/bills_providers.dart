@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../data/bills_repository.dart';
 import '../domain/models.dart';
+import '../domain/owner_bill.dart';
 
 part 'bills_providers.g.dart';
 
@@ -15,4 +16,11 @@ Future<List<Bill>> myBills(Ref ref) {
 @riverpod
 Future<Bill> billDetail(Ref ref, String billId) {
   return ref.watch(billsRepositoryProvider).billDetail(billId);
+}
+
+/// Bills across all the owner's tenancies, optionally filtered by derived
+/// [status]. Feeds the owner-wide bills screen.
+@riverpod
+Future<List<OwnerBill>> ownerBills(Ref ref, {BillStatus? status}) {
+  return ref.watch(billsRepositoryProvider).ownerBills(status: status);
 }

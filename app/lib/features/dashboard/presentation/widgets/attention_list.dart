@@ -5,9 +5,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
 import '../../domain/dashboard_summary.dart';
 
-/// "Needs attention" list: the few things the owner should act on. Actionable
-/// rows jump to the relevant tab; overdue bills are informational (there is no
-/// owner-wide bills screen to deep-link to). Shows an all-clear when empty.
+/// "Needs attention" list: the few things the owner should act on. Each row
+/// jumps to where it can be acted on — payments to the review queue, overdue
+/// bills to the owner-wide bills screen (pre-filtered), tickets to the queue.
+/// Shows an all-clear when empty.
 class AttentionList extends StatelessWidget {
   const AttentionList({super.key, required this.summary});
 
@@ -38,6 +39,7 @@ class AttentionList extends StatelessWidget {
           title: 'Overdue bills',
           detail: '${summary.overdueBills.count}'
               ' · ${formatPeso(summary.overdueBills.total)}',
+          onTap: () => context.push('/o/bills?status=OVERDUE'),
         ),
       if (summary.openTickets > 0)
         _AttentionRow(

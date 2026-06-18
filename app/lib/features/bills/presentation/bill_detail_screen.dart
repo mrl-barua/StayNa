@@ -12,9 +12,17 @@ import '../domain/models.dart';
 import 'widgets/badges.dart';
 
 class BillDetailScreen extends ConsumerWidget {
-  const BillDetailScreen({super.key, required this.billId});
+  const BillDetailScreen({
+    super.key,
+    required this.billId,
+    this.canSubmitPayment = true,
+  });
 
   final String billId;
+
+  /// Tenants can submit a payment from here; owners open the same screen to
+  /// review and so see no submit action (the owner-wide bills drill-down).
+  final bool canSubmitPayment;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,7 +81,7 @@ class BillDetailScreen extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: bill.valueOrNull?.isSettled == false
+      bottomNavigationBar: canSubmitPayment && bill.valueOrNull?.isSettled == false
           ? Container(
               decoration: BoxDecoration(
                 color: context.colors.surface,

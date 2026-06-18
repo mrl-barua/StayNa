@@ -24,6 +24,18 @@ class PaymentsRepository {
     ];
   }
 
+  /// One payment by id, or null if it is not in the owner's queue. The API has
+  /// no single-payment endpoint, so this scans the owner's submissions — used
+  /// when a notification/deep-link cold-starts the review screen without the
+  /// object in hand.
+  Future<PaymentReview?> findById(String paymentId) async {
+    final all = await list();
+    for (final payment in all) {
+      if (payment.id == paymentId) return payment;
+    }
+    return null;
+  }
+
   Future<void> accept(String paymentId) =>
       _dio.post('/payments/$paymentId/accept');
 

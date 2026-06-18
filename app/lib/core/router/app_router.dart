@@ -9,6 +9,7 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/bills/domain/models.dart';
 import '../../features/bills/presentation/bill_detail_screen.dart';
 import '../../features/bills/presentation/bills_screen.dart';
+import '../../features/bills/presentation/owner_bills_screen.dart';
 import '../../features/bills/presentation/submit_payment_screen.dart';
 import '../../features/my_room/presentation/my_room_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
@@ -46,6 +47,16 @@ final _tenantBranchKeys =
     List.generate(5, (_) => GlobalKey<NavigatorState>());
 final _ownerBranchKeys =
     List.generate(5, (_) => GlobalKey<NavigatorState>());
+
+/// Maps the `?status=` deep-link query to a [BillStatus]; unknown/absent → null
+/// ("All"). Accepts the API casing the owner-wide bills screen emits.
+BillStatus? _billStatusFromQuery(String? value) => switch (value?.toUpperCase()) {
+      'UNPAID' => BillStatus.unpaid,
+      'PARTIAL' => BillStatus.partial,
+      'PAID' => BillStatus.paid,
+      'OVERDUE' => BillStatus.overdue,
+      _ => null,
+    };
 
 const _tenantTabs = [
   ShellTab(label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
@@ -268,16 +279,37 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: 'upgrade',
-                  pageBuilder: (context, state) {
-                    final subscription = state.extra as Subscription;
-                    return MaterialPage(
-                      fullscreenDialog: true,
-                      child: RequestUpgradeScreen(
-                        currentTier: subscription.tier,
-                        options: subscription.upgradeOptions,
-                      ),
-                    );
-                  },
+                  pageBuilder: (context, state) => MaterialPage(
+                    fullscreenDialog: true,
+                    child: RequestUpgradeScreen(
+                      subscription: state.extra as Subscription?,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            // Owner-wide bills, optionally pre-filtered via ?status= (the
+            // dashboard's overdue attention row deep-links here as OVERDUE).
+            GoRoute(
+              path: '/o/bills',
+              pageBuilder: (context, state) => bubbleRevealPage(
+                state: state,
+                child: OwnerBillsScreen(
+                  initialStatus: _billStatusFromQuery(
+                    state.uri.queryParameters['status'],
+                  ),
+                ),
+              ),
+              routes: [
+                GoRoute(
+                  path: 'bill/:billId',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: BillDetailScreen(
+                      billId: state.pathParameters['billId']!,
+                      canSubmitPayment: false,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -379,6 +411,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   pageBuilder: (context, state) => bubbleRevealPage(
                     state: state,
                     child: PaymentReviewScreen(
+                      paymentId: state.pathParameters['paymentId']!,
                       payment: state.extra as PaymentReview?,
                     ),
                   ),

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../domain/models.dart';
+import '../domain/owner_bill.dart';
 
 final billsRepositoryProvider = Provider<BillsRepository>(
   (ref) => BillsRepository(ref.watch(dioProvider)),
@@ -25,6 +26,19 @@ class BillsRepository {
   Future<Bill> billDetail(String billId) async {
     final response = await _dio.get('/bills/$billId');
     return Bill.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// All bills across the owner's tenancies, newest due date first, optionally
+  /// filtered to one derived [status] (the server computes status; it is never
+  /// stored). Powers the owner-wide bills screen and the dashboard drill-down.
+  Future<List<OwnerBill>> ownerBills({BillStatus? status}) async {
+    final response = await _dio.get('/bills/owner', queryParameters: {
+      if (status != null) 'status': status.api,
+    });
+    return [
+      for (final bill in response.data as List)
+        OwnerBill.fromJson(bill as Map<String, dynamic>),
+    ];
   }
 
   Future<void> submitPayment(

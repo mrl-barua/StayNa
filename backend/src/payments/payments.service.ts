@@ -6,6 +6,8 @@ import {
 import { PaymentStatus, Prisma } from '@prisma/client';
 import { withDerivedStatus } from '../bills/bill-status';
 import { manilaToday } from '../bills/manila-date';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { RejectPaymentDto, SubmitPaymentDto } from './dto/payments.dto';
@@ -36,6 +38,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Tenant submits a (possibly partial) payment with a proof photo. */
@@ -73,14 +76,12 @@ export class PaymentsService {
       },
     });
 
-    await this.prisma.notification.create({
-      data: {
-        userId: bill.tenancy.room.house.ownerId,
-        type: 'PAYMENT_SUBMITTED',
-        title: 'New payment proof',
-        body: `${bill.tenancy.tenantName} submitted ₱${dto.amount} for "${bill.description}"`,
-        payload: { paymentId: submission.id, billId },
-      },
+    await this.notifications.create({
+      userId: bill.tenancy.room.house.ownerId,
+      type: NotificationType.PAYMENT_SUBMITTED,
+      title: 'New payment proof',
+      body: `${bill.tenancy.tenantName} submitted ₱${dto.amount} for "${bill.description}"`,
+      payload: { paymentId: submission.id, billId },
     });
 
     return submission;
@@ -164,14 +165,12 @@ export class PaymentsService {
     body: string,
   ) {
     if (!payment.bill.tenancy.userId) return; // tenant never registered
-    await this.prisma.notification.create({
-      data: {
-        userId: payment.bill.tenancy.userId,
-        type: 'PAYMENT_DECIDED',
-        title,
-        body,
-        payload: { paymentId: payment.id, billId: payment.bill.id },
-      },
+    await this.notifications.create({
+      userId: payment.bill.tenancy.userId,
+      type: NotificationType.PAYMENT_DECIDED,
+      title,
+      body,
+      payload: { paymentId: payment.id, billId: payment.bill.id },
     });
   }
 }

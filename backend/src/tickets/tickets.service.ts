@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, TenancyStatus, TicketStatus } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 import {
@@ -53,6 +55,7 @@ export class TicketsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Tenant files a ticket (with optional photos) under their active tenancy. */
@@ -89,14 +92,12 @@ export class TicketsService {
       include: DETAIL_INCLUDE,
     });
 
-    await this.prisma.notification.create({
-      data: {
-        userId: tenancy.room.house.ownerId,
-        type: 'TICKET_CREATED',
-        title: 'New ticket',
-        body: `${tenancy.tenantName} filed "${dto.title}"`,
-        payload: { ticketId: ticket.id },
-      },
+    await this.notifications.create({
+      userId: tenancy.room.house.ownerId,
+      type: NotificationType.TICKET_CREATED,
+      title: 'New ticket',
+      body: `${tenancy.tenantName} filed "${dto.title}"`,
+      payload: { ticketId: ticket.id },
     });
 
     return ticket;
@@ -162,14 +163,12 @@ export class TicketsService {
     });
 
     if (ticket.tenancy.userId) {
-      await this.prisma.notification.create({
-        data: {
-          userId: ticket.tenancy.userId,
-          type: 'TICKET_UPDATED',
-          title: 'Ticket updated',
-          body: `"${ticket.title}" is now ${STATUS_LABEL[dto.status]}`,
-          payload: { ticketId },
-        },
+      await this.notifications.create({
+        userId: ticket.tenancy.userId,
+        type: NotificationType.TICKET_UPDATED,
+        title: 'Ticket updated',
+        body: `"${ticket.title}" is now ${STATUS_LABEL[dto.status]}`,
+        payload: { ticketId },
       });
     }
 
@@ -203,14 +202,12 @@ export class TicketsService {
         ? ticket.tenancy.userId // null if the tenant never registered
         : ticket.tenancy.room.house.ownerId;
     if (recipient) {
-      await this.prisma.notification.create({
-        data: {
-          userId: recipient,
-          type: 'TICKET_COMMENTED',
-          title: 'New comment',
-          body: `${comment.author.name} commented on "${ticket.title}"`,
-          payload: { ticketId },
-        },
+      await this.notifications.create({
+        userId: recipient,
+        type: NotificationType.TICKET_COMMENTED,
+        title: 'New comment',
+        body: `${comment.author.name} commented on "${ticket.title}"`,
+        payload: { ticketId },
       });
     }
 

@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationType } from './notification-types';
 
 /** How many notifications a list call returns (newest first). */
 const LIST_LIMIT = 100;
@@ -7,6 +9,30 @@ const LIST_LIMIT = 100;
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Persist a notification — the in-app row every client reads — and (once
+   * delivery is wired in Phase 1.1) fan it out to the recipient's push/email
+   * channels. This is the single choke point every emit site routes through,
+   * so `type` is a checked {@link NotificationType} rather than a magic string.
+   */
+  async create(input: {
+    userId: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    payload?: Prisma.InputJsonValue;
+  }) {
+    return this.prisma.notification.create({
+      data: {
+        userId: input.userId,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        payload: input.payload,
+      },
+    });
+  }
 
   /** The user's own notifications, newest first; optionally unread only. */
   list(userId: string, unreadOnly = false) {

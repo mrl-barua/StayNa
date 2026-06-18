@@ -9,6 +9,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Role, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 
@@ -23,12 +25,21 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async register(dto: RegisterDto) {
     const invite = await this.prisma.inviteCode.findUnique({
       where: { code: dto.inviteCode.trim().toUpperCase() },
-      include: { tenancy: true },
+      include: {
+        tenancy: {
+          include: {
+            room: {
+              select: { name: true, house: { select: { ownerId: true } } },
+            },
+          },
+        },
+      },
     });
     if (!invite || invite.usedAt || invite.expiresAt < new Date()) {
       throw new BadRequestException('Invite code is invalid or expired');
@@ -62,6 +73,15 @@ export class AuthService {
         data: { usedAt: new Date() },
       });
       return created;
+    });
+
+    // Tell the owner their invite was accepted and the tenancy is now active.
+    await this.notifications.create({
+      userId: invite.tenancy.room.house.ownerId,
+      type: NotificationType.TENANCY_JOINED,
+      title: 'Tenant joined',
+      body: `${dto.name} accepted your invite for room ${invite.tenancy.room.name}.`,
+      payload: { tenancyId: invite.tenancyId },
     });
 
     return this.buildAuthResponse(user);

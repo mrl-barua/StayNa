@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { GuestsService } from './guests.service';
 
@@ -26,6 +27,7 @@ async function buildService(
       { provide: PrismaService, useValue: prismaMock },
       { provide: SubscriptionService, useValue: subscriptionMock },
       { provide: UploadsService, useValue: uploadsMock },
+      { provide: NotificationsService, useValue: { create: jest.fn() } },
     ],
   }).compile();
   return module.get<GuestsService>(GuestsService);

@@ -48,9 +48,10 @@ function buildCron(billCreateMock: jest.Mock) {
       create: billCreateMock,
     },
   };
-  // RentBillsCron expects PrismaService — cast as any to avoid full typing.
+  // RentBillsCron expects PrismaService + NotificationsService — cast as any.
+  const notifications = { create: jest.fn() };
 
-  const cron = new RentBillsCron(prisma as any);
+  const cron = new RentBillsCron(prisma as any, notifications as any);
   return { cron, prisma };
 }
 

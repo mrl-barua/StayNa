@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PaymentStatus, Prisma } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { PaymentsService } from './payments.service';
@@ -21,6 +22,11 @@ const pendingPayment = () => ({
   },
 });
 
+// Notifications now route through NotificationsService.create (not prisma
+// directly); a shared mock, reset per test, lets assertions check what's emitted.
+const notifications = { create: jest.fn() };
+beforeEach(() => notifications.create.mockReset());
+
 async function buildService(
   prismaMock: object,
   uploadsMock: object,
@@ -30,6 +36,7 @@ async function buildService(
       PaymentsService,
       { provide: PrismaService, useValue: prismaMock },
       { provide: UploadsService, useValue: uploadsMock },
+      { provide: NotificationsService, useValue: notifications },
     ],
   }).compile();
   return module.get<PaymentsService>(PaymentsService);
@@ -40,9 +47,10 @@ describe('PaymentsService.accept()', () => {
     const prisma = {
       paymentSubmission: {
         findFirst: jest.fn().mockResolvedValue(pendingPayment()),
-        update: jest
-          .fn()
-          .mockResolvedValue({ id: PAYMENT_ID, status: PaymentStatus.ACCEPTED }),
+        update: jest.fn().mockResolvedValue({
+          id: PAYMENT_ID,
+          status: PaymentStatus.ACCEPTED,
+        }),
       },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -54,12 +62,10 @@ describe('PaymentsService.accept()', () => {
     expect(updateArg.where).toEqual({ id: PAYMENT_ID });
     expect(updateArg.data.status).toBe(PaymentStatus.ACCEPTED);
     expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
-    expect(prisma.notification.create).toHaveBeenCalledWith(
+    expect(notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          userId: TENANT_ID,
-          type: 'PAYMENT_DECIDED',
-        }),
+        userId: TENANT_ID,
+        type: 'PAYMENT_DECIDED',
       }),
     );
   });
@@ -83,9 +89,10 @@ describe('PaymentsService.accept()', () => {
   it('throws Conflict for an already-decided payment', async () => {
     const prisma = {
       paymentSubmission: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ ...pendingPayment(), status: PaymentStatus.ACCEPTED }),
+        findFirst: jest.fn().mockResolvedValue({
+          ...pendingPayment(),
+          status: PaymentStatus.ACCEPTED,
+        }),
         update: jest.fn(),
       },
       notification: { create: jest.fn() },
@@ -104,21 +111,24 @@ describe('PaymentsService.reject()', () => {
     const prisma = {
       paymentSubmission: {
         findFirst: jest.fn().mockResolvedValue(pendingPayment()),
-        update: jest
-          .fn()
-          .mockResolvedValue({ id: PAYMENT_ID, status: PaymentStatus.REJECTED }),
+        update: jest.fn().mockResolvedValue({
+          id: PAYMENT_ID,
+          status: PaymentStatus.REJECTED,
+        }),
       },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };
     const svc = await buildService(prisma, { saveImage: jest.fn() });
 
-    await svc.reject(OWNER_ID, PAYMENT_ID, { reason: 'Reference does not match' });
+    await svc.reject(OWNER_ID, PAYMENT_ID, {
+      reason: 'Reference does not match',
+    });
 
     const updateArg = prisma.paymentSubmission.update.mock.calls[0][0];
     expect(updateArg.data.status).toBe(PaymentStatus.REJECTED);
     expect(updateArg.data.rejectReason).toBe('Reference does not match');
     expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
-    expect(prisma.notification.create).toHaveBeenCalled();
+    expect(notifications.create).toHaveBeenCalled();
   });
 });
 
@@ -158,10 +168,8 @@ describe('PaymentsService.submit()', () => {
     const createArg = prisma.paymentSubmission.create.mock.calls[0][0];
     expect(createArg.data.billId).toBe(BILL_ID);
     expect(createArg.data.proofPath).toBe('proofs/abc.jpg');
-    expect(prisma.notification.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ type: 'PAYMENT_SUBMITTED' }),
-      }),
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'PAYMENT_SUBMITTED' }),
     );
   });
 

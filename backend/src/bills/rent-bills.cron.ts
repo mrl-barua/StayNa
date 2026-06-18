@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { BillType, Prisma, TenancyStatus } from '@prisma/client';
+import { Bill, BillType, Prisma, TenancyStatus } from '@prisma/client';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { manilaToday } from './manila-date';
 
@@ -27,7 +29,10 @@ const MONTHS = [
 export class RentBillsCron implements OnApplicationBootstrap {
   private readonly logger = new Logger(RentBillsCron.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Catch-up after downtime — generation is idempotent (unique tenancy+type+period). */
   onApplicationBootstrap() {
@@ -36,22 +41,33 @@ export class RentBillsCron implements OnApplicationBootstrap {
     );
   }
 
-  /** Creates a bill; returns 1 if created, 0 if it already existed for this period. */
+  /** Creates a bill, or returns null if one already existed for this period. */
   private async createBillIfAbsent(
     data: Prisma.BillUncheckedCreateInput,
-  ): Promise<number> {
+  ): Promise<Bill | null> {
     try {
-      await this.prisma.bill.create({ data });
-      return 1;
+      return await this.prisma.bill.create({ data });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
         e.code === 'P2002'
       ) {
-        return 0; // already generated for this period
+        return null; // already generated for this period
       }
       throw e;
     }
+  }
+
+  /** Tell the tenant a freshly-generated bill is waiting (no-op if unregistered). */
+  private async notifyNewBill(userId: string | null, bill: Bill) {
+    if (!userId) return;
+    await this.notifications.create({
+      userId,
+      type: NotificationType.BILL_NEW,
+      title: 'New bill',
+      body: `${bill.description}: ₱${bill.amount.toString()}`,
+      payload: { billId: bill.id },
+    });
   }
 
   @Cron('0 2 * * *', { timeZone: 'Asia/Manila' })
@@ -84,7 +100,7 @@ export class RentBillsCron implements OnApplicationBootstrap {
         const label = `${MONTHS[dueDate.getUTCMonth()]} ${dueDate.getUTCFullYear()}`;
 
         // RENT bill — independent dedup
-        rentCreated += await this.createBillIfAbsent({
+        const rentBill = await this.createBillIfAbsent({
           tenancyId: tenancy.id,
           type: BillType.RENT,
           description: `Rent for ${label}`,
@@ -92,6 +108,10 @@ export class RentBillsCron implements OnApplicationBootstrap {
           dueDate,
           period,
         });
+        if (rentBill) {
+          rentCreated++;
+          await this.notifyNewBill(tenancy.userId, rentBill);
+        }
 
         // GUEST bill — only when there are active guests with a non-zero total fee
         if (tenancy.guests.length > 0) {
@@ -100,7 +120,7 @@ export class RentBillsCron implements OnApplicationBootstrap {
             new Prisma.Decimal(0),
           );
           if (amount.greaterThan(0)) {
-            guestCreated += await this.createBillIfAbsent({
+            const guestBill = await this.createBillIfAbsent({
               tenancyId: tenancy.id,
               type: BillType.GUEST,
               description: `Guest fee for ${label} (${tenancy.guests.map((g) => g.name).join(', ')})`,
@@ -108,6 +128,10 @@ export class RentBillsCron implements OnApplicationBootstrap {
               dueDate,
               period,
             });
+            if (guestBill) {
+              guestCreated++;
+              await this.notifyNewBill(tenancy.userId, guestBill);
+            }
           }
         }
       }

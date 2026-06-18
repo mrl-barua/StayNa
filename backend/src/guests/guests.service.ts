@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, TenancyStatus } from '@prisma/client';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { UploadsService } from '../uploads/uploads.service';
@@ -17,6 +19,7 @@ export class GuestsService {
     private readonly prisma: PrismaService,
     private readonly subscription: SubscriptionService,
     private readonly uploads: UploadsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -36,6 +39,7 @@ export class GuestsService {
         id: true,
         status: true,
         roomId: true,
+        userId: true,
         room: {
           select: {
             capacity: true,
@@ -66,7 +70,7 @@ export class GuestsService {
       ? await this.uploads.saveImage(photo, 'guests')
       : null;
 
-    return this.prisma.$transaction(async (tx) => {
+    const guest = await this.prisma.$transaction(async (tx) => {
       const occupants = await countRoomOccupants(tx, tenancy.roomId);
       if (occupants >= tenancy.room.capacity) {
         throw new ConflictException(
@@ -83,6 +87,17 @@ export class GuestsService {
         },
       });
     });
+
+    if (tenancy.userId) {
+      await this.notifications.create({
+        userId: tenancy.userId,
+        type: NotificationType.GUEST_ADDED,
+        title: 'Guest added',
+        body: `${dto.name} was added to your room — a ₱${resolvedFee} monthly guest fee will appear on your bill.`,
+        payload: { tenancyId, guestId: guest.id },
+      });
+    }
+    return guest;
   }
 
   /** Active guests on a tenancy (owner view). */
@@ -121,10 +136,20 @@ export class GuestsService {
   async remove(ownerId: string, guestId: string) {
     const guest = await this.assertOwned(ownerId, guestId);
     if (guest.removedAt) return guest;
-    return this.prisma.guest.update({
+    const removed = await this.prisma.guest.update({
       where: { id: guestId },
       data: { removedAt: new Date() },
     });
+    if (guest.tenancy.userId) {
+      await this.notifications.create({
+        userId: guest.tenancy.userId,
+        type: NotificationType.GUEST_REMOVED,
+        title: 'Guest removed',
+        body: `${guest.name} was removed — their guest fee stops next cycle.`,
+        payload: { tenancyId: guest.tenancyId },
+      });
+    }
+    return removed;
   }
 
   private async assertTenancyOwned(ownerId: string, tenancyId: string) {
@@ -139,7 +164,7 @@ export class GuestsService {
   private async assertOwned(ownerId: string, guestId: string) {
     const guest = await this.prisma.guest.findFirst({
       where: { id: guestId, tenancy: { room: { house: { ownerId } } } },
-      include: { tenancy: { select: { roomId: true } } },
+      include: { tenancy: { select: { roomId: true, userId: true } } },
     });
     if (!guest) throw new NotFoundException('Guest not found');
     return guest;

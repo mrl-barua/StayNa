@@ -11,6 +11,7 @@ import {
   TenancyStatus,
 } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { NotificationType } from '../notifications/notification-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { withDerivedStatus } from './bill-status';
@@ -141,7 +142,7 @@ export class BillsService {
           await tx.notification.createMany({
             data: bill.payments.map((p) => ({
               userId: tenantUserId,
-              type: 'PAYMENT_DECIDED',
+              type: NotificationType.PAYMENT_DECIDED,
               title: 'Payment rejected',
               body: `Your ₱${p.amount.toString()} payment for "${bill.description}" was rejected: the bill was voided`,
               payload: { paymentId: p.id, billId },

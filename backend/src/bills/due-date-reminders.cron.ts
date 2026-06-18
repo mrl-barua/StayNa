@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { TenancyStatus } from '@prisma/client';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { withDerivedStatus } from './bill-status';
 import { manilaToday } from './manila-date';
@@ -10,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A reminder fires this many days before the due date ("due soon"). */
 const REMINDER_LEAD_DAYS = 3;
 
-type Reminder = { type: string; title: string; body: string };
+type Reminder = { type: NotificationType; title: string; body: string };
 
 /**
  * Daily due-date reminders (DESIGN.md "Notifications"): one BILL_DUE_SOON a few
@@ -24,7 +26,10 @@ type Reminder = { type: string; title: string; body: string };
 export class DueDateRemindersCron implements OnApplicationBootstrap {
   private readonly logger = new Logger(DueDateRemindersCron.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Catch up after downtime — creation is idempotent (dedup by bill+type). */
   onApplicationBootstrap() {
@@ -76,14 +81,12 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       });
       if (exists) continue;
 
-      await this.prisma.notification.create({
-        data: {
-          userId,
-          type: reminder.type,
-          title: reminder.title,
-          body: reminder.body,
-          payload: { billId: bill.id },
-        },
+      await this.notifications.create({
+        userId,
+        type: reminder.type,
+        title: reminder.title,
+        body: reminder.body,
+        payload: { billId: bill.id },
       });
       created++;
     }
@@ -94,21 +97,21 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
     if (days < 0) {
       const overdueBy = -days;
       return {
-        type: 'BILL_OVERDUE',
+        type: NotificationType.BILL_OVERDUE,
         title: 'Payment overdue',
         body: `"${description}" is overdue by ${overdueBy} day${overdueBy === 1 ? '' : 's'}`,
       };
     }
     if (days === 0) {
       return {
-        type: 'BILL_DUE_TODAY',
+        type: NotificationType.BILL_DUE_TODAY,
         title: 'Payment due today',
         body: `"${description}" is due today`,
       };
     }
     if (days <= REMINDER_LEAD_DAYS) {
       return {
-        type: 'BILL_DUE_SOON',
+        type: NotificationType.BILL_DUE_SOON,
         title: 'Payment due soon',
         body: `"${description}" is due in ${days} day${days === 1 ? '' : 's'}`,
       };

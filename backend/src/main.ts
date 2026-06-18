@@ -4,8 +4,15 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { HttpLoggerInterceptor } from './common/http-logger.interceptor';
+import { requestId } from './common/request-id.middleware';
+import { initSentry } from './common/sentry';
 
 async function bootstrap() {
+  // Initialize error reporting before anything else so early failures surface.
+  initSentry();
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
@@ -13,6 +20,12 @@ async function bootstrap() {
   // (X-Forwarded-For). Without this, rate-limiting would bucket every user
   // under Caddy's address.
   app.set('trust proxy', 1);
+
+  // Correlation id first so every downstream log line and error response carries
+  // it; then structured JSON access logs (success) and consistent JSON errors.
+  app.use(requestId);
+  app.useGlobalInterceptors(new HttpLoggerInterceptor());
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   // Pinned CORS: comma-separated allowlist via CORS_ORIGINS. The mobile app is a
   // native client (no Origin header) and admin/web call the API server-side, so

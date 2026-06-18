@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../features/auth/application/auth_controller.dart';
+
 /// Override per environment: flutter run --dart-define=API_BASE_URL=http://...
 /// Default targets the Android emulator loopback.
 const apiBaseUrl = String.fromEnvironment(
@@ -105,7 +107,12 @@ class AuthInterceptor extends Interceptor {
   Future<bool> _tryRefresh() async {
     final store = _ref.read(tokenStoreProvider);
     final refresh = await store.refreshToken;
-    if (refresh == null) return false;
+    if (refresh == null) {
+      // A request 401'd but there's no refresh token — treat as signed out.
+      await store.clear();
+      _signOut();
+      return false;
+    }
     try {
       final response = await Dio(BaseOptions(baseUrl: apiBaseUrl)).post(
         '/auth/refresh',
@@ -117,10 +124,26 @@ class AuthInterceptor extends Interceptor {
         refresh: data['refreshToken'] as String,
       );
       return true;
+    } on DioException catch (e) {
+      // A 4xx means the refresh token is invalid/expired/revoked → the session is
+      // over: clear tokens and drop app auth state so the router shows login. A
+      // transient network error (no response, or 5xx) must NOT log the user out —
+      // keep the tokens so a later attempt can still succeed.
+      final status = e.response?.statusCode;
+      if (status != null && status >= 400 && status < 500) {
+        await store.clear();
+        _signOut();
+      }
+      return false;
     } catch (_) {
-      await store.clear();
+      // Unexpected, non-HTTP error — fail safe without discarding the session.
       return false;
     }
+  }
+
+  /// Drops local auth state (no server call) so the router redirects to login.
+  void _signOut() {
+    _ref.read(authControllerProvider.notifier).signOutLocally();
   }
 }
 

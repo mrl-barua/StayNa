@@ -46,6 +46,13 @@ class AuthController extends _$AuthController {
     state = const AsyncData(null);
   }
 
+  /// Drops local auth state without a server round-trip. Used by the API client
+  /// when a token refresh fails (the session is already gone server-side) so the
+  /// router redirects to login. Unlike [logout], it does not call the server.
+  void signOutLocally() {
+    state = const AsyncData(null);
+  }
+
   /// Re-fetches /auth/me so UI bound to the current user (name, phone,
   /// avatar) updates after a self-service profile edit.
   Future<void> refreshUser() async {

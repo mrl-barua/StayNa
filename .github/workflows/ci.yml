@@ -1,0 +1,220 @@
+# Advisory CI for the non-backend surfaces (app / admin / web) plus an
+# advisory backend coverage report. This workflow is intentionally SEPARATE
+# from deploy.yml and is purely informational:
+#   - It does NOT gate, modify, or get depended on by the deploy job.
+#   - Each surface is an independent, path-filtered job; one failing surface
+#     does not fail the others and never blocks a deploy.
+#
+# Per-surface path filtering uses a single cheap `changes` detector
+# (dorny/paths-filter) whose boolean outputs gate each surface via `if`. No
+# surface job depends on another, so a red surface never fails its siblings.
+#
+# Conventions mirror deploy.yml: actions/checkout@v4, actions/setup-node@v4
+# with the npm cache, Node 20. No secrets are used and no signing/publishing
+# is performed (app-store signing is deferred).
+
+name: CI (advisory)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Independent runs may overlap across branches/PRs; cancel superseded runs of
+# the same ref to save minutes. This is advisory CI, so cancellation is safe.
+concurrency:
+  group: ci-advisory-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Cheap path detector. Surface jobs read these outputs via `if` so each only
+  # runs when its own paths changed. This job carries no build logic and is the
+  # only thing the surface jobs reference (they never reference each other).
+  changes:
+    name: detect changed surfaces
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      admin: ${{ steps.filter.outputs.admin }}
+      web: ${{ steps.filter.outputs.web }}
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            app:
+              - 'app/**'
+              - '.github/workflows/ci.yml'
+            admin:
+              - 'admin/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+
+  app:
+    name: app (Flutter)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    # Advisory: never let a red app job fail the overall check set.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Pinned to the Flutter the team develops on (3.44.0; satisfies
+      # app/pubspec.yaml's `environment: sdk: ^3.8.1`) so CI validates the real
+      # toolchain rather than the constraint floor. `flutter analyze` currently
+      # reports 2 pre-existing `containsSemantics` deprecation infos in
+      # test/pill_nav_bar_test.dart — tracked for the Phase 2.3 app-hardening
+      # cleanup. This job is advisory (continue-on-error), so it never blocks.
+      # No emulator is ever launched — analyze + test only.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+  admin:
+    name: admin (Next.js)
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+  web:
+    name: web (Next.js)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+  backend-coverage:
+    name: backend coverage (advisory)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    # Advisory report only. The authoritative backend build/test/e2e gate that
+    # deploy.yml depends on lives in deploy.yml; this never gates deploy.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: stayna
+          POSTGRES_PASSWORD: stayna
+          POSTGRES_DB: boarding_house_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stayna -d boarding_house_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://stayna:stayna@localhost:5432/boarding_house_test?schema=public
+      JWT_ACCESS_SECRET: ci-access-secret
+      JWT_REFRESH_SECRET: ci-refresh-secret
+      JWT_ACCESS_TTL_SECONDS: '900'
+      JWT_REFRESH_TTL_DAYS: '30'
+      TZ: Asia/Manila
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply migrations (test DB)
+        run: npx prisma migrate deploy
+
+      # Enforces the non-regressive coverageThreshold.global pinned in
+      # backend/package.json. Advisory: continue-on-error keeps this from
+      # blocking anything.
+      - name: Coverage
+        run: npm run test:cov

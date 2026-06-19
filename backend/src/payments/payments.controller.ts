@@ -64,9 +64,12 @@ export class PaymentsController {
 
   @Roles(Role.OWNER)
   @Get('payments')
-  @ApiOperation({ summary: 'Payment submissions across my houses' })
+  @ApiOperation({
+    summary:
+      'Payment submissions across my houses (newest first, cursor-paginated)',
+  })
   list(@CurrentUser() user: AuthUser, @Query() query: ListPaymentsQueryDto) {
-    return this.paymentsService.listForOwner(user.id, query.status);
+    return this.paymentsService.listForOwner(user.id, query);
   }
 
   @Roles(Role.OWNER)

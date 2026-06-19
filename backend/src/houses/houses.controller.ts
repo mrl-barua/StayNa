@@ -26,6 +26,14 @@ export class HousesController {
     return this.housesService.list(user.id);
   }
 
+  @Get('overview')
+  @ApiOperation({
+    summary: 'My houses with their active rooms nested (one round-trip)',
+  })
+  overview(@CurrentUser() user: AuthUser) {
+    return this.housesService.overview(user.id);
+  }
+
   @Patch(':id')
   @ApiOperation({ summary: 'Update a boarding house' })
   update(

@@ -43,6 +43,44 @@ export class HousesService {
     }));
   }
 
+  /**
+   * Owner's houses, each with its active rooms nested — collapses the app's
+   * N+1 (`GET /houses` then `GET /houses/:id/rooms` per house) into one query.
+   * Each house keeps the exact `GET /houses` shape (+ `roomCount`,
+   * `totalCapacity`, `occupiedSlots`); each nested room keeps the exact
+   * `GET /houses/:houseId/rooms` shape (+ `occupied`). Rooms exclude archived
+   * AND locked — stricter than the room-list endpoint, which excludes only
+   * archived.
+   */
+  async overview(ownerId: string) {
+    const houses = await this.prisma.boardingHouse.findMany({
+      where: { ownerId },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        rooms: {
+          where: { archivedAt: null, lockedAt: null },
+          orderBy: { name: 'asc' },
+          include: {
+            _count: {
+              select: { tenancies: { where: { status: { not: 'ARCHIVED' } } } },
+            },
+          },
+        },
+      },
+    });
+
+    return houses.map(({ rooms, ...house }) => ({
+      ...house,
+      roomCount: rooms.length,
+      totalCapacity: rooms.reduce((sum, r) => sum + r.capacity, 0),
+      occupiedSlots: rooms.reduce((sum, r) => sum + r._count.tenancies, 0),
+      rooms: rooms.map(({ _count, ...room }) => ({
+        ...room,
+        occupied: _count.tenancies,
+      })),
+    }));
+  }
+
   async update(ownerId: string, houseId: string, dto: UpdateHouseDto) {
     await this.assertOwned(ownerId, houseId);
     return this.prisma.boardingHouse.update({

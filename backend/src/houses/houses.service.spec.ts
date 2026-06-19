@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { HousesService } from './houses.service';
@@ -24,6 +25,73 @@ async function buildService(
   }).compile();
   return module.get<HousesService>(HousesService);
 }
+
+describe('HousesService.overview()', () => {
+  // A house row as Prisma returns it from the `overview` include: each room
+  // carries a `_count.tenancies` (occupying tenancies) that the service folds
+  // into `occupied` / `occupiedSlots`.
+  function houseWithRooms() {
+    return {
+      id: HOUSE_ID,
+      ownerId: OWNER_ID,
+      name: 'Sunrise',
+      address: '123 Mabini St',
+      lockedAt: null,
+      rooms: [
+        { id: 'r1', name: 'A1', capacity: 2, _count: { tenancies: 1 } },
+        { id: 'r2', name: 'A2', capacity: 3, _count: { tenancies: 0 } },
+      ],
+    };
+  }
+
+  it('scopes the query to the caller and excludes archived/locked rooms', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { boardingHouse: { findMany } };
+    const svc = await buildService(prisma, {});
+
+    await svc.overview(OWNER_ID);
+
+    const calls = findMany.mock.calls as Prisma.BoardingHouseFindManyArgs[][];
+    const arg = calls[0][0];
+    expect(arg.where).toEqual({ ownerId: OWNER_ID }); // only my houses
+    // Nested rooms filter mirrors the room-list endpoint + non-locked.
+    const rooms = (arg.include as { rooms: { where: unknown } }).rooms;
+    expect(rooms.where).toEqual({
+      archivedAt: null,
+      lockedAt: null,
+    });
+  });
+
+  it('nests rooms and derives occupancy counts from active tenancies', async () => {
+    const findMany = jest.fn().mockResolvedValue([houseWithRooms()]);
+    const prisma = { boardingHouse: { findMany } };
+    const svc = await buildService(prisma, {});
+
+    const [house] = await svc.overview(OWNER_ID);
+
+    expect(house.id).toBe(HOUSE_ID);
+    expect(house.roomCount).toBe(2);
+    expect(house.totalCapacity).toBe(5); // 2 + 3
+    expect(house.occupiedSlots).toBe(1); // 1 + 0
+    expect(house.rooms).toHaveLength(2);
+    // Each room keeps its fields, gains `occupied`, and drops the raw `_count`.
+    expect(house.rooms[0]).toMatchObject({
+      id: 'r1',
+      name: 'A1',
+      capacity: 2,
+      occupied: 1,
+    });
+    expect(house.rooms[0]).not.toHaveProperty('_count');
+  });
+
+  it('returns an empty list when the owner has no houses', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { boardingHouse: { findMany } };
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.overview(OWNER_ID)).resolves.toEqual([]);
+  });
+});
 
 describe('HousesService.lock()', () => {
   it('unlocked house → sets lockedAt and returns updated', async () => {

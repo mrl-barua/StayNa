@@ -10,7 +10,14 @@ import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
-import { RejectPaymentDto, SubmitPaymentDto } from './dto/payments.dto';
+import {
+  ListPaymentsQueryDto,
+  RejectPaymentDto,
+  SubmitPaymentDto,
+} from './dto/payments.dto';
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
 
 const REVIEW_INCLUDE = {
   bill: {
@@ -87,16 +94,37 @@ export class PaymentsService {
     return submission;
   }
 
-  /** Owner's review queue across all houses. */
-  async listForOwner(ownerId: string, status?: PaymentStatus) {
-    return this.prisma.paymentSubmission.findMany({
+  /**
+   * Owner's review queue across all houses, newest first and cursor-paginated.
+   * Preserves the ownership scope (only the caller's houses) and the optional
+   * `status` filter. Returns an envelope `{ items, nextCursor }` where
+   * `nextCursor` is the id to pass back for the next page, or `null` when the
+   * last page has been reached. Ordering is `(createdAt desc, id desc)` so the
+   * cursor (a submission id) is stable even when timestamps tie.
+   */
+  async listForOwner(ownerId: string, query: ListPaymentsQueryDto = {}) {
+    const limit = Math.min(
+      Math.max(query.limit ?? DEFAULT_PAGE_SIZE, 1),
+      MAX_PAGE_SIZE,
+    );
+
+    const rows = await this.prisma.paymentSubmission.findMany({
       where: {
         bill: { voidedAt: null, tenancy: { room: { house: { ownerId } } } },
-        ...(status ? { status } : {}),
+        ...(query.status ? { status: query.status } : {}),
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: REVIEW_INCLUDE,
     });
+
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const nextCursor = hasMore ? items[items.length - 1].id : null;
+
+    return { items, nextCursor };
   }
 
   async accept(ownerId: string, paymentId: string) {

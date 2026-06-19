@@ -34,7 +34,9 @@ describe('Money path (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -146,7 +148,7 @@ describe('Money path (e2e)', () => {
       .get('/payments')
       .set(auth(ownerToken))
       .expect(200);
-    const paymentId = queue.body[0].id as string;
+    const paymentId = queue.body.items[0].id as string;
     await request(server())
       .post(`/payments/${paymentId}/accept`)
       .set(auth(ownerToken))
@@ -178,7 +180,8 @@ describe('Money path (e2e)', () => {
       .get('/payments?status=PENDING')
       .set(auth(ownerToken))
       .expect(200);
-    expect(afterVoid.body).toHaveLength(0);
+    expect(afterVoid.body.items).toHaveLength(0);
+    expect(afterVoid.body.nextCursor).toBeNull();
   });
 
   it('a rejected payment never affects the ledger', async () => {
@@ -204,7 +207,7 @@ describe('Money path (e2e)', () => {
       .set(auth(ownerToken))
       .expect(200);
     await request(server())
-      .post(`/payments/${queue.body[0].id}/reject`)
+      .post(`/payments/${queue.body.items[0].id}/reject`)
       .set(auth(ownerToken))
       .send({ reason: 'Reference does not match' })
       .expect(201);

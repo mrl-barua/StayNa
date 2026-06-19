@@ -42,6 +42,113 @@ async function buildService(
   return module.get<PaymentsService>(PaymentsService);
 }
 
+// First call's first argument of a mocked Prisma write, typed so `.where`/
+// `.data` assertions stay safe (the raw mock-call tuple is `any`).
+const updateArgOf = (fn: jest.Mock): Prisma.PaymentSubmissionUpdateArgs => {
+  const calls = fn.mock.calls as Prisma.PaymentSubmissionUpdateArgs[][];
+  return calls[0][0];
+};
+const createArgOf = (fn: jest.Mock): Prisma.PaymentSubmissionCreateArgs => {
+  const calls = fn.mock.calls as Prisma.PaymentSubmissionCreateArgs[][];
+  return calls[0][0];
+};
+
+describe('PaymentsService.listForOwner()', () => {
+  const ownerWhere = {
+    bill: {
+      voidedAt: null,
+      tenancy: { room: { house: { ownerId: OWNER_ID } } },
+    },
+  };
+  const row = (id: string) => ({ id, status: PaymentStatus.PENDING });
+  // The first `findMany` argument, typed so assertions on take/cursor/where
+  // stay safe (the bare mock-call tuple is `any`).
+  const firstArg = (
+    findMany: jest.Mock,
+  ): Prisma.PaymentSubmissionFindManyArgs => {
+    const calls = findMany.mock
+      .calls as Prisma.PaymentSubmissionFindManyArgs[][];
+    return calls[0][0];
+  };
+
+  it('defaults to a page size of 20, over-fetching one row to detect more', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('a'), row('b')]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    const result = await svc.listForOwner(OWNER_ID, {});
+
+    const arg = firstArg(findMany);
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.skip).toBeUndefined();
+    expect(arg.cursor).toBeUndefined();
+    // Two rows, fewer than the page size → no further page.
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it('honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([row('a'), row('b'), row('c')]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    const result = await svc.listForOwner(OWNER_ID, { limit: 2 });
+
+    expect(firstArg(findMany).take).toBe(3);
+    expect(result.items.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('clamps an over-max limit to 100', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await svc.listForOwner(OWNER_ID, { limit: 9999 });
+
+    expect(firstArg(findMany).take).toBe(101); // 100 + 1
+  });
+
+  it('advances past a cursor (cursor + skip:1) for the next page', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('c'), row('d')]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await svc.listForOwner(OWNER_ID, { limit: 2, cursor: 'b' });
+
+    const arg = firstArg(findMany);
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+  });
+
+  it('still applies the status filter alongside the ownership scope', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await svc.listForOwner(OWNER_ID, { status: PaymentStatus.PENDING });
+
+    expect(firstArg(findMany).where).toEqual({
+      ...ownerWhere,
+      status: PaymentStatus.PENDING,
+    });
+  });
+
+  it('scopes strictly to the caller (no status → ownership where only)', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { paymentSubmission: { findMany } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await svc.listForOwner(OWNER_ID, {});
+
+    expect(firstArg(findMany).where).toEqual(ownerWhere);
+  });
+});
+
 describe('PaymentsService.accept()', () => {
   it('accepts a pending, owned payment → ACCEPTED + decidedAt + notifies tenant', async () => {
     const prisma = {
@@ -58,7 +165,7 @@ describe('PaymentsService.accept()', () => {
 
     await svc.accept(OWNER_ID, PAYMENT_ID);
 
-    const updateArg = prisma.paymentSubmission.update.mock.calls[0][0];
+    const updateArg = updateArgOf(prisma.paymentSubmission.update);
     expect(updateArg.where).toEqual({ id: PAYMENT_ID });
     expect(updateArg.data.status).toBe(PaymentStatus.ACCEPTED);
     expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
@@ -124,7 +231,7 @@ describe('PaymentsService.reject()', () => {
       reason: 'Reference does not match',
     });
 
-    const updateArg = prisma.paymentSubmission.update.mock.calls[0][0];
+    const updateArg = updateArgOf(prisma.paymentSubmission.update);
     expect(updateArg.data.status).toBe(PaymentStatus.REJECTED);
     expect(updateArg.data.rejectReason).toBe('Reference does not match');
     expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
@@ -165,7 +272,7 @@ describe('PaymentsService.submit()', () => {
     await svc.submit(TENANT_ID, BILL_ID, { amount: 500 }, file);
 
     expect(uploads.saveImage).toHaveBeenCalledWith(file, 'proofs');
-    const createArg = prisma.paymentSubmission.create.mock.calls[0][0];
+    const createArg = createArgOf(prisma.paymentSubmission.create);
     expect(createArg.data.billId).toBe(BILL_ID);
     expect(createArg.data.proofPath).toBe('proofs/abc.jpg');
     expect(notifications.create).toHaveBeenCalledWith(

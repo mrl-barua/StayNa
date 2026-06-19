@@ -14,11 +14,20 @@ class RoomsRepository {
 
   final Dio _dio;
 
-  Future<List<House>> listHouses() async {
-    final response = await _dio.get('/houses');
+  /// All houses with their active rooms nested, in one round-trip — the Rooms
+  /// tab's single source. Each element carries the same house fields as
+  /// GET /houses plus a `rooms` array shaped exactly like GET /houses/:id/rooms.
+  Future<List<HouseWithRooms>> housesOverview() async {
+    final response = await _dio.get('/houses/overview');
     return [
-      for (final house in response.data as List)
-        House.fromJson(house as Map<String, dynamic>),
+      for (final entry in response.data as List)
+        HouseWithRooms(
+          house: House.fromJson(entry as Map<String, dynamic>),
+          rooms: [
+            for (final room in (entry['rooms'] as List? ?? []))
+              RoomSummary.fromJson(room as Map<String, dynamic>),
+          ],
+        ),
     ];
   }
 
@@ -42,14 +51,6 @@ class RoomsRepository {
       '/houses/$houseId',
       data: {'name': name, 'address': address},
     );
-  }
-
-  Future<List<RoomSummary>> listRooms(String houseId) async {
-    final response = await _dio.get('/houses/$houseId/rooms');
-    return [
-      for (final room in response.data as List)
-        RoomSummary.fromJson(room as Map<String, dynamic>),
-    ];
   }
 
   Future<void> createRoom(

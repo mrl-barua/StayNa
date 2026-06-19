@@ -61,3 +61,22 @@ class PaymentReview {
 
   bool get isPending => status == PaymentStatus.pending;
 }
+
+/// One cursor-paginated page of payment reviews. [nextCursor] is the opaque
+/// token to pass back as `?cursor=…`; a null value means this is the last page.
+class PaymentPage {
+  const PaymentPage({required this.items, this.nextCursor});
+
+  factory PaymentPage.fromJson(Map<String, dynamic> json) => PaymentPage(
+        items: [
+          for (final payment in (json['items'] as List? ?? []))
+            PaymentReview.fromJson(payment as Map<String, dynamic>),
+        ],
+        nextCursor: json['nextCursor'] as String?,
+      );
+
+  final List<PaymentReview> items;
+  final String? nextCursor;
+
+  bool get hasMore => nextCursor != null;
+}

@@ -6,18 +6,12 @@ import '../domain/models.dart';
 
 part 'rooms_providers.g.dart';
 
-/// All houses with their rooms — the Rooms tab is one grouped list.
+/// All houses with their rooms — the Rooms tab is one grouped list, fetched in
+/// a single round-trip via GET /houses/overview (one query, no per-house
+/// fan-out).
 @riverpod
-Future<List<HouseWithRooms>> roomsOverview(Ref ref) async {
-  final repository = ref.watch(roomsRepositoryProvider);
-  final houses = await repository.listHouses();
-  final rooms = await Future.wait(
-    [for (final house in houses) repository.listRooms(house.id)],
-  );
-  return [
-    for (var i = 0; i < houses.length; i++)
-      HouseWithRooms(house: houses[i], rooms: rooms[i]),
-  ];
+Future<List<HouseWithRooms>> roomsOverview(Ref ref) {
+  return ref.watch(roomsRepositoryProvider).housesOverview();
 }
 
 @riverpod

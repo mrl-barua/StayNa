@@ -73,7 +73,9 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
     setState(() => _busy = true);
     try {
       await action();
-      ref.invalidate(ownerPaymentsProvider);
+      // A decision moves a row out of Pending and into History — refresh both.
+      ref.invalidate(pendingPaymentsProvider);
+      ref.invalidate(paymentHistoryProvider);
       if (mounted) {
         context.pop();
         ScaffoldMessenger.of(context)

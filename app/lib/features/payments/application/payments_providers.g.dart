@@ -6,7 +6,29 @@ part of 'payments_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$ownerPaymentsHash() => r'b3f690a703ef29b90efd3d0b2f494e9dc2be7dc7';
+String _$pendingPaymentsHash() => r'4717fc47ed497b1a64ee089fc01edaa92c552b22';
+
+/// Pending payment submissions across the owner's houses, newest first. The
+/// queue is short-lived (owners clear it promptly), so it is fetched as a
+/// single server-filtered page rather than paginated.
+///
+/// Copied from [pendingPayments].
+@ProviderFor(pendingPayments)
+final pendingPaymentsProvider =
+    AutoDisposeFutureProvider<List<PaymentReview>>.internal(
+      pendingPayments,
+      name: r'pendingPaymentsProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$pendingPaymentsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef PendingPaymentsRef = AutoDisposeFutureProviderRef<List<PaymentReview>>;
+String _$paymentByIdHash() => r'803122066a1832b5d7d978d5f9e1ab75083795ac';
 
 /// Copied from Dart SDK
 class _SystemHash {
@@ -28,139 +50,6 @@ class _SystemHash {
     return 0x1fffffff & (hash + ((0x00003fff & hash) << 15));
   }
 }
-
-/// Payment submissions across the owner's houses, newest first.
-///
-/// Copied from [ownerPayments].
-@ProviderFor(ownerPayments)
-const ownerPaymentsProvider = OwnerPaymentsFamily();
-
-/// Payment submissions across the owner's houses, newest first.
-///
-/// Copied from [ownerPayments].
-class OwnerPaymentsFamily extends Family<AsyncValue<List<PaymentReview>>> {
-  /// Payment submissions across the owner's houses, newest first.
-  ///
-  /// Copied from [ownerPayments].
-  const OwnerPaymentsFamily();
-
-  /// Payment submissions across the owner's houses, newest first.
-  ///
-  /// Copied from [ownerPayments].
-  OwnerPaymentsProvider call({PaymentStatus? status}) {
-    return OwnerPaymentsProvider(status: status);
-  }
-
-  @override
-  OwnerPaymentsProvider getProviderOverride(
-    covariant OwnerPaymentsProvider provider,
-  ) {
-    return call(status: provider.status);
-  }
-
-  static const Iterable<ProviderOrFamily>? _dependencies = null;
-
-  @override
-  Iterable<ProviderOrFamily>? get dependencies => _dependencies;
-
-  static const Iterable<ProviderOrFamily>? _allTransitiveDependencies = null;
-
-  @override
-  Iterable<ProviderOrFamily>? get allTransitiveDependencies =>
-      _allTransitiveDependencies;
-
-  @override
-  String? get name => r'ownerPaymentsProvider';
-}
-
-/// Payment submissions across the owner's houses, newest first.
-///
-/// Copied from [ownerPayments].
-class OwnerPaymentsProvider
-    extends AutoDisposeFutureProvider<List<PaymentReview>> {
-  /// Payment submissions across the owner's houses, newest first.
-  ///
-  /// Copied from [ownerPayments].
-  OwnerPaymentsProvider({PaymentStatus? status})
-    : this._internal(
-        (ref) => ownerPayments(ref as OwnerPaymentsRef, status: status),
-        from: ownerPaymentsProvider,
-        name: r'ownerPaymentsProvider',
-        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-            ? null
-            : _$ownerPaymentsHash,
-        dependencies: OwnerPaymentsFamily._dependencies,
-        allTransitiveDependencies:
-            OwnerPaymentsFamily._allTransitiveDependencies,
-        status: status,
-      );
-
-  OwnerPaymentsProvider._internal(
-    super._createNotifier, {
-    required super.name,
-    required super.dependencies,
-    required super.allTransitiveDependencies,
-    required super.debugGetCreateSourceHash,
-    required super.from,
-    required this.status,
-  }) : super.internal();
-
-  final PaymentStatus? status;
-
-  @override
-  Override overrideWith(
-    FutureOr<List<PaymentReview>> Function(OwnerPaymentsRef provider) create,
-  ) {
-    return ProviderOverride(
-      origin: this,
-      override: OwnerPaymentsProvider._internal(
-        (ref) => create(ref as OwnerPaymentsRef),
-        from: from,
-        name: null,
-        dependencies: null,
-        allTransitiveDependencies: null,
-        debugGetCreateSourceHash: null,
-        status: status,
-      ),
-    );
-  }
-
-  @override
-  AutoDisposeFutureProviderElement<List<PaymentReview>> createElement() {
-    return _OwnerPaymentsProviderElement(this);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is OwnerPaymentsProvider && other.status == status;
-  }
-
-  @override
-  int get hashCode {
-    var hash = _SystemHash.combine(0, runtimeType.hashCode);
-    hash = _SystemHash.combine(hash, status.hashCode);
-
-    return _SystemHash.finish(hash);
-  }
-}
-
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-mixin OwnerPaymentsRef on AutoDisposeFutureProviderRef<List<PaymentReview>> {
-  /// The parameter `status` of this provider.
-  PaymentStatus? get status;
-}
-
-class _OwnerPaymentsProviderElement
-    extends AutoDisposeFutureProviderElement<List<PaymentReview>>
-    with OwnerPaymentsRef {
-  _OwnerPaymentsProviderElement(super.provider);
-
-  @override
-  PaymentStatus? get status => (origin as OwnerPaymentsProvider).status;
-}
-
-String _$paymentByIdHash() => r'803122066a1832b5d7d978d5f9e1ab75083795ac';
 
 /// A single payment for the review screen when only its id is known (a cold
 /// notification/deep-link tap). Resolves null if it is no longer in the queue.
@@ -297,5 +186,27 @@ class _PaymentByIdProviderElement
   String get paymentId => (origin as PaymentByIdProvider).paymentId;
 }
 
+String _$paymentHistoryHash() => r'acd0e34d934e96ea26db5eb584b26de531084fd4';
+
+/// Cursor-paginated history feed. The decided tab watches this; pull-to-refresh
+/// re-runs [build], and the load-more affordance calls [loadMore].
+///
+/// Copied from [PaymentHistory].
+@ProviderFor(PaymentHistory)
+final paymentHistoryProvider =
+    AutoDisposeAsyncNotifierProvider<
+      PaymentHistory,
+      PaymentHistoryState
+    >.internal(
+      PaymentHistory.new,
+      name: r'paymentHistoryProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$paymentHistoryHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+typedef _$PaymentHistory = AutoDisposeAsyncNotifier<PaymentHistoryState>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

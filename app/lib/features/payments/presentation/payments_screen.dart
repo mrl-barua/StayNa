@@ -7,7 +7,6 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
-import '../../bills/domain/models.dart';
 import '../../bills/presentation/widgets/badges.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/payments_providers.dart';
@@ -27,11 +26,6 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = _filter == _Filter.pending
-        ? ownerPaymentsProvider(status: PaymentStatus.pending)
-        : ownerPaymentsProvider();
-    final payments = ref.watch(provider);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Payments'),
@@ -52,46 +46,177 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
             ),
           ),
           Expanded(
-            child: payments.when(
-              loading: () => const SkeletonList(),
-              error: (error, _) => ErrorRetryView(
-                error: error,
-                onRetry: () => ref.invalidate(provider),
-              ),
-              data: (all) {
-                // History shows decided submissions only.
-                final rows = _filter == _Filter.pending
-                    ? all
-                    : [for (final p in all) if (!p.isPending) p];
-                if (rows.isEmpty) {
-                  return _filter == _Filter.pending
-                      ? const EmptyStateView(
-                          icon: Icons.payments_outlined,
-                          title: 'No pending payments',
-                          message:
-                              'Payment proofs submitted by tenants appear '
-                              'here for your review.',
-                        )
-                      : const EmptyStateView(
-                          icon: Icons.history,
-                          title: 'No decided payments yet',
-                          message:
-                              'Accepted and rejected payments appear here.',
-                        );
-                }
-                return RefreshIndicator(
-                  onRefresh: () => ref.refresh(provider.future),
-                  child: ListView(
-                    children: [
-                      for (final payment in rows) _PaymentRow(payment: payment),
-                      const SizedBox(height: 24),
-                    ],
-                  ),
-                );
-              },
-            ),
+            child: _filter == _Filter.pending
+                ? const _PendingList()
+                : const _HistoryList(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Pending tab: a single server-filtered page (`status=PENDING`).
+class _PendingList extends ConsumerWidget {
+  const _PendingList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final payments = ref.watch(pendingPaymentsProvider);
+    return payments.when(
+      loading: () => const SkeletonList(),
+      error: (error, _) => ErrorRetryView(
+        error: error,
+        onRetry: () => ref.invalidate(pendingPaymentsProvider),
+      ),
+      data: (rows) {
+        if (rows.isEmpty) {
+          return const EmptyStateView(
+            icon: Icons.payments_outlined,
+            title: 'No pending payments',
+            message: 'Payment proofs submitted by tenants appear '
+                'here for your review.',
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
+          child: ListView(
+            children: [
+              for (final payment in rows) _PaymentRow(payment: payment),
+              const SizedBox(height: 24),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// History tab: cursor-paginated, decided submissions, with load-more on
+/// scroll-to-end plus an explicit tail button as a fallback affordance.
+class _HistoryList extends ConsumerStatefulWidget {
+  const _HistoryList();
+
+  @override
+  ConsumerState<_HistoryList> createState() => _HistoryListState();
+}
+
+class _HistoryListState extends ConsumerState<_HistoryList> {
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(paymentHistoryProvider.notifier).loadMore();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final history = ref.watch(paymentHistoryProvider);
+    return history.when(
+      loading: () => const SkeletonList(),
+      error: (error, _) => ErrorRetryView(
+        error: error,
+        onRetry: () => ref.invalidate(paymentHistoryProvider),
+      ),
+      data: (state) {
+        if (state.items.isEmpty) {
+          return const EmptyStateView(
+            icon: Icons.history,
+            title: 'No decided payments yet',
+            message: 'Accepted and rejected payments appear here.',
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: () => ref.refresh(paymentHistoryProvider.future),
+          child: ListView.builder(
+            controller: _controller,
+            itemCount: state.items.length + 1,
+            itemBuilder: (context, index) {
+              if (index < state.items.length) {
+                return _PaymentRow(payment: state.items[index]);
+              }
+              return _LoadMoreFooter(
+                hasMore: state.hasMore,
+                loading: state.loadingMore,
+                onLoadMore: () =>
+                    ref.read(paymentHistoryProvider.notifier).loadMore(),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Tail of the history list: a spinner while a page is in flight, an explicit
+/// "Load more" button while pages remain, or a subtle end-of-list marker.
+class _LoadMoreFooter extends StatelessWidget {
+  const _LoadMoreFooter({
+    required this.hasMore,
+    required this.loading,
+    required this.onLoadMore,
+  });
+
+  final bool hasMore;
+  final bool loading;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
+    if (hasMore) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: onLoadMore,
+            icon: const Icon(Icons.expand_more),
+            label: const Text('Load more'),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      child: Center(
+        child: Text(
+          'No more payments',
+          style: Theme.of(context)
+              .textTheme
+              .labelSmall!
+              .copyWith(color: colors.textSecondary),
+        ),
       ),
     );
   }

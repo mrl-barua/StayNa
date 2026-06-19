@@ -14,25 +14,35 @@ class PaymentsRepository {
 
   final Dio _dio;
 
-  Future<List<PaymentReview>> list({PaymentStatus? status}) async {
+  /// One cursor-paginated page of payment reviews. Pass [cursor] (from the
+  /// previous page's `nextCursor`) to fetch the next page; [limit] is clamped
+  /// server-side to 1..100 (default 20). Filter by [status] to scope the page.
+  Future<PaymentPage> list({
+    PaymentStatus? status,
+    String? cursor,
+    int? limit,
+  }) async {
     final response = await _dio.get('/payments', queryParameters: {
       if (status != null) 'status': status.api,
+      if (cursor != null) 'cursor': cursor,
+      if (limit != null) 'limit': limit,
     });
-    return [
-      for (final payment in response.data as List)
-        PaymentReview.fromJson(payment as Map<String, dynamic>),
-    ];
+    return PaymentPage.fromJson(response.data as Map<String, dynamic>);
   }
 
   /// One payment by id, or null if it is not in the owner's queue. The API has
-  /// no single-payment endpoint, so this scans the owner's submissions — used
-  /// when a notification/deep-link cold-starts the review screen without the
-  /// object in hand.
+  /// no single-payment endpoint, so this walks the owner's paginated
+  /// submissions — used when a notification/deep-link cold-starts the review
+  /// screen without the object in hand.
   Future<PaymentReview?> findById(String paymentId) async {
-    final all = await list();
-    for (final payment in all) {
-      if (payment.id == paymentId) return payment;
-    }
+    String? cursor;
+    do {
+      final page = await list(cursor: cursor, limit: 100);
+      for (final payment in page.items) {
+        if (payment.id == paymentId) return payment;
+      }
+      cursor = page.nextCursor;
+    } while (cursor != null);
     return null;
   }
 

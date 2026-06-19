@@ -6,9 +6,11 @@ part of 'rooms_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$roomsOverviewHash() => r'd6ff999f1972812915307e7f0ce41abf730a30e1';
+String _$roomsOverviewHash() => r'35cfb7ff494586bd18523170eac9f4356c40a950';
 
-/// All houses with their rooms — the Rooms tab is one grouped list.
+/// All houses with their rooms — the Rooms tab is one grouped list, fetched in
+/// a single round-trip via GET /houses/overview (replaces the prior
+/// listHouses() + N× listRooms() fan-out).
 ///
 /// Copied from [roomsOverview].
 @ProviderFor(roomsOverview)

@@ -93,10 +93,10 @@
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
       "global": {
-        "statements": 34,
-        "branches": 31,
-        "functions": 36,
-        "lines": 34
+        "statements": 41,
+        "branches": 40,
+        "functions": 46,
+        "lines": 42
       }
     },
     "testEnvironment": "node"

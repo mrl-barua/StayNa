@@ -1,0 +1,184 @@
+import 'package:boarding_house/core/api/api_client.dart';
+import 'package:boarding_house/features/auth/data/auth_repository.dart';
+import 'package:boarding_house/features/auth/domain/auth_user.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/fake_adapter.dart';
+import '../../helpers/fake_secure_storage.dart';
+
+Map<String, dynamic> _session({
+  String access = 'access-1',
+  String refresh = 'refresh-1',
+  Map<String, dynamic>? user,
+}) =>
+    {
+      'accessToken': access,
+      'refreshToken': refresh,
+      'user': user ??
+          {
+            'id': 'u1',
+            'role': 'OWNER',
+            'email': 'owner@example.com',
+            'name': 'Owen Owner',
+            'phone': '0917',
+          },
+    };
+
+void main() {
+  late FakeSecureStorage storage;
+  late FakeAdapter adapter;
+  late TokenStore tokens;
+  late AuthRepository repo;
+
+  setUp(() {
+    storage = installFakeSecureStorage();
+    // Real TokenStore + real FlutterSecureStorage, driven through the mocked
+    // MethodChannel — exercises the actual persistence path.
+    tokens = TokenStore(const FlutterSecureStorage());
+    adapter = FakeAdapter();
+    repo = AuthRepository(dioWithAdapter(adapter), tokens);
+  });
+
+  tearDown(() => storage.reset());
+
+  group('login', () {
+    test('persists access + refresh tokens and returns parsed user', () async {
+      adapter.on('POST', '/auth/login', json: _session());
+
+      final user = await repo.login(
+        email: 'owner@example.com',
+        password: 'secret',
+      );
+
+      expect(user, isA<AuthUser>());
+      expect(user.id, 'u1');
+      expect(user.role, UserRole.owner);
+      expect(user.email, 'owner@example.com');
+      expect(await tokens.accessToken, 'access-1');
+      expect(await tokens.refreshToken, 'refresh-1');
+      // Sent the credentials we were given.
+      expect(adapter.lastRequest.path, '/auth/login');
+      expect(
+        (adapter.lastRequest.body as Map)['email'],
+        'owner@example.com',
+      );
+    });
+  });
+
+  group('register', () {
+    test('includes phone when non-empty', () async {
+      adapter.on('POST', '/auth/register', json: _session());
+
+      await repo.register(
+        inviteCode: 'INV',
+        email: 'a@b.com',
+        password: 'pw',
+        name: 'Ann',
+        phone: '0917',
+      );
+
+      final body = adapter.lastRequest.body as Map;
+      expect(body.containsKey('phone'), isTrue);
+      expect(body['phone'], '0917');
+      expect(body['inviteCode'], 'INV');
+    });
+
+    test('omits phone when null', () async {
+      adapter.on('POST', '/auth/register', json: _session());
+
+      await repo.register(
+        inviteCode: 'INV',
+        email: 'a@b.com',
+        password: 'pw',
+        name: 'Ann',
+      );
+
+      expect((adapter.lastRequest.body as Map).containsKey('phone'), isFalse);
+    });
+
+    test('omits phone when empty string', () async {
+      adapter.on('POST', '/auth/register', json: _session());
+
+      await repo.register(
+        inviteCode: 'INV',
+        email: 'a@b.com',
+        password: 'pw',
+        name: 'Ann',
+        phone: '',
+      );
+
+      expect((adapter.lastRequest.body as Map).containsKey('phone'), isFalse);
+    });
+  });
+
+  group('restoreSession', () {
+    test('returns null when no tokens stored (skips /auth/me)', () async {
+      final user = await repo.restoreSession();
+
+      expect(user, isNull);
+      // No network call should have been made.
+      expect(adapter.callCount, 0);
+    });
+
+    test('returns the user from /auth/me when a token is stored', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('GET', '/auth/me', json: {
+        'id': 'u9',
+        'role': 'TENANT',
+        'email': 't@x.com',
+        'name': 'Tina',
+      });
+
+      final user = await repo.restoreSession();
+
+      expect(user, isNotNull);
+      expect(user!.id, 'u9');
+      expect(user.role, UserRole.tenant);
+      expect(adapter.lastRequest.path, '/auth/me');
+    });
+
+    test('on 401 clears tokens and returns null', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('GET', '/auth/me', statusCode: 401, json: {'message': 'nope'});
+
+      final user = await repo.restoreSession();
+
+      expect(user, isNull);
+      expect(await tokens.accessToken, isNull);
+      expect(await tokens.refreshToken, isNull);
+    });
+
+    test('rethrows non-401 errors (e.g. 500) and keeps tokens', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('GET', '/auth/me', statusCode: 500, json: {'message': 'boom'});
+
+      await expectLater(repo.restoreSession(), throwsA(isA<DioException>()));
+      // Tokens must survive a transient server error.
+      expect(await tokens.accessToken, 'a');
+    });
+  });
+
+  group('logout', () {
+    test('clears tokens even when the network POST throws', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      // No route registered for /auth/logout → adapter throws (network failure).
+
+      await repo.logout();
+
+      expect(await tokens.accessToken, isNull);
+      expect(await tokens.refreshToken, isNull);
+    });
+
+    test('clears tokens on a successful logout', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('POST', '/auth/logout', statusCode: 204, body: '');
+
+      await repo.logout();
+
+      expect(await tokens.accessToken, isNull);
+      expect(await tokens.refreshToken, isNull);
+    });
+  });
+}

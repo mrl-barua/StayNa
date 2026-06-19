@@ -46,6 +46,7 @@ dependencies:
   flutter_slidable: ^4.0.3
   printing: ^5.13.3
   fl_chart: ^1.2.0
+  sentry_flutter: ^9.22.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/domain/auth_user.dart';
@@ -36,6 +37,7 @@ import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import '../observability/sentry.dart';
 import '../widgets/swipeable_shell_body.dart';
 import 'bubble_transition.dart';
 import 'role_shell.dart';
@@ -109,6 +111,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: refresh,
+    // Capture navigation breadcrumbs only when Sentry is active (non-empty DSN);
+    // with the dev no-op build this stays an empty list so no observer runs.
+    observers: [if (sentryEnabled) SentryNavigatorObserver()],
     redirect: (context, state) {
       final auth = ref.read(authControllerProvider);
       final location = state.matchedLocation;

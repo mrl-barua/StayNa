@@ -177,6 +177,72 @@ export class OrdersService {
     });
   }
 
+  async fulfill(ownerId: string, orderId: string) {
+    const order = await this.assertOwnedOrder(ownerId, orderId);
+    if (order.status !== OrderStatus.CONFIRMED) {
+      throw new ConflictException(
+        `Only a confirmed order can be fulfilled (was ${order.status}).`,
+      );
+    }
+    const updated = await this.prisma.order.update({
+      where: { id: orderId },
+      data: { status: OrderStatus.FULFILLED },
+      include: { lines: true },
+    });
+    if (order.tenancy.userId) {
+      await this.notifications.create({
+        userId: order.tenancy.userId,
+        type: NotificationType.ORDER_FULFILLED,
+        title: 'Order delivered',
+        body: 'Your order was marked as delivered.',
+        payload: { orderId },
+      });
+    }
+    return updated;
+  }
+
+  async cancel(user: AuthUser, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId },
+      include: {
+        bill: { select: { id: true } },
+        tenancy: {
+          select: {
+            userId: true,
+            room: { select: { house: { select: { ownerId: true } } } },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const isOwner =
+      user.role === Role.OWNER && order.tenancy.room.house.ownerId === user.id;
+    const isTenant =
+      user.role === Role.TENANT && order.tenancy.userId === user.id;
+    if (!isOwner && !isTenant) throw new NotFoundException('Order not found');
+
+    if (order.status === OrderStatus.PENDING) {
+      // Either party may cancel a still-pending order; no bill exists yet.
+    } else if (order.status === OrderStatus.CONFIRMED && isOwner) {
+      // Owner cancels after confirmation → void the linked bill.
+      if (order.bill) {
+        await this.bills.voidBill(user.id, order.bill.id, {
+          reason: 'Order cancelled by owner',
+        });
+      }
+    } else {
+      throw new ConflictException(
+        `This order cannot be cancelled in its current state (${order.status}).`,
+      );
+    }
+
+    return this.prisma.order.update({
+      where: { id: orderId },
+      data: { status: OrderStatus.CANCELLED },
+      include: { lines: true },
+    });
+  }
+
   /** Loads an order the owner owns (via house), with lines + tenant user id. */
   private async assertOwnedOrder(ownerId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({

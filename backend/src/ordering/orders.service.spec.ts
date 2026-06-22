@@ -19,6 +19,7 @@ function build(
   overrides: Partial<{
     assertOwnerPro: jest.Mock;
     createOrderBill: jest.Mock;
+    voidBill: jest.Mock;
     notify: jest.Mock;
   }> = {},
 ) {
@@ -30,6 +31,8 @@ function build(
     createOrderBill:
       overrides.createOrderBill ??
       jest.fn().mockResolvedValue({ id: 'bill-1' }),
+    voidBill:
+      overrides.voidBill ?? jest.fn().mockResolvedValue({ id: 'bill-1' }),
   };
   const notifications = {
     create: overrides.notify ?? jest.fn().mockResolvedValue({}),
@@ -269,5 +272,129 @@ describe('OrdersService.decline', () => {
     await expect(svc.decline('owner-1', 'order-1')).rejects.toThrow(/pending/i);
     // decline must never create a bill — even when it throws
     expect(createOrderBill).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrdersService.fulfill', () => {
+  it('moves a CONFIRMED order to FULFILLED and notifies the tenant', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.FULFILLED });
+    const notify = jest.fn().mockResolvedValue({});
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.CONFIRMED,
+          tenancy: { userId: 'user-1' },
+          lines: [],
+        }),
+        update,
+      },
+    };
+    const svc = build(prisma, { notify });
+    await svc.fulfill('owner-1', 'order-1');
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: OrderStatus.FULFILLED } }),
+    );
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ORDER_FULFILLED' }),
+    );
+  });
+
+  it('rejects fulfilling a non-CONFIRMED order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.PENDING,
+          tenancy: { userId: 'u' },
+          lines: [],
+        }),
+        update: jest.fn(),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.fulfill('owner-1', 'order-1')).rejects.toThrow(
+      /confirmed/i,
+    );
+  });
+});
+
+describe('OrdersService.cancel', () => {
+  const OWNER = { id: 'owner-1', role: Role.OWNER };
+
+  it('lets the tenant cancel their own PENDING order (no bill)', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.PENDING,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: null,
+        }),
+        update,
+      },
+    };
+    const svc = build(prisma);
+    await svc.cancel(TENANT, 'order-1');
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    );
+  });
+
+  it('blocks a tenant cancelling a CONFIRMED order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.CONFIRMED,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: { id: 'bill-1' },
+        }),
+        update: jest.fn(),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.cancel(TENANT, 'order-1')).rejects.toThrow(
+      /cannot be cancelled/i,
+    );
+  });
+
+  it('lets the owner cancel a CONFIRMED order and voids the linked bill', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+    const voidBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.CONFIRMED,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: { id: 'bill-1' },
+        }),
+        update,
+      },
+    };
+    const svc = build(prisma, { voidBill });
+    await svc.cancel(OWNER, 'order-1');
+    expect(voidBill).toHaveBeenCalledWith(
+      'owner-1',
+      'bill-1',
+      expect.objectContaining({ reason: expect.any(String) }),
+    );
   });
 });

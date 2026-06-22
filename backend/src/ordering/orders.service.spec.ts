@@ -1,0 +1,236 @@
+// orders.service.spec.ts
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { OrderStatus, Prisma, Role } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { BillsService } from '../bills/bills.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CatalogService } from './catalog.service';
+import { OrdersService } from './orders.service';
+
+const D = (v: number) => new Prisma.Decimal(v);
+const TENANT = { id: 'user-1', role: Role.TENANT };
+
+function build(
+  prisma: object,
+  overrides: Partial<{
+    assertOwnerPro: jest.Mock;
+    createOrderBill: jest.Mock;
+    notify: jest.Mock;
+  }> = {},
+) {
+  const catalog = {
+    assertOwnerPro:
+      overrides.assertOwnerPro ?? jest.fn().mockResolvedValue(undefined),
+  };
+  const bills = {
+    createOrderBill:
+      overrides.createOrderBill ??
+      jest.fn().mockResolvedValue({ id: 'bill-1' }),
+  };
+  const notifications = {
+    create: overrides.notify ?? jest.fn().mockResolvedValue({}),
+  };
+  return new OrdersService(
+    prisma as PrismaService,
+    catalog as unknown as CatalogService,
+    bills as unknown as BillsService,
+    notifications as unknown as NotificationsService,
+  );
+}
+
+describe('OrdersService.placeOrder', () => {
+  const tenancy = {
+    id: 'tenancy-1',
+    userId: 'user-1',
+    status: 'ACTIVE',
+    room: {
+      house: { id: 'house-1', ownerId: 'owner-1', orderingEnabled: true },
+    },
+  };
+  const items = [
+    {
+      id: 'i1',
+      houseId: 'house-1',
+      name: 'Water',
+      price: D(50),
+      available: true,
+      archivedAt: null,
+    },
+    {
+      id: 'i2',
+      houseId: 'house-1',
+      name: 'Pancit',
+      price: D(120),
+      available: true,
+      archivedAt: null,
+    },
+  ];
+
+  it('snapshots price/name and computes line + order totals', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'order-1' });
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
+      catalogItem: { findMany: jest.fn().mockResolvedValue(items) },
+      order: { create },
+    };
+    const svc = build(prisma);
+
+    await svc.placeOrder(TENANT, 'tenancy-1', {
+      lines: [
+        { catalogItemId: 'i1', quantity: 2 },
+        { catalogItemId: 'i2', quantity: 1 },
+      ],
+    });
+
+    const linesData = create.mock.calls[0][0].data.lines.create;
+    expect(linesData).toEqual([
+      {
+        catalogItemId: 'i1',
+        nameSnapshot: 'Water',
+        unitPriceSnapshot: D(50),
+        quantity: 2,
+        lineTotal: D(100),
+      },
+      {
+        catalogItemId: 'i2',
+        nameSnapshot: 'Pancit',
+        unitPriceSnapshot: D(120),
+        quantity: 1,
+        lineTotal: D(120),
+      },
+    ]);
+  });
+
+  it('rejects an order referencing an unavailable/foreign item', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
+      catalogItem: { findMany: jest.fn().mockResolvedValue([items[0]]) }, // i2 missing
+      order: { create: jest.fn() },
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i2', quantity: 1 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('blocks ordering when the house has ordering disabled', async () => {
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...tenancy,
+          room: {
+            house: { ...tenancy.room.house, orderingEnabled: false },
+          },
+        }),
+      },
+      catalogItem: { findMany: jest.fn() },
+      order: { create: jest.fn() },
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i1', quantity: 1 }],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+});
+
+describe('OrdersService.confirm', () => {
+  const order = {
+    id: 'order-1',
+    status: OrderStatus.PENDING,
+    tenancyId: 'tenancy-1',
+    lines: [{ lineTotal: D(100) }, { lineTotal: D(120) }],
+    tenancy: { userId: 'user-1' },
+  };
+
+  it('confirms a PENDING order, creates the ORDER bill for the summed total, notifies', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.CONFIRMED });
+    const createOrderBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const notify = jest.fn().mockResolvedValue({});
+    const prisma = {
+      order: { findFirst: jest.fn().mockResolvedValue(order), update },
+      $transaction: (fn: (tx: object) => Promise<unknown>) =>
+        fn({ order: { update } }),
+    };
+    const svc = build(prisma, { createOrderBill, notify });
+
+    await svc.confirm('owner-1', 'order-1');
+
+    expect(createOrderBill).toHaveBeenCalledWith(
+      'tenancy-1',
+      'order-1',
+      expect.any(String),
+      D(220),
+    );
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ORDER_CONFIRMED' }),
+    );
+  });
+
+  it('rejects confirming a non-PENDING order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...order, status: OrderStatus.CONFIRMED }),
+      },
+      $transaction: (fn: (tx: object) => Promise<unknown>) =>
+        fn({ order: { update: jest.fn() } }),
+    };
+    const svc = build(prisma);
+    await expect(svc.confirm('owner-1', 'order-1')).rejects.toThrow(/pending/i);
+  });
+});
+
+describe('OrdersService.decline', () => {
+  const order = {
+    id: 'order-1',
+    status: OrderStatus.PENDING,
+    tenancyId: 'tenancy-1',
+    lines: [],
+    tenancy: { userId: 'user-1' },
+  };
+
+  it('declines a PENDING order and notifies the tenant', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.DECLINED });
+    const notify = jest.fn().mockResolvedValue({});
+    const prisma = {
+      order: { findFirst: jest.fn().mockResolvedValue(order), update },
+    };
+    const svc = build(prisma, { notify });
+
+    await svc.decline('owner-1', 'order-1', 'Out of stock');
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          status: OrderStatus.DECLINED,
+          declineReason: 'Out of stock',
+        },
+      }),
+    );
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ORDER_DECLINED' }),
+    );
+  });
+
+  it('rejects declining a non-PENDING order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...order, status: OrderStatus.DECLINED }),
+        update: jest.fn(),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.decline('owner-1', 'order-1')).rejects.toThrow(/pending/i);
+  });
+});

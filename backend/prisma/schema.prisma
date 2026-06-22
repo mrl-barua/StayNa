@@ -29,6 +29,7 @@ enum BillType {
   RENT
   EXTRA
   GUEST
+  ORDER
 }
 
 enum PaymentStatus {
@@ -111,8 +112,11 @@ model BoardingHouse {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  owner User   @relation(fields: [ownerId], references: [id])
-  rooms Room[]
+  orderingEnabled Boolean @default(false)
+
+  owner        User          @relation(fields: [ownerId], references: [id])
+  rooms        Room[]
+  catalogItems CatalogItem[]
 
   @@index([ownerId])
 }
@@ -174,6 +178,7 @@ model Tenancy {
   bills   Bill[]
   tickets Ticket[]
   guests  Guest[]
+  orders  Order[]
 
   @@index([roomId])
   @@index([userId])
@@ -206,6 +211,9 @@ model Bill {
   voidReason  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  orderId String? @unique
+  order   Order?  @relation(fields: [orderId], references: [id])
 
   tenancy  Tenancy             @relation(fields: [tenancyId], references: [id])
   payments PaymentSubmission[]
@@ -381,4 +389,64 @@ model OwnerBranding {
   updatedAt DateTime @updatedAt
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  FULFILLED
+  DECLINED
+  CANCELLED
+}
+
+/// Phase 3.1 — a sellable item in a house's ordering catalog (water, food, load).
+model CatalogItem {
+  id         String    @id @default(uuid())
+  houseId    String
+  name       String
+  price      Decimal   @db.Decimal(10, 2)
+  category   String?
+  available  Boolean   @default(true)
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  house      BoardingHouse @relation(fields: [houseId], references: [id])
+  orderLines OrderLine[]
+
+  @@index([houseId])
+}
+
+/// A tenant's order against a house catalog. Becomes a Bill on owner confirm.
+model Order {
+  id            String      @id @default(uuid())
+  tenancyId     String
+  status        OrderStatus @default(PENDING)
+  note          String?
+  declineReason String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  tenancy Tenancy     @relation(fields: [tenancyId], references: [id])
+  lines   OrderLine[]
+  bill    Bill?
+
+  @@index([tenancyId])
+}
+
+/// One line of an order. Snapshots item name + unit price at order time so
+/// later catalog edits/soft-deletes never mutate order history.
+model OrderLine {
+  id                String  @id @default(uuid())
+  orderId           String
+  catalogItemId     String?
+  nameSnapshot      String
+  unitPriceSnapshot Decimal @db.Decimal(10, 2)
+  quantity          Int
+  lineTotal         Decimal @db.Decimal(10, 2)
+
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id])
+
+  @@index([orderId])
 }

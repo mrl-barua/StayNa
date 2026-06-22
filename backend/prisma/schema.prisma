@@ -191,12 +191,12 @@ model InviteCode {
 }
 
 model Bill {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   tenancyId   String
   type        BillType
   description String
-  amount      Decimal  @db.Decimal(10, 2)
-  dueDate     DateTime @db.Date
+  amount      Decimal   @db.Decimal(10, 2)
+  dueDate     DateTime  @db.Date
   // RENT and GUEST bills are period-deduped via a partial unique index (one LIVE bill per tenancy/type/period).
   // EXTRA bills leave period null so multiple are allowed (Postgres treats NULLs as distinct in unique constraints).
   period      String?
@@ -204,8 +204,8 @@ model Bill {
   // ledger/list read; the row and its payment proofs are retained for audit.
   voidedAt    DateTime?
   voidReason  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   tenancy  Tenancy             @relation(fields: [tenancyId], references: [id])
   payments PaymentSubmission[]
@@ -350,6 +350,20 @@ model UpgradeRequest {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId])
+}
+
+/// Phase 2.5 — marketing-site waitlist lead. Captured by the public, rate-limited
+/// `POST /waitlist` endpoint (the web layer forwards server-to-server). Deduped by
+/// email: a re-submission upserts the same row and refreshes `updatedAt`, so there
+/// is exactly one lead per email address.
+model WaitlistLead {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  houses    String
+  message   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// Per-owner app branding. Applied to the owner's own app and propagated to

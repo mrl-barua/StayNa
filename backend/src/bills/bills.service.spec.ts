@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { Prisma, TenancyStatus } from '@prisma/client';
+import { BillType, Prisma, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { BillsService } from './bills.service';
@@ -92,5 +92,29 @@ describe('BillsService.createExtra() write-guard wiring', () => {
     const svc = await buildService(prisma, subscription);
     await svc.listForTenancy(OWNER_ID, TENANCY_ID);
     expect(subscription.assertRoomUnlocked).not.toHaveBeenCalled();
+  });
+});
+
+describe('BillsService.createOrderBill', () => {
+  it('creates an ORDER bill linked to the order, due today', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const svc = new BillsService(
+      { bill: { create } } as unknown as PrismaService,
+      {} as SubscriptionService,
+    );
+
+    await svc.createOrderBill(
+      'tenancy-1',
+      'order-1',
+      'Order #order-1',
+      new Prisma.Decimal(220),
+    );
+
+    const arg = create.mock.calls[0][0].data;
+    expect(arg.type).toBe(BillType.ORDER);
+    expect(arg.tenancyId).toBe('tenancy-1');
+    expect(arg.orderId).toBe('order-1');
+    expect(arg.amount).toEqual(new Prisma.Decimal(220));
+    expect(arg.dueDate).toBeInstanceOf(Date);
   });
 });

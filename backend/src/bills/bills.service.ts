@@ -188,6 +188,28 @@ export class BillsService {
     });
   }
 
+  /**
+   * Create the bill for a confirmed order. One ORDER bill per order (the unique
+   * `orderId` link), due today (Manila). Called by OrdersService.confirm.
+   */
+  async createOrderBill(
+    tenancyId: string,
+    orderId: string,
+    description: string,
+    amount: Prisma.Decimal,
+  ) {
+    return this.prisma.bill.create({
+      data: {
+        tenancyId,
+        orderId,
+        type: BillType.ORDER,
+        description,
+        amount,
+        dueDate: manilaToday(),
+      },
+    });
+  }
+
   private async assertOwned(ownerId: string, tenancyId: string) {
     const tenancy = await this.prisma.tenancy.findFirst({
       where: { id: tenancyId, room: { house: { ownerId } } },

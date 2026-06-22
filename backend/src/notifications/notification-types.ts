@@ -36,6 +36,14 @@ export const NotificationType = {
   TICKET_UPDATED: 'TICKET_UPDATED',
   /** A new comment was posted on a ticket (the other party). */
   TICKET_COMMENTED: 'TICKET_COMMENTED',
+  /** A tenant placed an order (owner). */
+  ORDER_PLACED: 'ORDER_PLACED',
+  /** An order was confirmed and billed (tenant). */
+  ORDER_CONFIRMED: 'ORDER_CONFIRMED',
+  /** An order was declined (tenant). */
+  ORDER_DECLINED: 'ORDER_DECLINED',
+  /** An order was marked fulfilled/delivered (tenant). */
+  ORDER_FULFILLED: 'ORDER_FULFILLED',
 } as const;
 
 export type NotificationType =

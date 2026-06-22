@@ -114,6 +114,7 @@ export class OrdersService {
         orderId,
         description,
         total,
+        tx,
       );
       const updated = await tx.order.update({
         where: { id: orderId },

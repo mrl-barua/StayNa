@@ -117,4 +117,35 @@ describe('BillsService.createOrderBill', () => {
     expect(arg.amount).toEqual(new Prisma.Decimal(220));
     expect(arg.dueDate).toBeInstanceOf(Date);
   });
+
+  it('uses the provided tx client instead of this.prisma when passed', async () => {
+    // Simulate service with its own prisma that has a bill.create
+    const servicePrismaCreate = jest.fn();
+    const svc = new BillsService(
+      { bill: { create: servicePrismaCreate } } as unknown as PrismaService,
+      {} as SubscriptionService,
+    );
+
+    // Separate tx mock — should be the one called
+    const txCreate = jest.fn().mockResolvedValue({ id: 'bill-tx' });
+    const tx = {
+      bill: { create: txCreate },
+    } as unknown as Prisma.TransactionClient;
+
+    await svc.createOrderBill(
+      'tenancy-1',
+      'order-1',
+      'Order #order-1',
+      new Prisma.Decimal(220),
+      tx,
+    );
+
+    // tx.bill.create must have been used — not this.prisma.bill.create
+    expect(txCreate).toHaveBeenCalledTimes(1);
+    expect(servicePrismaCreate).not.toHaveBeenCalled();
+
+    const arg = txCreate.mock.calls[0][0].data;
+    expect(arg.type).toBe(BillType.ORDER);
+    expect(arg.amount).toEqual(new Prisma.Decimal(220));
+  });
 });

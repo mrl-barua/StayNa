@@ -191,14 +191,19 @@ export class BillsService {
   /**
    * Create the bill for a confirmed order. One ORDER bill per order (the unique
    * `orderId` link), due today (Manila). Called by OrdersService.confirm.
+   *
+   * Accepts an optional `tx` transaction client so the bill create can
+   * participate in the same atomic transaction as the order status update.
+   * Defaults to the service's own prisma client for standalone use.
    */
   async createOrderBill(
     tenancyId: string,
     orderId: string,
     description: string,
     amount: Prisma.Decimal,
+    tx: Prisma.TransactionClient = this.prisma,
   ) {
-    return this.prisma.bill.create({
+    return tx.bill.create({
       data: {
         tenancyId,
         orderId,

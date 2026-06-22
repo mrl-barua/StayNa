@@ -1,5 +1,9 @@
 // orders.service.spec.ts
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { OrderStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BillsService } from '../bills/bills.service';
@@ -101,6 +105,32 @@ describe('OrdersService.placeOrder', () => {
     ]);
   });
 
+  it('rejects when lines is empty — at least one item required', async () => {
+    const svc = build({});
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', { lines: [] }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects when the tenancy is ARCHIVED', async () => {
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...tenancy,
+          status: 'ARCHIVED',
+        }),
+      },
+      catalogItem: { findMany: jest.fn() },
+      order: { create: jest.fn() },
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i1', quantity: 1 }],
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
   it('rejects an order referencing an unavailable/foreign item', async () => {
     const prisma = {
       tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
@@ -166,6 +196,7 @@ describe('OrdersService.confirm', () => {
       'order-1',
       expect.any(String),
       D(220),
+      expect.anything(), // tx — the transaction client threaded from $transaction
     );
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'ORDER_CONFIRMED' }),
@@ -201,10 +232,11 @@ describe('OrdersService.decline', () => {
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.DECLINED });
     const notify = jest.fn().mockResolvedValue({});
+    const createOrderBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
     const prisma = {
       order: { findFirst: jest.fn().mockResolvedValue(order), update },
     };
-    const svc = build(prisma, { notify });
+    const svc = build(prisma, { notify, createOrderBill });
 
     await svc.decline('owner-1', 'order-1', 'Out of stock');
 
@@ -219,9 +251,12 @@ describe('OrdersService.decline', () => {
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'ORDER_DECLINED' }),
     );
+    // decline must never create a bill
+    expect(createOrderBill).not.toHaveBeenCalled();
   });
 
   it('rejects declining a non-PENDING order', async () => {
+    const createOrderBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
     const prisma = {
       order: {
         findFirst: jest
@@ -230,7 +265,9 @@ describe('OrdersService.decline', () => {
         update: jest.fn(),
       },
     };
-    const svc = build(prisma);
+    const svc = build(prisma, { createOrderBill });
     await expect(svc.decline('owner-1', 'order-1')).rejects.toThrow(/pending/i);
+    // decline must never create a bill — even when it throws
+    expect(createOrderBill).not.toHaveBeenCalled();
   });
 });

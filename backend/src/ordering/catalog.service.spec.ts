@@ -1,0 +1,206 @@
+// catalog.service.spec.ts
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma, Tier } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { CatalogService } from './catalog.service';
+
+const D = (v: number) => new Prisma.Decimal(v);
+
+function build(prisma: object, tier: Tier = Tier.PRO): CatalogService {
+  return new CatalogService(
+    prisma as PrismaService,
+    { ownerTier: jest.fn().mockResolvedValue(tier) } as unknown as SubscriptionService,
+  );
+}
+
+describe('CatalogService.setHouseOrdering', () => {
+  it('enables ordering for an owned house when the owner is PRO', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const svc = build({ boardingHouse: { updateMany } }, Tier.PRO);
+
+    const res = await svc.setHouseOrdering('owner-1', 'house-1', true);
+
+    expect(res).toEqual({ orderingEnabled: true });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'house-1', ownerId: 'owner-1' },
+      data: { orderingEnabled: true },
+    });
+  });
+
+  it('blocks enabling when the owner is not PRO', async () => {
+    const svc = build({ boardingHouse: { updateMany: jest.fn() } }, Tier.STANDARD);
+    await expect(svc.setHouseOrdering('owner-1', 'house-1', true)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('404s when the house is not owned (updateMany affects 0 rows)', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const svc = build({ boardingHouse: { updateMany } }, Tier.PRO);
+    await expect(svc.setHouseOrdering('owner-1', 'nope', true)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('disabling ordering does NOT require PRO gate', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const svc = build({ boardingHouse: { updateMany } }, Tier.STANDARD);
+
+    const res = await svc.setHouseOrdering('owner-1', 'house-1', false);
+    expect(res).toEqual({ orderingEnabled: false });
+  });
+});
+
+describe('CatalogService.createItem', () => {
+  it('creates an item with a Decimal price for an owned house when PRO', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const findFirst = jest.fn().mockResolvedValue({ id: 'house-1' });
+    const svc = build({ boardingHouse: { findFirst }, catalogItem: { create } }, Tier.PRO);
+
+    await svc.createItem('owner-1', 'house-1', { name: 'Water 5gal', price: '50.00' });
+
+    expect(create).toHaveBeenCalledWith({
+      data: { houseId: 'house-1', name: 'Water 5gal', price: D(50), category: undefined },
+    });
+  });
+
+  it('blocks createItem when not PRO', async () => {
+    const svc = build(
+      { boardingHouse: { findFirst: jest.fn() }, catalogItem: { create: jest.fn() } },
+      Tier.STANDARD,
+    );
+    await expect(
+      svc.createItem('owner-1', 'house-1', { name: 'X', price: '1' }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('404s when the house is not owned', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const svc = build({ boardingHouse: { findFirst }, catalogItem: { create: jest.fn() } }, Tier.PRO);
+    await expect(
+      svc.createItem('owner-1', 'no-house', { name: 'X', price: '1' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('CatalogService.updateItem', () => {
+  it('updates a catalog item belonging to the owner', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const update = jest.fn().mockResolvedValue({ id: 'item-1', name: 'Updated', price: D(75), available: true });
+    const svc = build({ catalogItem: { findFirst, update } }, Tier.PRO);
+
+    await svc.updateItem('owner-1', 'item-1', { name: 'Updated', price: '75.00' });
+
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'item-1' },
+      data: { name: 'Updated', price: D(75), category: undefined, available: undefined },
+    });
+  });
+
+  it('404s when the item is not owned by the caller', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const svc = build({ catalogItem: { findFirst, update: jest.fn() } }, Tier.PRO);
+    await expect(svc.updateItem('owner-1', 'foreign-item', {})).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('CatalogService.archiveItem', () => {
+  it('soft-deletes (sets archivedAt + available=false) an owned item', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const update = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const svc = build({ catalogItem: { findFirst, update } }, Tier.PRO);
+
+    await svc.archiveItem('owner-1', 'item-1');
+
+    expect(update.mock.calls[0][0].data.archivedAt).toBeInstanceOf(Date);
+    expect(update.mock.calls[0][0].data.available).toBe(false);
+  });
+
+  it('returns { id } after archiving', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const update = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const svc = build({ catalogItem: { findFirst, update } }, Tier.PRO);
+
+    const res = await svc.archiveItem('owner-1', 'item-1');
+    expect(res).toEqual({ id: 'item-1' });
+  });
+});
+
+describe('CatalogService.listForHouse', () => {
+  it('lists non-archived items for an owned house', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'house-1' });
+    const findMany = jest.fn().mockResolvedValue([{ id: 'item-1' }]);
+    const svc = build({ boardingHouse: { findFirst }, catalogItem: { findMany } }, Tier.PRO);
+
+    const result = await svc.listForHouse('owner-1', 'house-1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { houseId: 'house-1', archivedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(result).toEqual([{ id: 'item-1' }]);
+  });
+
+  it('404s when the house is not owned', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const svc = build({ boardingHouse: { findFirst }, catalogItem: { findMany: jest.fn() } }, Tier.PRO);
+    await expect(svc.listForHouse('owner-1', 'no-house')).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('CatalogService.listAvailableForTenancy', () => {
+  const house = { id: 'house-1', ownerId: 'owner-1', orderingEnabled: true };
+  const tenancy = { room: { house } };
+
+  it('returns available+active items for a tenant when house ordering is enabled', async () => {
+    const findFirst = jest.fn().mockResolvedValue(tenancy);
+    const findMany = jest.fn().mockResolvedValue([{ id: 'item-1' }]);
+    const svc = build(
+      { tenancy: { findFirst }, catalogItem: { findMany } },
+      Tier.PRO,
+    );
+
+    const user = { id: 'user-1', role: 'TENANT' as any };
+    const result = await svc.listAvailableForTenancy(user, 'tenancy-1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { houseId: 'house-1', archivedAt: null, available: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(result).toEqual([{ id: 'item-1' }]);
+  });
+
+  it('throws ForbiddenException when ordering is not enabled for the house', async () => {
+    const findFirst = jest.fn().mockResolvedValue({
+      room: { house: { ...house, orderingEnabled: false } },
+    });
+    const svc = build({ tenancy: { findFirst }, catalogItem: { findMany: jest.fn() } }, Tier.PRO);
+
+    const user = { id: 'user-1', role: 'TENANT' as any };
+    await expect(svc.listAvailableForTenancy(user, 'tenancy-1')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('throws NotFoundException when tenancy is not found', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const svc = build({ tenancy: { findFirst } }, Tier.PRO);
+
+    const user = { id: 'user-1', role: 'TENANT' as any };
+    await expect(svc.listAvailableForTenancy(user, 'bad-tenancy')).rejects.toThrow(NotFoundException);
+  });
+
+  it('skips PRO gate for ADMIN users', async () => {
+    const findFirst = jest.fn().mockResolvedValue(tenancy);
+    const findMany = jest.fn().mockResolvedValue([]);
+    const ownerTierMock = jest.fn().mockResolvedValue(Tier.PRO);
+    const svc = new CatalogService(
+      { tenancy: { findFirst }, catalogItem: { findMany } } as unknown as PrismaService,
+      { ownerTier: ownerTierMock } as unknown as SubscriptionService,
+    );
+
+    const user = { id: 'admin-1', role: 'ADMIN' as any };
+    await svc.listAvailableForTenancy(user, 'tenancy-1');
+    // PRO gate should NOT be called for ADMIN
+    expect(ownerTierMock).not.toHaveBeenCalled();
+  });
+});

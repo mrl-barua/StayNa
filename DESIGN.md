@@ -4,7 +4,7 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 
 ## Product scope
 
-- **Audience:** One owner (single account, may manage multiple boarding houses). Tenants join by invitation only — this is a private management tool, not a marketplace or multi-owner SaaS.
+- **Audience** *(updated 2026-06-22 — supersedes the original single-owner framing)*: A **multi-owner SaaS**. Many owners, each provisioned by a super-admin and each managing their own boarding houses under a subscription tier (FREE / STANDARD / PRO — see `PHASE1.md`). Within an account, an owner may still run multiple houses, and that owner's tenants join *their* rooms by invitation only — so it remains a private per-owner management tool, not a marketplace. Self-serve owner signup and an online payment gateway stay out of scope (owners are admin-provisioned; tier payment is offline / admin-tracked) — deferred to Phase 4 (`ASSESSMENT.md` §4).
 - **Platform:** Single Flutter app (phone + tablet) for both roles. After login, the JWT role routes to a tenant shell or an owner shell; shared widgets reused across both.
 - **Backend:** NestJS + PostgreSQL.
 
@@ -30,7 +30,7 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 
 ## UI/UX design rules
 
-1. **Always reference the `/ui-ux-pro-max` skill** (`C:\Users\barua\.claude\skills\ui-ux-pro-max`) before any UI work — designing screens, creating/refactoring widgets, choosing colors/typography/spacing, navigation, animation, or reviewing UI code. Query it with the Flutter stack and follow its priority order (accessibility → touch targets → performance → style → layout → typography/color → animation).
+1. **Always reference the `ui-ux-pro-max` skill** before any UI work — designing screens, creating/refactoring widgets, choosing colors/typography/spacing, navigation, animation, or reviewing UI code. Query it with the Flutter stack and follow its priority order (accessibility → touch targets → performance → style → layout → typography/color → animation).
 2. **Stick to ONE design architecture for the whole app — modeled on Instagram's:**
    - **Flat, content-first minimalism.** No mixing in glassmorphism, neumorphism, or skeuomorphic elements anywhere. Clean white surfaces (with a dark-mode counterpart), thin dividers, generous whitespace; photos (rooms, payment proofs) displayed edge-to-edge as the visual focus.
    - **Bottom tab navigation as the single root structure.** ~4–5 tabs per role shell (e.g. tenant: Home/feed, Bills, Tickets, Notifications, Profile; owner: Dashboard, Rooms, Payments, Tickets, Profile). Every screen lives under a tab; deeper screens push onto that tab's stack. No drawers, no hamburger menus.

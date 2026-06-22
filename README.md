@@ -1,6 +1,6 @@
 # Boarding House Management System
 
-Private boarding house management tool for a single owner and their tenants.
+Multi-owner boarding house management SaaS — admin-provisioned owners on subscription tiers, each managing their own boarding houses and invite-only tenants.
 See [DESIGN.md](DESIGN.md) for the full decision record — all architecture and
 UI rules live there.
 

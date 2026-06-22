@@ -17,11 +17,7 @@ export class CatalogService {
 
   /** Throws ForbiddenException unless the owner is on PRO. */
   async assertOwnerPro(ownerId: string): Promise<void> {
-    // ownerTier is a private method on SubscriptionService; we cast to access it
-    // here so CatalogService can reuse the tier check without duplicating the DB query.
-    const tier: Tier = await (
-      this.subscription as unknown as { ownerTier(id: string): Promise<Tier> }
-    ).ownerTier(ownerId);
+    const tier: Tier = await this.subscription.ownerTier(ownerId);
     if (tier !== Tier.PRO) {
       throw new ForbiddenException(
         'Ordering is a Pro feature. Upgrade to Pro to enable it.',
@@ -75,7 +71,8 @@ export class CatalogService {
       where: { id: itemId },
       data: {
         name: dto.name,
-        price: dto.price !== undefined ? new Prisma.Decimal(dto.price) : undefined,
+        price:
+          dto.price !== undefined ? new Prisma.Decimal(dto.price) : undefined,
         category: dto.category,
         available: dto.available,
       },
@@ -137,7 +134,7 @@ export class CatalogService {
 
   private async assertItemOwned(ownerId: string, itemId: string) {
     const item = await this.prisma.catalogItem.findFirst({
-      where: { id: itemId, house: { ownerId } },
+      where: { id: itemId, archivedAt: null, house: { ownerId } },
       select: { id: true },
     });
     if (!item) throw new NotFoundException('Catalog item not found');

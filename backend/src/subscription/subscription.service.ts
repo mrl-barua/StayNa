@@ -13,7 +13,7 @@ import { isUpgrade } from './tier-sizing';
 export class SubscriptionService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ownerTier(ownerId: string): Promise<Tier> {
+  async ownerTier(ownerId: string): Promise<Tier> {
     const owner = await this.prisma.user.findUniqueOrThrow({
       where: { id: ownerId },
       select: { tier: true },
@@ -126,7 +126,9 @@ export class SubscriptionService {
     const activeHouses = houseUsage.filter((h) => !h.locked).length;
     const overCap =
       isOverCap(activeHouses, caps.houseCap) ||
-      houseUsage.some((h) => !h.locked && isOverCap(h.activeRooms, caps.roomCap));
+      houseUsage.some(
+        (h) => !h.locked && isOverCap(h.activeRooms, caps.roomCap),
+      );
 
     return {
       tier: owner.tier,

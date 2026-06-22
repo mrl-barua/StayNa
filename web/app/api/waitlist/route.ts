@@ -48,6 +48,16 @@ export async function POST(req: Request) {
 
   const lead: Lead = { name, email, houses, message, at: new Date().toISOString() };
 
+  // Best-effort: persist the lead to the StayNa backend. Server-to-server call
+  // (runtime nodejs), so no CORS concern. Must never fail the user request.
+  try {
+    await persist({ name, email, houses, message });
+  } catch (err) {
+    console.error("[waitlist] persist failed:", err);
+  }
+
+  // Best-effort: secondary notification (webhook / Resend / log). Independent
+  // of persistence and likewise never fails the user-facing request.
   try {
     await deliver(lead);
   } catch (err) {
@@ -56,6 +66,19 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: true });
+}
+
+async function persist(lead: Pick<Lead, "name" | "email" | "houses" | "message">): Promise<void> {
+  const apiUrl = process.env.WAITLIST_API_URL;
+  // No backend configured (dev fallback): skip persistence silently.
+  if (!apiUrl) return;
+
+  const res = await fetch(`${apiUrl}/waitlist`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(lead),
+  });
+  if (!res.ok) throw new Error(`backend responded ${res.status}`);
 }
 
 async function deliver(lead: Lead): Promise<void> {

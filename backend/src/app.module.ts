@@ -23,6 +23,7 @@ import { StatementsModule } from './statements/statements.module';
 import { TenanciesModule } from './tenancies/tenancies.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { OrderingModule } from './ordering/ordering.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
@@ -49,6 +50,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     ProfilesModule,
     StatementsModule,
     WaitlistModule,
+    OrderingModule,
   ],
   controllers: [AppController],
   providers: [

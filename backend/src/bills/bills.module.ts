@@ -9,5 +9,6 @@ import { RentBillsCron } from './rent-bills.cron';
   imports: [SubscriptionModule],
   controllers: [BillsController],
   providers: [BillsService, RentBillsCron, DueDateRemindersCron],
+  exports: [BillsService],
 })
 export class BillsModule {}

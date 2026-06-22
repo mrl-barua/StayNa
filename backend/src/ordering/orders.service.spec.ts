@@ -321,6 +321,35 @@ describe('OrdersService.fulfill', () => {
   });
 });
 
+describe('OrdersService.listForTenancy', () => {
+  it('returns orders scoped to the tenancy when the user owns it', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ id: 'order-1' }]);
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'tenancy-1' }),
+      },
+      order: { findMany },
+    };
+    const svc = build(prisma);
+    const result = await svc.listForTenancy(TENANT, 'tenancy-1');
+    expect(result).toEqual([{ id: 'order-1' }]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { tenancyId: 'tenancy-1' } }),
+    );
+  });
+
+  it('404s when the tenancy does not belong to the user (foreign tenancy)', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(null) },
+      order: { findMany: jest.fn() },
+    };
+    const svc = build(prisma);
+    await expect(svc.listForTenancy(TENANT, 'other-tenancy')).rejects.toThrow(
+      /tenancy not found/i,
+    );
+  });
+});
+
 describe('OrdersService.cancel', () => {
   const OWNER = { id: 'owner-1', role: Role.OWNER };
 

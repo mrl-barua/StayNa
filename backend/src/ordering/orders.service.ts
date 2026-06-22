@@ -243,6 +243,29 @@ export class OrdersService {
     });
   }
 
+  /** Owner: orders for one of their houses, newest first, with lines + bill status. */
+  async listForHouse(ownerId: string, houseId: string) {
+    return this.prisma.order.findMany({
+      where: { tenancy: { room: { house: { id: houseId, ownerId } } } },
+      orderBy: { createdAt: 'desc' },
+      include: { lines: true, bill: { select: { id: true } } },
+    });
+  }
+
+  /** Tenant: their own orders for a tenancy, with lines + bill id (for the Pay deep-link). */
+  async listForTenancy(user: AuthUser, tenancyId: string) {
+    const tenancy = await this.prisma.tenancy.findFirst({
+      where: { id: tenancyId, userId: user.id },
+      select: { id: true },
+    });
+    if (!tenancy) throw new NotFoundException('Tenancy not found');
+    return this.prisma.order.findMany({
+      where: { tenancyId },
+      orderBy: { createdAt: 'desc' },
+      include: { lines: true, bill: { select: { id: true } } },
+    });
+  }
+
   /** Loads an order the owner owns (via house), with lines + tenant user id. */
   private async assertOwnedOrder(ownerId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({

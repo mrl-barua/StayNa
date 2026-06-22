@@ -1,9 +1,10 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role, Tier } from '@prisma/client';
+import { Prisma, Tier } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -46,11 +47,15 @@ export class CatalogService {
   ) {
     await this.assertOwnerPro(ownerId);
     await this.assertHouseOwned(ownerId, houseId);
+    const decimalPrice = new Prisma.Decimal(dto.price);
+    if (decimalPrice.lte(0)) {
+      throw new BadRequestException('Price must be greater than zero.');
+    }
     return this.prisma.catalogItem.create({
       data: {
         houseId,
         name: dto.name,
-        price: new Prisma.Decimal(dto.price),
+        price: decimalPrice,
         category: dto.category,
       },
     });
@@ -67,12 +72,18 @@ export class CatalogService {
     },
   ) {
     await this.assertItemOwned(ownerId, itemId);
+    let decimalPrice: Prisma.Decimal | undefined;
+    if (dto.price !== undefined) {
+      decimalPrice = new Prisma.Decimal(dto.price);
+      if (decimalPrice.lte(0)) {
+        throw new BadRequestException('Price must be greater than zero.');
+      }
+    }
     return this.prisma.catalogItem.update({
       where: { id: itemId },
       data: {
         name: dto.name,
-        price:
-          dto.price !== undefined ? new Prisma.Decimal(dto.price) : undefined,
+        price: decimalPrice,
         category: dto.category,
         available: dto.available,
       },
@@ -97,11 +108,11 @@ export class CatalogService {
   }
 
   async listAvailableForTenancy(user: AuthUser, tenancyId: string) {
+    // Only tenants reach this endpoint (controller enforces Role.TENANT).
+    // Admin ordering API access is deferred to a later phase along with
+    // admin-web ordering (out of scope v1); admins support via admin-web.
     const tenancy = await this.prisma.tenancy.findFirst({
-      where: {
-        id: tenancyId,
-        ...(user.role === Role.TENANT ? { userId: user.id } : {}),
-      },
+      where: { id: tenancyId, userId: user.id },
       select: {
         room: {
           select: {
@@ -114,7 +125,7 @@ export class CatalogService {
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
     const house = tenancy.room.house;
-    if (user.role !== Role.ADMIN) await this.assertOwnerPro(house.ownerId);
+    await this.assertOwnerPro(house.ownerId);
     if (!house.orderingEnabled) {
       throw new ForbiddenException('Ordering is not enabled for this house.');
     }

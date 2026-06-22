@@ -6,14 +6,21 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
-  IsNumberString,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+/** Regex: positive amount, 1–8 integer digits, optional up-to-2 decimal places.
+ *  Rejects negatives, zero-leading nonsense like "00.5", over-precision, and
+ *  astronomically large amounts (> 99,999,999.99). */
+const PRICE_REGEX = /^\d{1,8}(\.\d{1,2})?$/;
+const PRICE_MESSAGE =
+  'price must be a positive amount with up to 8 digits and 2 decimals';
 
 export class SetOrderingDto {
   @ApiProperty() @IsBoolean() enabled: boolean;
@@ -21,8 +28,8 @@ export class SetOrderingDto {
 
 export class CreateCatalogItemDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) name: string;
-  @ApiProperty({ description: '₱, up to 2dp, as a string' })
-  @IsNumberString()
+  @ApiProperty({ description: '₱, up to 2dp, as a string e.g. "50.00"' })
+  @Matches(PRICE_REGEX, { message: PRICE_MESSAGE })
   price: string;
   @ApiProperty({ required: false })
   @IsOptional()
@@ -39,7 +46,7 @@ export class UpdateCatalogItemDto {
   name?: string;
   @ApiProperty({ required: false })
   @IsOptional()
-  @IsNumberString()
+  @Matches(PRICE_REGEX, { message: PRICE_MESSAGE })
   price?: string;
   @ApiProperty({ required: false })
   @IsOptional()

@@ -8,6 +8,7 @@ import {
 import { OrderStatus, Prisma, Role, TenancyStatus } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { BillsService } from '../bills/bills.service';
+import { VoidBillDto } from '../bills/dto/bills.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -226,9 +227,8 @@ export class OrdersService {
     } else if (order.status === OrderStatus.CONFIRMED && isOwner) {
       // Owner cancels after confirmation → void the linked bill.
       if (order.bill) {
-        await this.bills.voidBill(user.id, order.bill.id, {
-          reason: 'Order cancelled by owner',
-        });
+        const voidDto: VoidBillDto = { reason: 'Order cancelled by owner' };
+        await this.bills.voidBill(user.id, order.bill.id, voidDto);
       }
     } else {
       throw new ConflictException(

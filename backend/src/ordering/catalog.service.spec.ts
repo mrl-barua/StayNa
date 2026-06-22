@@ -1,5 +1,9 @@
 // catalog.service.spec.ts
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, Role, Tier } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -104,6 +108,17 @@ describe('CatalogService.createItem', () => {
       svc.createItem('owner-1', 'no-house', { name: 'X', price: '1' }),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('throws BadRequestException when price is "0" (zero not allowed)', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'house-1' });
+    const svc = build(
+      { boardingHouse: { findFirst }, catalogItem: { create: jest.fn() } },
+      Tier.PRO,
+    );
+    await expect(
+      svc.createItem('owner-1', 'house-1', { name: 'X', price: '0' }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });
 
 describe('CatalogService.updateItem', () => {
@@ -153,6 +168,17 @@ describe('CatalogService.updateItem', () => {
     await expect(
       svc.updateItem('owner-1', 'archived-item-id', { available: true }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('throws BadRequestException when price is "0" (zero not allowed)', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'item-1' });
+    const svc = build(
+      { catalogItem: { findFirst, update: jest.fn() } },
+      Tier.PRO,
+    );
+    await expect(
+      svc.updateItem('owner-1', 'item-1', { price: '0' }),
+    ).rejects.toThrow(BadRequestException);
   });
 });
 
@@ -223,6 +249,10 @@ describe('CatalogService.listAvailableForTenancy', () => {
     const user = { id: 'user-1', role: Role.TENANT };
     const result = await svc.listAvailableForTenancy(user, 'tenancy-1');
 
+    // tenancy lookup always scopes to the caller's userId (admin API deferred to later phase)
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'tenancy-1', userId: 'user-1' } }),
+    );
     expect(findMany).toHaveBeenCalledWith({
       where: { houseId: 'house-1', archivedAt: null, available: true },
       orderBy: { createdAt: 'asc' },
@@ -255,21 +285,19 @@ describe('CatalogService.listAvailableForTenancy', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('skips PRO gate for ADMIN users', async () => {
+  // Admin ordering API access is deferred to a later phase along with admin-web
+  // ordering (out of scope v1). The admin-bypass test has been removed; admins
+  // support via admin-web and the existing bills drill-down.
+  it('throws ForbiddenException when owner is not PRO (even with valid tenancy)', async () => {
     const findFirst = jest.fn().mockResolvedValue(tenancy);
-    const findMany = jest.fn().mockResolvedValue([]);
-    const ownerTierMock = jest.fn().mockResolvedValue(Tier.PRO);
-    const svc = new CatalogService(
-      {
-        tenancy: { findFirst },
-        catalogItem: { findMany },
-      } as unknown as PrismaService,
-      { ownerTier: ownerTierMock } as unknown as SubscriptionService,
+    const svc = build(
+      { tenancy: { findFirst }, catalogItem: { findMany: jest.fn() } },
+      Tier.STANDARD,
     );
 
-    const user = { id: 'admin-1', role: Role.ADMIN };
-    await svc.listAvailableForTenancy(user, 'tenancy-1');
-    // PRO gate should NOT be called for ADMIN
-    expect(ownerTierMock).not.toHaveBeenCalled();
+    const user = { id: 'user-1', role: Role.TENANT };
+    await expect(
+      svc.listAvailableForTenancy(user, 'tenancy-1'),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

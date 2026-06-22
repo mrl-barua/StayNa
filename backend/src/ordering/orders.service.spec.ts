@@ -426,4 +426,32 @@ describe('OrdersService.cancel', () => {
       expect.objectContaining({ reason: expect.any(String) }),
     );
   });
+
+  it('lets the owner cancel their own PENDING order — status CANCELLED, voidBill NOT called', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+    const voidBill = jest.fn();
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.PENDING,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: null, // no bill yet for a PENDING order
+        }),
+        update,
+      },
+    };
+    const svc = build(prisma, { voidBill });
+    await svc.cancel(OWNER, 'order-1');
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    );
+    // No bill exists for a pending order — voidBill must NOT be called
+    expect(voidBill).not.toHaveBeenCalled();
+  });
 });

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../application/auth_controller.dart';
 
@@ -106,9 +107,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
                       onChanged: _clearError,
-                      validator: (v) => v == null || !v.contains('@')
-                          ? 'Enter a valid email address'
-                          : null,
+                      validator: emailValidator,
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(

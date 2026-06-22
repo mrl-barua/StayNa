@@ -1,5 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/widgets/auth_image.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_user.dart';
 
@@ -44,6 +45,7 @@ class AuthController extends _$AuthController {
   Future<void> logout() async {
     await ref.read(authRepositoryProvider).logout();
     state = const AsyncData(null);
+    _purgeAccountScopedCaches();
   }
 
   /// Drops local auth state without a server round-trip. Used by the API client
@@ -51,6 +53,18 @@ class AuthController extends _$AuthController {
   /// router redirects to login. Unlike [logout], it does not call the server.
   void signOutLocally() {
     state = const AsyncData(null);
+    _purgeAccountScopedCaches();
+  }
+
+  /// Drops session-scoped caches so no previous user's data can be read after a
+  /// sign-out. The account data providers (rooms/bills/tickets/payments/etc.)
+  /// are all `autoDispose` and re-fetch on the next watch, but the
+  /// auth-protected image bytes are keyed by path and could otherwise serve a
+  /// previous user's decoded bytes from cache while still watched — so we
+  /// explicitly invalidate that cache here. (`AuthController` itself is
+  /// `keepAlive`, hence the manual purge rather than relying on disposal.)
+  void _purgeAccountScopedCaches() {
+    ref.invalidate(authImageBytesProvider);
   }
 
   /// Re-fetches /auth/me so UI bound to the current user (name, phone,

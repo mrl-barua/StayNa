@@ -24,15 +24,28 @@ class FakeAuthController extends AuthController {
   }
 }
 
-/// Builds a container whose `dioProvider` Dio uses [adapter], and whose
-/// `authControllerProvider` is the returned [FakeAuthController].
-({ProviderContainer container, FakeAuthController auth, Dio dio}) _harness(
-  FakeAdapter adapter,
-) {
+/// Builds a container whose `dioProvider` Dio uses [adapter], whose
+/// `authControllerProvider` is the returned [FakeAuthController], and whose
+/// `refreshDioProvider` (the `/auth/refresh` transport) uses [refreshAdapter]
+/// when supplied — so refresh behavior + callCount are assertable without the
+/// network.
+({
+  ProviderContainer container,
+  FakeAuthController auth,
+  Dio dio,
+  FakeAdapter? refresh,
+}) _harness(
+  FakeAdapter adapter, {
+  FakeAdapter? refreshAdapter,
+}) {
   final auth = FakeAuthController();
   final container = ProviderContainer(
     overrides: [
       authControllerProvider.overrideWith(() => auth),
+      if (refreshAdapter != null)
+        refreshDioProvider.overrideWith(
+          (ref) => dioWithAdapter(refreshAdapter),
+        ),
     ],
   );
   addTearDown(container.dispose);
@@ -40,7 +53,7 @@ class FakeAuthController extends AuthController {
   // swap only its transport for the fake adapter.
   final dio = container.read(dioProvider);
   dio.httpClientAdapter = adapter;
-  return (container: container, auth: auth, dio: dio);
+  return (container: container, auth: auth, dio: dio, refresh: refreshAdapter);
 }
 
 /// Runs [action] and returns the thrown error (not rethrowing), so concurrent
@@ -164,23 +177,16 @@ void main() {
 
       expect(results[0], isA<DioException>());
       expect(results[1], isA<DioException>());
-      // Fail-safe guarantees that DO hold: the user is signed out and tokens
-      // are cleared.
-      expect(h.auth.signOutCount, greaterThanOrEqualTo(1));
+      // Fail-safe guarantees: the user is signed out and tokens are cleared.
       expect(storage.store.containsKey('access_token'), isFalse);
       expect(storage.store.containsKey('refresh_token'), isFalse);
 
-      // FINDING (deferred to Phase 2.3): the `_refreshing` single-flight guard
-      // does NOT dedup on the no-refresh-token path — concurrent 401s call
-      // `signOutLocally()` once *per* request (observed: 2), because each
-      // request's `onError` completes `_tryRefresh()` and resets `_refreshing`
-      // before the next enters the critical section. `AuthInterceptor` extends
-      // the plain `Interceptor` (not Dio's `QueuedInterceptor`), so error
-      // handling isn't serialized. Sign-out is idempotent (sets AsyncData(null))
-      // so this is benign today, but a real refresh on this path would fire N
-      // refreshes. Fixing requires a production seam (e.g. QueuedInterceptor or
-      // guarding `_signOut`), out of scope for tests-only 2.2.
-      expect(h.auth.signOutCount, lessThanOrEqualTo(2));
+      // Single-flight (fixed in Phase 2.3): `AuthInterceptor` now extends Dio's
+      // `QueuedInterceptor`, so `onError` is serialized. The first request's
+      // sign-out latches `_signedOut`, and the second queued 401 short-circuits
+      // — so `signOutLocally()` fires EXACTLY once across N concurrent 401s
+      // (was observed as 2 with the plain `Interceptor` before the fix).
+      expect(h.auth.signOutCount, equals(1));
     });
 
     test('a single no-refresh-token 401 clears tokens and signs out', () async {
@@ -193,6 +199,135 @@ void main() {
 
       expect(h.auth.signOutCount, 1);
       expect(storage.store.containsKey('access_token'), isFalse);
+    });
+  });
+
+  group('refresh-and-retry (via refreshDioProvider seam)', () {
+    test('happy path: 401 → refresh 200 → retry succeeds with new token',
+        () async {
+      storage.store['access_token'] = 'old-access';
+      storage.store['refresh_token'] = 'good-refresh';
+
+      // First call 401s; the retry (marked `retried`) returns 200.
+      var dataCalls = 0;
+      final adapter = FakeAdapter()
+        ..matcher((options) {
+          if (options.path != '/data') return null;
+          dataCalls++;
+          return options.extra['retried'] == true
+              ? const FakeResponse(json: {'ok': true})
+              : const FakeResponse(statusCode: 401, json: {'message': 'no'});
+        });
+      final refreshAdapter = FakeAdapter()
+        ..on('POST', '/auth/refresh', json: {
+          'accessToken': 'new-access',
+          'refreshToken': 'new-refresh',
+        });
+      final h = _harness(adapter, refreshAdapter: refreshAdapter);
+
+      final response = await h.dio.get('/data');
+
+      expect(response.statusCode, 200);
+      expect(response.data, {'ok': true});
+      // Refresh fired exactly once; the original request was tried twice.
+      expect(refreshAdapter.callCount, 1);
+      expect(dataCalls, 2);
+      // New tokens persisted.
+      expect(storage.store['access_token'], 'new-access');
+      expect(storage.store['refresh_token'], 'new-refresh');
+      // The retry carried the refreshed bearer token.
+      expect(
+        adapter.lastRequest.headers['Authorization'],
+        'Bearer new-access',
+      );
+      // Happy path → no sign-out.
+      expect(h.auth.signOutCount, 0);
+    });
+
+    test('4xx refresh: clears tokens and signs out exactly once', () async {
+      storage.store['access_token'] = 'old-access';
+      storage.store['refresh_token'] = 'stale-refresh';
+      final adapter = FakeAdapter()
+        ..on('GET', '/data', statusCode: 401, json: {'message': 'no'});
+      final refreshAdapter = FakeAdapter()
+        ..on('POST', '/auth/refresh',
+            statusCode: 401, json: {'message': 'invalid refresh'});
+      final h = _harness(adapter, refreshAdapter: refreshAdapter);
+
+      await expectLater(h.dio.get('/data'), throwsA(isA<DioException>()));
+
+      expect(refreshAdapter.callCount, 1);
+      expect(h.auth.signOutCount, 1);
+      // 4xx refresh → session over → tokens cleared.
+      expect(storage.store.containsKey('access_token'), isFalse);
+      expect(storage.store.containsKey('refresh_token'), isFalse);
+    });
+
+    test('5xx refresh: KEEPS tokens, no sign-out, original 401 propagates',
+        () async {
+      storage.store['access_token'] = 'old-access';
+      storage.store['refresh_token'] = 'good-refresh';
+      final adapter = FakeAdapter()
+        ..on('GET', '/data', statusCode: 401, json: {'message': 'no'});
+      final refreshAdapter = FakeAdapter()
+        ..on('POST', '/auth/refresh',
+            statusCode: 503, json: {'message': 'upstream down'});
+      final h = _harness(adapter, refreshAdapter: refreshAdapter);
+
+      await expectLater(
+        h.dio.get('/data'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'statusCode',
+            401,
+          ),
+        ),
+      );
+
+      expect(refreshAdapter.callCount, 1);
+      // FAIL-SAFE: a transient 5xx must NOT discard the session.
+      expect(h.auth.signOutCount, 0);
+      expect(storage.store['access_token'], 'old-access');
+      expect(storage.store['refresh_token'], 'good-refresh');
+    });
+
+    test('concurrent dedup: two 401s with a valid refresh → refresh fires once',
+        () async {
+      storage.store['access_token'] = 'old-access';
+      storage.store['refresh_token'] = 'good-refresh';
+
+      // Both protected GETs 401 first, then succeed once retried.
+      FakeResponse? protectedRoute(RequestOptions options, String path) {
+        if (options.path != path) return null;
+        return options.extra['retried'] == true
+            ? const FakeResponse(json: {'ok': true})
+            : const FakeResponse(statusCode: 401, json: {'message': 'no'});
+      }
+
+      final adapter = FakeAdapter()
+        ..matcher((o) => protectedRoute(o, '/a'))
+        ..matcher((o) => protectedRoute(o, '/b'));
+      final refreshAdapter = FakeAdapter()
+        ..on('POST', '/auth/refresh', json: {
+          'accessToken': 'new-access',
+          'refreshToken': 'new-refresh',
+        });
+      final h = _harness(adapter, refreshAdapter: refreshAdapter);
+
+      final results = await Future.wait([
+        _capture(() => h.dio.get('/a')),
+        _capture(() => h.dio.get('/b')),
+      ]);
+
+      // Both originals resolved (Response, not a thrown DioException).
+      expect(results[0], isA<Response<dynamic>>());
+      expect(results[1], isA<Response<dynamic>>());
+      // QueuedInterceptor serialized onError → the refresh fired exactly once;
+      // the second request saw the freshly stored token and retried directly.
+      expect(refreshAdapter.callCount, 1);
+      expect(h.auth.signOutCount, 0);
+      expect(storage.store['access_token'], 'new-access');
     });
   });
 }

@@ -52,13 +52,30 @@ final dioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
+/// A bare Dio used ONLY by [AuthInterceptor] to call `/auth/refresh`. It must
+/// have no [AuthInterceptor] of its own (else a 401 during refresh would
+/// recurse). Pulled from a provider so tests can override the transport (swap
+/// the adapter) and exercise the refresh happy-path / 4xx / 5xx branches.
+final refreshDioProvider = Provider<Dio>(
+  (ref) => Dio(BaseOptions(baseUrl: apiBaseUrl)),
+);
+
 /// Attaches the access token and, on 401, attempts a single refresh-and-retry.
-class AuthInterceptor extends Interceptor {
+///
+/// Extends [QueuedInterceptor] (not the plain [Interceptor]) so `onError` is
+/// serialized: when N requests 401 concurrently, the first runs the refresh and
+/// the rest wait, then retry with the freshly stored token — the refresh fires
+/// exactly once.
+class AuthInterceptor extends QueuedInterceptor {
   AuthInterceptor(this._ref, this._dio);
 
   final Ref _ref;
   final Dio _dio;
-  Future<bool>? _refreshing;
+
+  /// Set once the session has been terminated (no refresh token, or the refresh
+  /// itself 4xx'd). Subsequent queued 401s then short-circuit so the sign-out
+  /// fires exactly once instead of once per concurrent request.
+  bool _signedOut = false;
 
   @override
   Future<void> onRequest(
@@ -68,6 +85,9 @@ class AuthInterceptor extends Interceptor {
     final token = await _ref.read(tokenStoreProvider).accessToken;
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
+      // A fresh token means a (re-)login happened — clear the sign-out latch so
+      // the next 401 can refresh again.
+      _signedOut = false;
     }
     handler.next(options);
   }
@@ -83,18 +103,31 @@ class AuthInterceptor extends Interceptor {
         err.requestOptions.path.startsWith('/auth/register');
     if (err.response?.statusCode != 401 ||
         isAuthCall ||
+        _signedOut ||
         err.requestOptions.extra['retried'] == true) {
       return handler.next(err);
     }
 
-    _refreshing ??= _tryRefresh();
-    final refreshed = await _refreshing!;
-    _refreshing = null;
+    final store = _ref.read(tokenStoreProvider);
 
-    if (!refreshed) return handler.next(err);
+    // QueuedInterceptor serializes onError, so by the time a later request gets
+    // here a previous one may have ALREADY refreshed the token. If the access
+    // token in storage differs from the (stale) one this request sent, the
+    // refresh already happened — retry directly instead of refreshing again.
+    // This keeps the refresh single-flight (callCount == 1) even though the
+    // queue runs each onError to completion in turn.
+    final sentToken = _bearerOf(err.requestOptions.headers['Authorization']);
+    final currentToken = await store.accessToken;
+    final alreadyRefreshed =
+        currentToken != null && currentToken != sentToken;
+
+    if (!alreadyRefreshed) {
+      final refreshed = await _tryRefresh();
+      if (!refreshed) return handler.next(err);
+    }
 
     final options = err.requestOptions..extra['retried'] = true;
-    final token = await _ref.read(tokenStoreProvider).accessToken;
+    final token = await store.accessToken;
     options.headers['Authorization'] = 'Bearer $token';
     try {
       final response = await _dio.fetch(options);
@@ -102,6 +135,13 @@ class AuthInterceptor extends Interceptor {
     } on DioException catch (e) {
       handler.next(e);
     }
+  }
+
+  /// Extracts the raw token from a `Bearer <token>` header value (null-safe).
+  String? _bearerOf(Object? header) {
+    if (header is! String) return null;
+    const prefix = 'Bearer ';
+    return header.startsWith(prefix) ? header.substring(prefix.length) : header;
   }
 
   Future<bool> _tryRefresh() async {
@@ -114,7 +154,7 @@ class AuthInterceptor extends Interceptor {
       return false;
     }
     try {
-      final response = await Dio(BaseOptions(baseUrl: apiBaseUrl)).post(
+      final response = await _ref.read(refreshDioProvider).post(
         '/auth/refresh',
         data: {'refreshToken': refresh},
       );
@@ -142,7 +182,10 @@ class AuthInterceptor extends Interceptor {
   }
 
   /// Drops local auth state (no server call) so the router redirects to login.
+  /// Latches [_signedOut] so any other queued 401s short-circuit and the
+  /// sign-out fires exactly once.
   void _signOut() {
+    _signedOut = true;
     _ref.read(authControllerProvider.notifier).signOutLocally();
   }
 }

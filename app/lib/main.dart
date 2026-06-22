@@ -48,11 +48,20 @@ class BoardingHouseApp extends ConsumerWidget {
       // originate a bubble reveal from the tap point. Translucent so it never
       // consumes the gesture. Wrapped by the notification refresher so the
       // unread badge/list stay fresh on resume + a slow poll (push bridge).
-      builder: (context, child) => NotificationLifecycleRefresher(
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (event) => TapOrigin.last = event.position,
-          child: child ?? const SizedBox.shrink(),
+      //
+      // Clamp app-wide text scaling to [1.0, 1.3]× so an extreme OS font size
+      // can't overflow layouts (the design's fixed-height bars, badges, and
+      // single-line labels). Reads the MediaQuery the MaterialApp provides, so
+      // it must wrap (be a child of) that — hence it sits inside `builder`.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 1.0,
+        maxScaleFactor: 1.3,
+        child: NotificationLifecycleRefresher(
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (event) => TapOrigin.last = event.position,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
     );

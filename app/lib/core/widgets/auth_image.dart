@@ -10,11 +10,19 @@ import 'skeleton.dart';
 
 /// Private images (payment proofs) are served behind auth, so
 /// CachedNetworkImage cannot load them; fetch the bytes through Dio (which
-/// attaches and refreshes the token) and cache them for the session.
+/// attaches and refreshes the token).
+///
+/// `autoDispose`: the decoded bytes are freed as soon as no widget watches the
+/// image, instead of being held for the whole session. This avoids unbounded
+/// memory growth on long proof lists and removes a cross-user leak vector (the
+/// previous user's image bytes lingering after a sign-out).
 final authImageBytesProvider =
-    FutureProvider.family<Uint8List, String>((ref, path) async {
+    FutureProvider.autoDispose.family<Uint8List, String>((ref, path) async {
+  // URL-encode each path segment but keep the `/` separators, so a path like
+  // `proofs/2026 06/a b.jpg` is transmitted safely without corrupting the route.
+  final safePath = path.split('/').map(Uri.encodeComponent).join('/');
   final response = await ref.watch(dioProvider).get<List<int>>(
-        '/files/$path',
+        '/files/$safePath',
         options: Options(responseType: ResponseType.bytes),
       );
   return Uint8List.fromList(response.data ?? const []);

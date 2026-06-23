@@ -1,0 +1,215 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formats.dart';
+import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/skeleton.dart';
+import '../application/ordering_providers.dart';
+import '../data/ordering_repository.dart';
+import '../domain/models.dart';
+
+class TenantCatalogScreen extends ConsumerWidget {
+  const TenantCatalogScreen({required this.tenancyId, super.key});
+  final String tenancyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(tenantCatalogProvider(tenancyId));
+    final cart = ref.watch(orderCartProvider(tenancyId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Order')),
+      bottomNavigationBar: cart.isEmpty
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton(
+                  onPressed: () => _openCart(context, ref),
+                  child: Text(
+                      'Review · ${cart.count} item(s) · ${formatPeso(cart.total)}'),
+                ),
+              ),
+            ),
+      body: catalog.when(
+        loading: () => const SkeletonList(rows: 5),
+        error: (e, _) => ErrorRetryView(
+          error: e,
+          onRetry: () => ref.invalidate(tenantCatalogProvider(tenancyId)),
+        ),
+        data: (items) => items.isEmpty
+            ? const EmptyStateView(
+                icon: Icons.shopping_bag_outlined,
+                title: 'Nothing available',
+                message: "Your landlord hasn't listed any items yet.")
+            : RefreshIndicator(
+                onRefresh: () =>
+                    ref.refresh(tenantCatalogProvider(tenancyId).future),
+                child: ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) =>
+                      _CatalogRow(tenancyId: tenancyId, item: items[i]),
+                ),
+              ),
+      ),
+    );
+  }
+
+  void _openCart(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _CartSheet(tenancyId: tenancyId),
+    );
+  }
+}
+
+class _CatalogRow extends ConsumerWidget {
+  const _CatalogRow({required this.tenancyId, required this.item});
+  final String tenancyId;
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cart = ref.watch(orderCartProvider(tenancyId));
+    final qty = cart.items[item] ?? 0;
+    final notifier = ref.read(orderCartProvider(tenancyId).notifier);
+    return ListTile(
+      title: Text(item.name),
+      subtitle: Text(
+        formatPeso(item.price),
+        style: TextStyle(color: context.colors.textSecondary),
+      ),
+      trailing: qty == 0
+          ? OutlinedButton(
+              onPressed: item.available ? () => notifier.add(item) : null,
+              child: const Text('Add'),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => notifier.decrement(item),
+                  icon: const Icon(Icons.remove),
+                ),
+                Text('$qty'),
+                IconButton(
+                  onPressed: () => notifier.add(item),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _CartSheet extends ConsumerStatefulWidget {
+  const _CartSheet({required this.tenancyId});
+  final String tenancyId;
+
+  @override
+  ConsumerState<_CartSheet> createState() => _CartSheetState();
+}
+
+class _CartSheetState extends ConsumerState<_CartSheet> {
+  final _note = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _place() async {
+    final notifier = ref.read(orderCartProvider(widget.tenancyId).notifier);
+    final cart = ref.read(orderCartProvider(widget.tenancyId));
+    setState(() => _busy = true);
+    try {
+      await ref.read(orderingRepositoryProvider).placeOrder(
+            widget.tenancyId,
+            lines: cart.lines,
+            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          );
+      if (!mounted) return;
+      notifier.clear();
+      ref.invalidate(tenantOrdersProvider(widget.tenancyId));
+      Navigator.pop(context);
+      context.push('/t/home/orders', extra: widget.tenancyId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = ref.watch(orderCartProvider(widget.tenancyId));
+    final notifier = ref.read(orderCartProvider(widget.tenancyId).notifier);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your order',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          for (final e in cart.items.entries)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: Text('${e.value}× ${e.key.name}')),
+                Text(formatPeso(e.key.price * e.value)),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => notifier.decrement(e.key),
+                ),
+              ],
+            ),
+          const Divider(),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'Total ${formatPeso(cart.total)}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextField(
+            controller: _note,
+            maxLength: 280,
+            decoration: const InputDecoration(labelText: 'Note (optional)'),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: (_busy || cart.isEmpty) ? null : _place,
+              child: _busy
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Place order'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

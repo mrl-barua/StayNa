@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formats.dart';
+import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/skeleton.dart';
+import '../application/reports_providers.dart';
+import '../domain/models.dart';
+
+const _bucketLabels = ['0–30', '31–60', '61–90', '90+'];
+
+List<double> _row(BucketTotals b) => [b.b1_30, b.b31_60, b.b61_90, b.b90];
+
+class ArrearsAgingScreen extends ConsumerWidget {
+  const ArrearsAgingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(arrearsReportProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Arrears aging')),
+      body: report.when(
+        loading: () => const SkeletonList(rows: 5),
+        error: (e, _) => ErrorRetryView(
+          error: e,
+          onRetry: () => ref.invalidate(arrearsReportProvider),
+        ),
+        data: (r) => r.isEmpty
+            ? const EmptyStateView(
+                icon: Icons.verified_outlined,
+                title: 'No arrears',
+                message: "Everyone's paid up — no overdue balances.",
+              )
+            : RefreshIndicator(
+                onRefresh: () => ref.refresh(arrearsReportProvider.future),
+                child: ListView(
+                  children: [
+                    _TotalsHeader(byBucket: r.byBucket, total: r.total),
+                    for (final h in r.houses) _HouseTile(house: h),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _TotalsHeader extends StatelessWidget {
+  const _TotalsHeader({required this.byBucket, required this.total});
+  final BucketTotals byBucket;
+  final double total;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final vals = _row(byBucket);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Total overdue ${formatPeso(total)}',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < 4; i++)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        _bucketLabels[i],
+                        style: TextStyle(
+                            color: colors.textSecondary, fontSize: 12),
+                      ),
+                      Text(
+                        formatPeso(vals[i]),
+                        style: TextStyle(
+                          color: i == 3 && vals[i] > 0
+                              ? colors.danger
+                              : colors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HouseTile extends StatelessWidget {
+  const _HouseTile({required this.house});
+  final ArrearsHouse house;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExpansionTile(
+      title: Text(
+        house.houseName,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text('Overdue ${formatPeso(house.total)}'),
+      children: [for (final t in house.tenants) _TenantTile(tenant: t)],
+    );
+  }
+}
+
+class _TenantTile extends StatelessWidget {
+  const _TenantTile({required this.tenant});
+  final ArrearsTenant tenant;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.only(left: 32, right: 16),
+      title: Row(
+        children: [
+          Expanded(child: Text(tenant.tenantName ?? 'Unclaimed tenancy')),
+          if (tenant.movedOut)
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: colors.textSecondary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Moved out',
+                style:
+                    TextStyle(fontSize: 11, color: colors.textSecondary),
+              ),
+            ),
+        ],
+      ),
+      subtitle: Text('Owes ${formatPeso(tenant.total)}'),
+      children: [
+        for (final b in tenant.bills)
+          ListTile(
+            contentPadding:
+                const EdgeInsets.only(left: 48, right: 16),
+            title: Text('${b.type} · due ${formatDate(b.dueDate)}'),
+            subtitle: Text(
+              '${b.daysPastDue} days overdue',
+              style: TextStyle(
+                color: b.bucket == 'b90'
+                    ? colors.danger
+                    : colors.textSecondary,
+              ),
+            ),
+            trailing: Text(
+              formatPeso(b.remaining),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            onTap: () => context.push('/o/bills/bill/${b.billId}'),
+          ),
+      ],
+    );
+  }
+}

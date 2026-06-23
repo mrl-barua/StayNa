@@ -128,6 +128,36 @@ describe('TenanciesService write-guard wiring', () => {
     expect(subscription.assertRoomUnlocked).toHaveBeenCalledWith(ROOM_ID);
   });
 
+  it('me() propagates orderingEnabled from the house to the room shape', async () => {
+    const USER_ID = 'user-uuid';
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          userId: USER_ID,
+          status: TenancyStatus.ACTIVE,
+          room: {
+            id: ROOM_ID,
+            name: 'Room 1',
+            house: {
+              name: 'Casa',
+              address: '123 St',
+              ownerId: OWNER_ID,
+              orderingEnabled: true,
+            },
+            items: [],
+            _count: { tenancies: 1 },
+          },
+        }),
+      },
+    };
+    const svc = await buildService(prisma, {}, { assertRoomUnlocked: jest.fn() });
+    const result = await svc.me(USER_ID);
+    expect(result.room.orderingEnabled).toBe(true);
+    // ownerId must NOT be leaked in the room shape
+    expect((result.room as Record<string, unknown>).ownerId).toBeUndefined();
+  });
+
   it('archive() is EXEMPT — does NOT call assertRoomUnlocked', async () => {
     const tx = {
       inviteCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },

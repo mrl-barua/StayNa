@@ -205,7 +205,7 @@ export class TenanciesService {
       include: {
         room: {
           include: {
-            house: { select: { name: true, address: true, ownerId: true } },
+            house: { select: { name: true, address: true, ownerId: true, orderingEnabled: true } },
             items: { orderBy: { createdAt: 'asc' } },
             _count: { select: { tenancies: { where: OCCUPYING } } },
           },
@@ -227,6 +227,7 @@ export class TenanciesService {
         ...roomRest,
         houseName: house.name,
         houseAddress: house.address,
+        orderingEnabled: house.orderingEnabled,
         occupied: _count.tenancies,
       },
       branding,

@@ -78,6 +78,13 @@ class _OwnerOrderCard extends ConsumerStatefulWidget {
 
 class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   bool _busy = false;
+  final _declineController = TextEditingController();
+
+  @override
+  void dispose() {
+    _declineController.dispose();
+    super.dispose();
+  }
 
   Future<void> _run(Future<Order> Function(OrderingRepository) action) async {
     setState(() => _busy = true);
@@ -119,13 +126,13 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   }
 
   Future<void> _decline() async {
-    final controller = TextEditingController();
+    _declineController.clear();
     final reason = await showDialog<String?>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Decline order?'),
         content: TextField(
-          controller: controller,
+          controller: _declineController,
           maxLength: 280,
           decoration:
               const InputDecoration(labelText: 'Reason (optional)'),
@@ -135,13 +142,14 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel')),
           TextButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            onPressed: () => Navigator.pop(ctx, _declineController.text.trim()),
             style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
             child: const Text('Decline'),
           ),
         ],
       ),
     );
+    if (!mounted) return;
     if (reason == null) return; // dismissed
     await _run((r) => r.decline(widget.order.id,
         reason: reason.isEmpty ? null : reason));
@@ -201,12 +209,12 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
         OrderStatus.pending => [
             FilledButton(
               onPressed: () async {
-                if (await _confirmDialog(
+                final ok = await _confirmDialog(
                     'Confirm order?',
                     'A bill for ${formatPeso(o.total)} will be created for the tenant.',
-                    'Confirm')) {
-                  await _run((r) => r.confirm(o.id));
-                }
+                    'Confirm');
+                if (!mounted) return;
+                if (ok) await _run((r) => r.confirm(o.id));
               },
               child: const Text('Confirm'),
             ),
@@ -218,13 +226,13 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 child: const Text('Mark delivered')),
             OutlinedButton(
               onPressed: () async {
-                if (await _confirmDialog(
+                final ok = await _confirmDialog(
                     'Cancel order?',
                     'This voids the linked bill (${formatPeso(o.total)}). This cannot be undone.',
                     'Cancel order',
-                    danger: true)) {
-                  await _run((r) => r.cancel(o.id));
-                }
+                    danger: true);
+                if (!mounted) return;
+                if (ok) await _run((r) => r.cancel(o.id));
               },
               child: const Text('Cancel order'),
             ),

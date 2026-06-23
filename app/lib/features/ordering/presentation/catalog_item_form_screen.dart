@@ -69,7 +69,7 @@ class _CatalogItemFormScreenState
           widget.existing!.id,
           name: name,
           price: price,
-          category: category,
+          category: category.isEmpty ? null : category,
         );
       }
       ref.invalidate(ownerCatalogProvider(widget.houseId));

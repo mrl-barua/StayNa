@@ -1,0 +1,131 @@
+import { ForbiddenException } from '@nestjs/common';
+import { Prisma, Tier } from '@prisma/client';
+import { ReportsService } from './reports.service';
+
+// today is fixed by manilaToday(); tests compute dueDate relative to "now" so
+// they stay valid regardless of the run date. Use a helper that subtracts days
+// from the service's notion of today by constructing dueDate = today - N days.
+// Simplest robust approach: drive dueDate off the real manilaToday().
+import { manilaToday } from '../bills/manila-date';
+
+function daysAgo(n: number): Date {
+  const t = manilaToday();
+  return new Date(t.getTime() - n * 86_400_000);
+}
+
+const D = (s: string | number) => new Prisma.Decimal(s);
+
+function makeService(bills: any[], tier: Tier = Tier.PRO) {
+  const prisma = {
+    user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier }) },
+    bill: { findMany: jest.fn().mockResolvedValue(bills) },
+  };
+  return { service: new ReportsService(prisma as any), prisma };
+}
+
+function bill(over: Partial<any> = {}) {
+  return {
+    id: 'b1', type: 'RENT', amount: D('500'), dueDate: daysAgo(45),
+    voidedAt: null,
+    payments: [], // no accepted payments → remaining = amount
+    tenancy: {
+      id: 't1', status: 'ACTIVE', user: { name: 'Tina Tenant' },
+      room: { house: { id: 'h1', name: 'Sunrise House' } },
+    },
+    ...over,
+  };
+}
+
+describe('ReportsService.arrears', () => {
+  it('403s a non-PRO owner', async () => {
+    const { service } = makeService([], Tier.FREE);
+    await expect(service.arrears('o1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('buckets a 45-day-overdue bill into b31_60 with its remaining', async () => {
+    const { service } = makeService([bill({ dueDate: daysAgo(45) })]);
+    const r = await service.arrears('o1');
+    expect(r.houses).toHaveLength(1);
+    const h = r.houses[0];
+    expect(h.houseName).toBe('Sunrise House');
+    const t = h.tenants[0];
+    expect(t.tenantName).toBe('Tina Tenant');
+    expect(t.movedOut).toBe(false);
+    expect(t.bills[0].bucket).toBe('b31_60');
+    expect(t.bills[0].daysPastDue).toBe(45);
+    expect(t.bills[0].remaining).toBe('500.00');
+    expect(t.totals.byBucket.b31_60).toBe('500.00');
+    expect(h.totals.total).toBe('500.00');
+    expect(r.totals.total).toBe('500.00');
+  });
+
+  it('honors bucket boundaries (30→b1_30, 31→b31_60, 90→b61_90, 91→b90)', async () => {
+    const { service } = makeService([
+      bill({ id: 'a', dueDate: daysAgo(30) }),
+      bill({ id: 'b', dueDate: daysAgo(31) }),
+      bill({ id: 'c', dueDate: daysAgo(90) }),
+      bill({ id: 'd', dueDate: daysAgo(91) }),
+    ]);
+    const r = await service.arrears('o1');
+    const byId = Object.fromEntries(r.houses[0].tenants[0].bills.map((b) => [b.billId, b.bucket]));
+    expect(byId).toEqual({ a: 'b1_30', b: 'b31_60', c: 'b61_90', d: 'b90' });
+  });
+
+  it('excludes not-yet-due and voided bills, and fully-paid (remaining 0)', async () => {
+    const { service } = makeService([
+      bill({ id: 'future', dueDate: daysAgo(-5) }),                 // due in 5 days
+      bill({ id: 'paid', dueDate: daysAgo(40),                       // accepted payment covers it
+             payments: [{ amount: D('500'), status: 'ACCEPTED' }] }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses).toHaveLength(0);
+    expect(r.totals.total).toBe('0.00');
+  });
+
+  it('subtracts accepted partial payments from remaining', async () => {
+    const { service } = makeService([
+      bill({ amount: D('500'), payments: [{ amount: D('200'), status: 'ACCEPTED' }] }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses[0].tenants[0].bills[0].remaining).toBe('300.00');
+  });
+
+  it('includes moved-out (archived) tenants who still owe, flagged movedOut', async () => {
+    const { service } = makeService([
+      bill({ tenancy: { id: 't9', status: 'ARCHIVED', user: { name: 'Gone Guy' },
+        room: { house: { id: 'h1', name: 'Sunrise House' } } } }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses[0].tenants[0].movedOut).toBe(true);
+    expect(r.houses[0].tenants[0].tenantName).toBe('Gone Guy');
+  });
+
+  it('spreads one tenant\'s bills across buckets and sums totals', async () => {
+    const { service } = makeService([
+      bill({ id: 'x', amount: D('500'), dueDate: daysAgo(45) }),  // b31_60
+      bill({ id: 'y', amount: D('1500'), dueDate: daysAgo(100) }), // b90
+    ]);
+    const t = (await service.arrears('o1')).houses[0].tenants[0];
+    expect(t.totals.byBucket.b31_60).toBe('500.00');
+    expect(t.totals.byBucket.b90).toBe('1500.00');
+    expect(t.totals.total).toBe('2000.00');
+  });
+
+  it('tolerates a null tenant name (unclaimed tenancy)', async () => {
+    const { service } = makeService([
+      bill({ tenancy: { id: 't0', status: 'ACTIVE', user: null,
+        room: { house: { id: 'h1', name: 'Sunrise House' } } } }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses[0].tenants[0].tenantName).toBeNull();
+  });
+
+  it('scopes the bill query to the owner (no IDOR)', async () => {
+    const { service, prisma } = makeService([]);
+    await service.arrears('owner-42');
+    const where = prisma.bill.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ voidedAt: null, tenancy: { room: { house: { ownerId: 'owner-42' } } } });
+    // No tenancy.status filter — archived debt must be included.
+    expect(where.tenancy.status).toBeUndefined();
+  });
+});

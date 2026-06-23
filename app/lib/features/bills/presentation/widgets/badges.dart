@@ -31,6 +31,7 @@ extension BillTypeIcon on BillType {
         BillType.rent => Icons.home_outlined,
         BillType.guest => Icons.group_outlined,
         BillType.extra => Icons.receipt_long_outlined,
+        BillType.order => Icons.shopping_cart_outlined,
       };
 }
 

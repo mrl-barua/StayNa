@@ -150,7 +150,7 @@ class _TenantTile extends StatelessWidget {
                 const EdgeInsets.only(left: 48, right: 16),
             title: Text('${b.type} · due ${formatDate(b.dueDate)}'),
             subtitle: Text(
-              '${b.daysPastDue} days overdue',
+              '${b.daysPastDue} days overdue${b.bucket == 'b90' ? ' · 90+' : ''}',
               style: TextStyle(
                 color: b.bucket == 'b90'
                     ? colors.danger

@@ -68,6 +68,37 @@ void main() {
     });
   });
 
+  group('CatalogItem value equality', () {
+    test('two instances with the same id compare equal', () {
+      const a = CatalogItem(
+          id: 'c1', houseId: 'h1', name: 'Water', price: 25.50, available: true);
+      const b = CatalogItem(
+          id: 'c1', houseId: 'h1', name: 'Water', price: 30.00, available: false);
+      expect(a == b, isTrue);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('instances with different ids do not compare equal', () {
+      const a = CatalogItem(
+          id: 'c1', houseId: 'h1', name: 'Water', price: 25.50, available: true);
+      const b = CatalogItem(
+          id: 'c2', houseId: 'h1', name: 'Water', price: 25.50, available: true);
+      expect(a == b, isFalse);
+    });
+
+    test('Map keyed by CatalogItem survives instance replacement', () {
+      const original = CatalogItem(
+          id: 'c1', houseId: 'h1', name: 'Water', price: 25.50, available: true);
+      final cart = <CatalogItem, int>{original: 3};
+      const refreshed = CatalogItem(
+          id: 'c1', houseId: 'h1', name: 'Water', price: 30.00, available: true);
+      expect(cart[refreshed], 3);
+      cart[refreshed] = 4;
+      expect(cart.length, 1); // no duplicate key
+      expect(cart[original], 4);
+    });
+  });
+
   group('OrderStatus mapping', () {
     test('roundtrips api values and exposes labels', () {
       expect(OrderStatus.fromApi('FULFILLED'), OrderStatus.fulfilled);

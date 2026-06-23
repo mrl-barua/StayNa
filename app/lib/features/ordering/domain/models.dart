@@ -65,6 +65,13 @@ class CatalogItem {
   final double price;
   final String? category;
   final bool available;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || (other is CatalogItem && other.id == id);
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 /// One line of an order — name + unit price are snapshots taken at order time.

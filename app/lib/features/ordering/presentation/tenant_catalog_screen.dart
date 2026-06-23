@@ -153,6 +153,13 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
   Widget build(BuildContext context) {
     final cart = ref.watch(orderCartProvider(widget.tenancyId));
     final notifier = ref.read(orderCartProvider(widget.tenancyId).notifier);
+
+    if (cart.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.pop(context);
+      });
+    }
+
     return Padding(
       padding: EdgeInsets.only(
         left: 16,

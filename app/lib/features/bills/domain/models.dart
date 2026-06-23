@@ -32,14 +32,17 @@ enum BillStatus {
 
 /// Bill category. GUEST bills carry the recurring per-guest fee (description
 /// enumerates the guests), shown to tenants distinctly from rent/other charges.
+/// ORDER bills are generated when an order is confirmed.
 enum BillType {
   rent,
   guest,
-  extra;
+  extra,
+  order;
 
   static BillType fromApi(String value) => switch (value) {
         'RENT' => BillType.rent,
         'GUEST' => BillType.guest,
+        'ORDER' => BillType.order,
         _ => BillType.extra,
       };
 
@@ -48,6 +51,7 @@ enum BillType {
         BillType.rent => 'Monthly rent',
         BillType.guest => 'Guest fee',
         BillType.extra => 'Other charge',
+        BillType.order => 'Order',
       };
 
   /// Card / header subtitle.
@@ -55,6 +59,7 @@ enum BillType {
         BillType.rent => 'Rent bill',
         BillType.guest => 'Guest fee',
         BillType.extra => 'One-time bill',
+        BillType.order => 'Order bill',
       };
 }
 

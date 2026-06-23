@@ -99,11 +99,20 @@ class _CatalogTile extends ConsumerWidget {
     }
   }
 
-  Future<void> _toggleAvailable(WidgetRef ref, bool value) async {
-    await ref
-        .read(orderingRepositoryProvider)
-        .updateItem(item.id, available: value);
-    ref.invalidate(ownerCatalogProvider(houseId));
+  Future<void> _toggleAvailable(
+      BuildContext context, WidgetRef ref, bool value) async {
+    try {
+      await ref
+          .read(orderingRepositoryProvider)
+          .updateItem(item.id, available: value);
+      ref.invalidate(ownerCatalogProvider(houseId));
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(e))),
+        );
+      }
+    }
   }
 
   @override
@@ -127,7 +136,7 @@ class _CatalogTile extends ConsumerWidget {
         children: [
           Switch(
             value: item.available,
-            onChanged: (v) => _toggleAvailable(ref, v),
+            onChanged: (v) => _toggleAvailable(context, ref, v),
           ),
           IconButton(
             icon: const Icon(Icons.archive_outlined),

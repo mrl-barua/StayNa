@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
@@ -82,6 +83,43 @@ class MyRoomScreen extends ConsumerWidget {
                           color: context.colors.divider),
                     ],
                   ),
+                if (room.orderingEnabled) ...[
+                  const SectionHeader(title: 'Ordering'),
+                  Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(Icons.shopping_bag_outlined,
+                            color: context.colors.textSecondary),
+                        title: const Text('Order food & supplies'),
+                        subtitle: const Text('Browse available items'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push(
+                          '/t/home/order',
+                          extra: room.id,
+                        ),
+                      ),
+                      Divider(
+                          height: 0.5,
+                          indent: 72,
+                          color: context.colors.divider),
+                      ListTile(
+                        leading: Icon(Icons.receipt_long_outlined,
+                            color: context.colors.textSecondary),
+                        title: const Text('My orders'),
+                        subtitle: const Text('Track your order history'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push(
+                          '/t/home/orders',
+                          extra: room.id,
+                        ),
+                      ),
+                      Divider(
+                          height: 0.5,
+                          indent: 72,
+                          color: context.colors.divider),
+                    ],
+                  ),
+                ],
                 const _VacanciesSection(),
                 const SizedBox(height: 32),
               ],

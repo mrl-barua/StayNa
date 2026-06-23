@@ -24,6 +24,8 @@ import '../../features/ordering/domain/models.dart' as ordering;
 import '../../features/ordering/presentation/catalog_item_form_screen.dart';
 import '../../features/ordering/presentation/owner_catalog_screen.dart';
 import '../../features/ordering/presentation/owner_orders_screen.dart';
+import '../../features/ordering/presentation/tenant_catalog_screen.dart';
+import '../../features/ordering/presentation/tenant_orders_screen.dart';
 import '../../features/rooms/presentation/house_detail_screen.dart';
 import '../../features/rooms/presentation/house_form_screen.dart';
 import '../../features/rooms/presentation/room_detail_screen.dart';
@@ -198,6 +200,26 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: '/t/home',
               pageBuilder: (context, state) =>
                   const NoTransitionPage(child: MyRoomScreen()),
+              routes: [
+                GoRoute(
+                  path: 'order',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: TenantCatalogScreen(
+                      tenancyId: state.extra as String,
+                    ),
+                  ),
+                ),
+                GoRoute(
+                  path: 'orders',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: TenantOrdersScreen(
+                      tenancyId: state.extra as String,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ]),
           StatefulShellBranch(navigatorKey: _tenantBranchKeys[1], routes: [

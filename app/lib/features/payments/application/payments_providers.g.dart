@@ -186,7 +186,7 @@ class _PaymentByIdProviderElement
   String get paymentId => (origin as PaymentByIdProvider).paymentId;
 }
 
-String _$paymentHistoryHash() => r'acd0e34d934e96ea26db5eb584b26de531084fd4';
+String _$paymentHistoryHash() => r'8d42936a229f895fba90cc4aaad7cdb9f251cef5';
 
 /// Cursor-paginated history feed. The decided tab watches this; pull-to-refresh
 /// re-runs [build], and the load-more affordance calls [loadMore].

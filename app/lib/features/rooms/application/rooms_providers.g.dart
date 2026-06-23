@@ -9,8 +9,8 @@ part of 'rooms_providers.dart';
 String _$roomsOverviewHash() => r'35cfb7ff494586bd18523170eac9f4356c40a950';
 
 /// All houses with their rooms — the Rooms tab is one grouped list, fetched in
-/// a single round-trip via GET /houses/overview (replaces the prior
-/// listHouses() + N× listRooms() fan-out).
+/// a single round-trip via GET /houses/overview (one query, no per-house
+/// fan-out).
 ///
 /// Copied from [roomsOverview].
 @ProviderFor(roomsOverview)

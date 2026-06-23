@@ -17,6 +17,7 @@ class MyRoom {
     required this.capacity,
     required this.occupied,
     required this.items,
+    required this.orderingEnabled,
     this.notes,
     this.brand,
   });
@@ -40,6 +41,7 @@ class MyRoom {
         for (final item in (room['items'] as List? ?? []))
           RoomItem.fromJson(item as Map<String, dynamic>),
       ],
+      orderingEnabled: room['orderingEnabled'] as bool? ?? false,
       brand: json['branding'] == null
           ? null
           : Brand.fromJson(json['branding'] as Map<String, dynamic>),
@@ -59,6 +61,9 @@ class MyRoom {
   final int occupied;
   final String? notes;
   final List<RoomItem> items;
+
+  /// Whether the house has ordering (food & supplies) enabled for tenants.
+  final bool orderingEnabled;
 
   /// The landlord's app brand, propagated via tenancies/me. Null if absent.
   final Brand? brand;

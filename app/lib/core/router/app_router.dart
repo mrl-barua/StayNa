@@ -37,6 +37,7 @@ import '../../features/rooms/presentation/tenant_form_screen.dart';
 import '../../features/rooms/presentation/tenant_identity_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/statements/presentation/statement_screen.dart';
+import '../../features/reports/presentation/arrears_aging_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/subscription/presentation/dashboard_screen.dart';
 import '../../features/subscription/presentation/request_upgrade_screen.dart';
@@ -316,6 +317,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     child: RequestUpgradeScreen(
                       subscription: state.extra as Subscription?,
                     ),
+                  ),
+                ),
+                GoRoute(
+                  path: 'arrears',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: const ArrearsAgingScreen(),
                   ),
                 ),
               ],

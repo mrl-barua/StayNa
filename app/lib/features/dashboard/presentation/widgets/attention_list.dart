@@ -39,7 +39,7 @@ class AttentionList extends StatelessWidget {
           title: 'Overdue bills',
           detail: '${summary.overdueBills.count}'
               ' · ${formatPeso(summary.overdueBills.total)}',
-          onTap: () => context.push('/o/bills?status=OVERDUE'),
+          onTap: () => context.push('/o/dashboard/arrears'),
         ),
       if (summary.openTickets > 0)
         _AttentionRow(

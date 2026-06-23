@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formats.dart';
+import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/skeleton.dart';
+import '../application/ordering_providers.dart';
+import '../data/ordering_repository.dart';
+import '../domain/models.dart';
+
+class OwnerCatalogScreen extends ConsumerWidget {
+  const OwnerCatalogScreen({required this.houseId, super.key});
+
+  final String houseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(ownerCatalogProvider(houseId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Catalog')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(
+          '/o/rooms/house/$houseId/catalog/new',
+        ),
+        icon: const Icon(Icons.add),
+        label: const Text('Add item'),
+      ),
+      body: catalog.when(
+        loading: () => const SkeletonList(rows: 4),
+        error: (e, _) => ErrorRetryView(
+          error: e,
+          onRetry: () => ref.invalidate(ownerCatalogProvider(houseId)),
+        ),
+        data: (items) => items.isEmpty
+            ? const EmptyStateView(
+                icon: Icons.menu_book_outlined,
+                title: 'No items yet',
+                message:
+                    'Add water, food, or load that tenants can order.',
+              )
+            : RefreshIndicator(
+                onRefresh: () =>
+                    ref.refresh(ownerCatalogProvider(houseId).future),
+                child: ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) =>
+                      _CatalogTile(houseId: houseId, item: items[i]),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _CatalogTile extends ConsumerWidget {
+  const _CatalogTile({required this.houseId, required this.item});
+
+  final String houseId;
+  final CatalogItem item;
+
+  Future<void> _archive(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Archive item?'),
+        content: Text(
+          '"${item.name}" will be hidden from tenants. '
+          'Existing orders keep their record.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: ctx.colors.danger,
+            ),
+            child: const Text('Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(orderingRepositoryProvider).archiveItem(item.id);
+      ref.invalidate(ownerCatalogProvider(houseId));
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleAvailable(WidgetRef ref, bool value) async {
+    await ref
+        .read(orderingRepositoryProvider)
+        .updateItem(item.id, available: value);
+    ref.invalidate(ownerCatalogProvider(houseId));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return ListTile(
+      title: Text(item.name),
+      subtitle: Text(
+        [
+          formatPeso(item.price),
+          if (item.category != null) item.category!,
+        ].join('  ·  '),
+        style: TextStyle(color: colors.textSecondary),
+      ),
+      onTap: () => context.push(
+        '/o/rooms/house/$houseId/catalog/${item.id}/edit',
+        extra: item,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Switch(
+            value: item.available,
+            onChanged: (v) => _toggleAvailable(ref, v),
+          ),
+          IconButton(
+            icon: const Icon(Icons.archive_outlined),
+            tooltip: 'Archive',
+            onPressed: () => _archive(context, ref),
+          ),
+        ],
+      ),
+    );
+  }
+}

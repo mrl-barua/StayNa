@@ -20,6 +20,10 @@ import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/rooms/domain/models.dart';
+import '../../features/ordering/domain/models.dart' as ordering;
+import '../../features/ordering/presentation/catalog_item_form_screen.dart';
+import '../../features/ordering/presentation/owner_catalog_screen.dart';
+import '../../features/rooms/presentation/house_detail_screen.dart';
 import '../../features/rooms/presentation/house_form_screen.dart';
 import '../../features/rooms/presentation/room_detail_screen.dart';
 import '../../features/rooms/presentation/room_form_screen.dart';
@@ -335,6 +339,49 @@ final routerProvider = Provider<GoRouter>((ref) {
                   builder: (context, state) => RoomFormScreen(
                     houseId: state.uri.queryParameters['houseId'],
                   ),
+                ),
+                GoRoute(
+                  path: 'house/:houseId',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: HouseDetailScreen(
+                      houseId: state.pathParameters['houseId']!,
+                    ),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'catalog',
+                      pageBuilder: (context, state) => bubbleRevealPage(
+                        state: state,
+                        child: OwnerCatalogScreen(
+                          houseId: state.pathParameters['houseId']!,
+                        ),
+                      ),
+                      routes: [
+                        GoRoute(
+                          path: 'new',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: CatalogItemFormScreen(
+                              houseId: state.pathParameters['houseId']!,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: ':itemId/edit',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: CatalogItemFormScreen(
+                              houseId: state.pathParameters['houseId']!,
+                              existing: state.extra
+                                  as ordering.CatalogItem?,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    // TODO(task-6): register 'orders' → OwnerOrdersScreen here.
+                  ],
                 ),
                 GoRoute(
                   path: 'room/:roomId',

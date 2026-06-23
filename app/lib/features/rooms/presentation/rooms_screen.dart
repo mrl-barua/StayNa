@@ -120,13 +120,32 @@ class _HouseHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final house = group.house;
-    return SectionHeader(
-      title: house.name,
-      trailing: Text(
-        '${house.occupiedSlots}/${house.totalCapacity} occupied',
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall!.copyWith(color: context.colors.textSecondary),
+    final colors = context.colors;
+    return InkWell(
+      onTap: () => context.push('/o/rooms/house/${house.id}'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                house.name.toUpperCase(),
+                style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                      color: colors.textSecondary,
+                      letterSpacing: 0.8,
+                    ),
+              ),
+            ),
+            Text(
+              '${house.occupiedSlots}/${house.totalCapacity} occupied',
+              style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                    color: colors.textSecondary,
+                  ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, size: 16, color: colors.textSecondary),
+          ],
+        ),
       ),
     );
   }

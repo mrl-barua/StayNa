@@ -8,6 +8,7 @@ class House {
     required this.roomCount,
     required this.totalCapacity,
     required this.occupiedSlots,
+    this.orderingEnabled = false,
   });
 
   factory House.fromJson(Map<String, dynamic> json) => House(
@@ -17,6 +18,7 @@ class House {
         roomCount: (json['roomCount'] ?? 0) as int,
         totalCapacity: (json['totalCapacity'] ?? 0) as int,
         occupiedSlots: (json['occupiedSlots'] ?? 0) as int,
+        orderingEnabled: (json['orderingEnabled'] ?? false) as bool,
       );
 
   final String id;
@@ -25,6 +27,7 @@ class House {
   final int roomCount;
   final int totalCapacity;
   final int occupiedSlots;
+  final bool orderingEnabled;
 }
 
 class RoomSummary {

@@ -5,7 +5,7 @@ Date: 2026-06-22. Companion to [`PHASE1.md`](./PHASE1.md), [`PHASE2.md`](./PHASE
 Phase 3 has independent subsystems, each specced and built on its own:
 
 1. **Ordering** (food / water / wifi) — owner-enabled transactional catalog. *Specced below; built first (Phase 3.1).* This fulfills the Ordering subsystem deferred in [`PHASE2.md`](./PHASE2.md) §3 (the last untouched Phase-2-vision subsystem; `ASSESSMENT.md` A2).
-2. **Reporting depth** (3.2) — exportable reports, occupancy/revenue trends, arrears aging, per-house P&L. *Not yet specced.*
+2. **Reporting depth** (3.2) — exportable reports, occupancy/revenue trends, arrears aging, per-house P&L. *Increment 1 (Arrears Aging) specced below (§2); the rest deferred to later 3.2 increments.*
 3. **Full over-cap self-service** (3.3) and **ID-document capture / KYC** (3.4) — *not yet specced.*
 
 Everything inherits the project defaults: ₱ (PHP), Asia/Manila for dates, money is `Decimal` end-to-end (never float), soft-delete (money history is never destroyed), one Flutter app for owner + tenant, NestJS + Prisma + Postgres, admin Next.js web, and the UI/UX rules in `DESIGN.md` / `design-system/MASTER.md`.
@@ -125,4 +125,72 @@ Recurring / subscription items (e.g. wifi billed monthly) — a deliberate fast-
 ## Open items
 
 - **Recurring add-ons** — the most likely fast-follow; the catalog/order model should not block layering a recurring item type + a monthly cron later (mirrors the rent-bills cron).
-- **Reporting (3.2)** and **over-cap self-service (3.3)** / **KYC (3.4)** — each its own spec → plan → build cycle when tackled.
+- **Reporting (3.2)** — increment 1 (Arrears Aging) is specced in §2 below; later increments (export, trends, P&L, tenant summaries) and **over-cap self-service (3.3)** / **KYC (3.4)** — each its own spec → plan → build cycle when tackled.
+
+---
+
+## 2. Reporting depth — Arrears Aging (Phase 3.2, increment 1)
+
+Date: 2026-06-23. Produced from a grilling interview; each decision below was explicitly agreed. Phase 3.2 ("Reporting depth") is delivered in **increments**; this is increment 1. The existing **owner dashboard** (`GET /dashboard/summary`, PRO-gated) already shows at-a-glance owner-wide metrics — collected/outstanding revenue + 6-month trend, payment-review queue, a single overdue total, occupancy, active tenants, open tickets. This increment adds **depth the dashboard lacks**: an actionable **collections worklist** — *who* owes overdue money, *how aged*, drillable to the exact bills.
+
+### Decisions
+
+| Area | Decision |
+|---|---|
+| Wedge | **Arrears aging** (chosen over export, trends, and per-house P&L as the highest-value first increment). Note: a literal **P&L is impossible without an expense/cost model** (none exists; the schema tracks revenue only) — deferred. |
+| Granularity | **House → tenant → bills** full drill-down: per-house aging totals, expand to each tenant's per-bucket amounts, drill to the specific overdue bills feeding each bucket. |
+| Aging unit | Each **bill's remaining** (`amount − approvedTotal`, `Decimal`) is placed in a bucket by that bill's **days past due**. One tenant's debt spreads across buckets. |
+| Buckets | **1–30 / 31–60 / 61–90 / 90+** days past due. **No "current" column** — bills not yet due are not arrears. |
+| Inclusion | A bill counts when: `remaining > 0` **and** not **voided** **and** **past due** (`dueDate < today`, Asia/Manila). |
+| Scope | **All bills under the owner's houses with remaining > 0, regardless of tenancy archive state** — a moved-out tenant who still owes is a prime collections target and MUST appear, flagged `movedOut`. (This intentionally diverges from the dashboard's non-archived scoping.) |
+| Gating | **Owner-only, PRO-gated** (reuses the dashboard's `owner.tier === Tier.PRO` check). Non-PRO → `403`. |
+| Export | **Out of scope this increment** (on-screen only). A later 3.2 increment adds CSV/PDF covering arrears + revenue together via one export path. |
+| Tenant-facing | **No.** This is an owner collections tool; tenants already see their own debt via the SOA/bill flow. |
+
+### Aging math (the money rules)
+
+- `today` = Asia/Manila calendar date (reuse `manilaToday()` from `backend/src/bills/manila-date.ts`).
+- `daysPastDue = today − bill.dueDate` in whole days; a bill is **arrears** only when `daysPastDue ≥ 1` and `remaining > 0` and `status ≠ VOID`.
+- Bucket: `1–30 → b1_30`, `31–60 → b31_60`, `61–90 → b61_90`, `≥ 91 → b90`.
+- All sums are `Prisma.Decimal` (mirror `dashboard.service.ts` / `statements.service.ts`: `ZERO`, `sum()`); `.toFixed(2)` only at the response edge. ₱ formatting and Manila dates at the presentation edge.
+- Voided bills and not-yet-due bills never contribute. Partial payments reduce `remaining`; a fully-paid or over-paid bill (`remaining ≤ 0`) never appears.
+
+### Data sources (no schema change)
+
+Reuses existing models only — `Bill` (`amount`, `approvedTotal`/derivable, `dueDate`, `status`, `type`, `tenancyId`), `Tenancy` (+ archive state), `Room` → `BoardingHouse` (`ownerId`, `name`), `User` (tenant `name`). **No migration.** (Confirm at plan time how `remaining`/`approvedTotal` is obtained — mirror the dashboard's outstanding/overdue computation rather than re-deriving.)
+
+### Backend (new `reports/` module)
+
+A new `reports/` NestJS module (room for later 3.2 increments), `GET /reports/arrears` — PRO-gated, owner-scoped (no IDOR: scope every query by `house.ownerId`). Reuses `BillsService`/dashboard Decimal patterns; the PRO gate mirrors `dashboard.service.ts`.
+
+Response shape (sorted: houses by total desc → tenants by total desc → bills oldest-first):
+
+```jsonc
+{
+  "totals": { "byBucket": { "b1_30": "0.00", "b31_60": "0.00", "b61_90": "0.00", "b90": "0.00" }, "total": "0.00" },
+  "houses": [
+    { "houseId": "...", "houseName": "...",
+      "totals": { "byBucket": { … }, "total": "…" },
+      "tenants": [
+        { "tenancyId": "...", "tenantName": "...", "movedOut": false,
+          "totals": { "byBucket": { … }, "total": "…" },
+          "bills": [
+            { "billId": "...", "type": "RENT", "dueDate": "ISO",
+              "daysPastDue": 45, "bucket": "b31_60", "remaining": "500.00" }
+          ] } ] } ]
+}
+```
+
+### Surface (Flutter — owner only)
+
+New `features/reports/` (mirrors `features/bills`: repo + `@riverpod` provider + screen). **Entry point: make the dashboard's existing "overdue bills" card tappable** → `ArrearsAgingScreen` (discoverable, no new nav tab). Expandable house tiles → tenant tiles (per-bucket amounts, `movedOut` badge) → per-bill rows that **deep-link to the existing owner bill detail** (`/o/...bill/:billId`). Money via `formatPeso` with tabular figures; the `90+` bucket emphasized via `context.colors.danger` (color **+ label**, never color alone). `EmptyStateView`: "No arrears — everyone's paid up." Non-PRO owners never reach it (gated upstream like the dashboard).
+
+### Testing
+
+- **Backend service specs are the core:** bucket boundary math (28/30/31/60/61/90/91 days), partial-payment `remaining`, **voided-bill exclusion**, **not-yet-due exclusion**, **moved-out (archived) inclusion + `movedOut` flag**, a single tenant's bills **spanning multiple buckets**, owner-wide + per-house + per-tenant total roll-ups, **PRO-gate `403`**, **owner-scoping / no IDOR** (another owner's houses never appear). All `Decimal`, no float drift.
+- **Flutter:** data-layer repo test (hand-rolled `FakeAdapter`) parsing the nested house→tenant→bills shape, incl. `movedOut` and bucket fields.
+- Backend coverage floor (41/40/46/42) held.
+
+### Out of scope (this increment)
+
+Export (CSV/PDF) · revenue/occupancy **trends over time** · **per-house P&L** (needs an expense model) · tenant-facing summaries · any schema change · a dedicated "Reports" nav tab (entry is the dashboard overdue card).

@@ -328,8 +328,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ],
             ),
-            // Owner-wide bills, optionally pre-filtered via ?status= (the
-            // dashboard's overdue attention row deep-links here as OVERDUE).
+            // Owner-wide bills, optionally pre-filtered via ?status= (still
+            // reachable from other surfaces; the dashboard's overdue attention
+            // row now deep-links to /o/dashboard/arrears).
             GoRoute(
               path: '/o/bills',
               pageBuilder: (context, state) => bubbleRevealPage(

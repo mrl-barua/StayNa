@@ -46,9 +46,11 @@ void main() {
     expect(r.total, 2000.0);
     expect(r.byBucket.b90, 1500.0);
     expect(r.houses.single.houseName, 'Sunrise House');
+    expect(r.houses.single.total, 2000.0);
     final t = r.houses.single.tenants.first;
     expect(t.tenantName, 'Tina');
     expect(t.movedOut, false);
+    expect(t.total, 2000.0);
     expect(t.bills.first.bucket, 'b90');
     expect(t.bills.first.daysPastDue, 100);
     expect(t.bills.first.remaining, 1500.0);

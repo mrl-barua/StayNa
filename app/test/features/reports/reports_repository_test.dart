@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:boarding_house/features/reports/data/reports_repository.dart';
 import '../../helpers/fake_adapter.dart';
@@ -56,5 +58,20 @@ void main() {
     expect(t.bills.first.remaining, 1500.0);
     expect(r.houses.single.tenants[1].tenantName, isNull);
     expect(r.houses.single.tenants[1].movedOut, true);
+  });
+
+  test('GET /reports/arrears.pdf downloads bytes', () async {
+    adapter.on('GET', '/reports/arrears.pdf', body: '%PDF-1.7 fake-pdf-bytes');
+    final bytes = await repo.arrearsPdf();
+    expect(adapter.lastRequest.path, '/reports/arrears.pdf');
+    expect(bytes, isNotEmpty);
+    expect(utf8.decode(bytes), startsWith('%PDF-'));
+  });
+
+  test('GET /reports/arrears.csv downloads bytes', () async {
+    adapter.on('GET', '/reports/arrears.csv', body: 'House,Tenant\nSunrise,Tina\n');
+    final bytes = await repo.arrearsCsv();
+    expect(adapter.lastRequest.path, '/reports/arrears.csv');
+    expect(utf8.decode(bytes), startsWith('House,Tenant'));
   });
 }

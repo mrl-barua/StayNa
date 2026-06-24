@@ -16,4 +16,16 @@ class ReportsRepository {
     final res = await _dio.get('/reports/arrears');
     return ArrearsReport.fromJson(res.data as Map<String, dynamic>);
   }
+
+  Future<List<int>> arrearsPdf() => _download('/reports/arrears.pdf');
+
+  Future<List<int>> arrearsCsv() => _download('/reports/arrears.csv');
+
+  Future<List<int>> _download(String path) async {
+    final res = await _dio.get<List<int>>(
+      path,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return res.data ?? const <int>[];
+  }
 }

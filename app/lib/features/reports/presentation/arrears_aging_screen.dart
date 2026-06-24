@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../application/reports_providers.dart';
+import '../data/reports_repository.dart';
 import '../domain/models.dart';
 
 const _bucketLabels = ['0–30', '31–60', '61–90', '90+'];
@@ -19,8 +21,18 @@ class ArrearsAgingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(arrearsReportProvider);
+    final canExport = report.valueOrNull?.isEmpty == false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Arrears aging')),
+      appBar: AppBar(
+        title: const Text('Arrears aging'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: 'Export',
+            onPressed: canExport ? () => _showExportSheet(context, ref) : null,
+          ),
+        ],
+      ),
       body: report.when(
         loading: () => const SkeletonList(rows: 5),
         error: (e, _) => ErrorRetryView(
@@ -45,7 +57,54 @@ class ArrearsAgingScreen extends ConsumerWidget {
       ),
     );
   }
+
+  void _showExportSheet(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: const Text('Export as PDF'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _export(context, ref, _ExportFormat.pdf);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_chart_outlined),
+              title: const Text('Export as CSV'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _export(context, ref, _ExportFormat.csv);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _export(BuildContext context, WidgetRef ref, _ExportFormat fmt) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(reportsRepositoryProvider);
+    messenger.showSnackBar(const SnackBar(content: Text('Preparing export…')));
+    try {
+      final bytes = fmt == _ExportFormat.pdf ? await repo.arrearsPdf() : await repo.arrearsCsv();
+      await shareBytes(
+        bytes: bytes,
+        filename: 'arrears-aging.${fmt == _ExportFormat.pdf ? 'pdf' : 'csv'}',
+        mimeType: fmt == _ExportFormat.pdf ? 'application/pdf' : 'text/csv',
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
 }
+
+enum _ExportFormat { pdf, csv }
 
 class _TotalsHeader extends StatelessWidget {
   const _TotalsHeader({required this.byBucket, required this.total});

@@ -102,11 +102,11 @@ void main() {
     await tester.pumpWidget(_harness(selectedIndex: 0));
     expect(
       tester.getSemantics(find.bySemanticsLabel('Home')),
-      containsSemantics(isSelected: true, isButton: true),
+      isSemantics(isSelected: true, isButton: true),
     );
     expect(
       tester.getSemantics(find.bySemanticsLabel('Bills')),
-      containsSemantics(isButton: true),
+      isSemantics(isButton: true),
     );
     handle.dispose();
   });

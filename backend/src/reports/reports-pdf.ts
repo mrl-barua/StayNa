@@ -70,7 +70,7 @@ function tenantBlock(t: ArrearsTenant): Content[] {
       { text: bill.type },
       { text: bill.dueDate.slice(0, 10) },
       { text: String(bill.daysPastDue), alignment: 'right' },
-      { text: bill.bucket === 'b90' ? '90+' : bill.bucket, alignment: 'left' },
+      { text: BUCKET_LABELS.find(([k]) => k === bill.bucket)?.[1] ?? bill.bucket, alignment: 'left' },
       { text: money(bill.remaining), alignment: 'right' },
     ]),
   ];

@@ -194,3 +194,57 @@ New `features/reports/` (mirrors `features/bills`: repo + `@riverpod` provider +
 ### Out of scope (this increment)
 
 Export (CSV/PDF) · revenue/occupancy **trends over time** · **per-house P&L** (needs an expense model) · tenant-facing summaries · any schema change · a dedicated "Reports" nav tab (entry is the dashboard overdue card).
+
+---
+
+## 3. Reporting depth — Arrears Export (Phase 3.2, increment 2)
+
+Date: 2026-06-24. Produced from a grilling interview; each decision below was explicitly agreed. Phase 3.2 ("Reporting depth") is delivered in **increments**; this is increment 2, building directly on increment 1 (§2). It adds **PDF and CSV export** of the existing Arrears Aging report so an owner can hand a collections worklist to staff, file it, or open it in a spreadsheet. It establishes the reusable export path for the module; **revenue export is deferred** to a later increment (a revenue report does not yet exist — only dashboard metrics).
+
+### Decisions
+
+| Area | Decision |
+|---|---|
+| Wedge | **Export the arrears report only.** The arrears report (§2) is finished, real data; exporting it proves the export path on something concrete. A standalone **revenue report** does not exist (the dashboard computes collected/outstanding/6-month series but there is no report endpoint/shape/screen) → building + exporting revenue is its **own later 3.2 increment**, not this one. |
+| Formats | **Both PDF and CSV.** The owner picks the format at export time. PDF = a printable collections worklist mirroring the house→tenant→bills hierarchy; CSV = flat tabular data for spreadsheet pivots. |
+| Generation | **Backend generates both**, mirroring the existing SOA PDF (`GET /statements/:id/soa.pdf` → `StreamableFile`). Single source of truth; the export reuses `ReportsService.arrears(ownerId)` verbatim (same inclusion rules, buckets, sorting as the on-screen report) — no parallel logic, no client-side report rendering. |
+| Data | **No new report data and no schema change.** Both renderers consume the exact `ArrearsReport` returned by `arrears()`. |
+| Gating | **Owner-only, PRO-gated** — reuses `arrears()`'s existing `owner.tier === Tier.PRO` check (throws `ForbiddenException`). Owner-scoped, no IDOR (the report is already owner-scoped). |
+| CSV shape | **Flat: one row per overdue bill.** Columns: `House, Tenant, MovedOut, BillType, DueDate, DaysPastDue, Bucket, Remaining`. `DueDate` as `YYYY-MM-DD` (date only, Manila), `MovedOut` as `true`/`false`, `Bucket` as the key (`b1_30`/`b31_60`/`b61_90`/`b90`), `Remaining` as the plain decimal string (no ₱, no thousands separators) for spreadsheet math; a null tenant name renders as empty. No interleaved subtotal rows (totals are derivable in a spreadsheet; flat is pivot-friendly and simpler to test). |
+| PDF shape | Mirror `soa-pdf.ts` styling: report title + generated date (Manila), owner-wide bucket totals, then per **house** → per **tenant** (with a **"Moved out"** marker) → a **bills table** (Type · Due · Days past due · Bucket · Remaining). ₱ formatting + Manila dates at the presentation edge; the `90+` bucket emphasized by **label** (not color alone — PDF/print may be monochrome). |
+| Empty case | If there are no arrears, still return a **valid** file — PDF with a "No arrears — everyone's paid up" line; CSV with the **header row only**. No special error path. (The app-bar action is additionally disabled when the loaded report is empty.) |
+| Delivery (Flutter) | **System share sheet.** App downloads the file bytes, writes a temp file, opens the OS share sheet (email / Drive / Messenger / Save to Files) — identical mechanism for PDF and CSV. |
+| Entry point | **Export action in the `ArrearsAgingScreen` app bar**, enabled only when the report has loaded with data. Tapping opens a small **format picker** (PDF / CSV) → progress → share sheet. No dashboard shortcut, no new nav tab. |
+
+### Backend (extends the `reports/` module)
+
+Two new endpoints on the existing `ReportsController`, each `@Roles(Role.OWNER)`, owner from `@CurrentUser()`, PRO-gated via the reused `arrears()` call:
+
+- `GET /reports/arrears.pdf` → `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="arrears-aging-YYYY-MM-DD.pdf"` (date = Manila today), body = `StreamableFile`.
+- `GET /reports/arrears.csv` → `Content-Type: text/csv`, `…filename="arrears-aging-YYYY-MM-DD.csv"`.
+
+Each handler calls `arrears(ownerId)` once, then delegates to a **pure renderer**:
+- `backend/src/reports/reports-pdf.ts` — `renderArrearsPdf(report: ArrearsReport, generatedAt: Date): Promise<Buffer>` (pdfmake; already a dependency — mirror `statements/soa-pdf.ts`).
+- `backend/src/reports/reports-csv.ts` — `renderArrearsCsv(report: ArrearsReport): string` (csv-stringify; **new dependency**).
+
+Renderers are pure functions of `ArrearsReport` (no Prisma, no Nest) so they unit-test directly off fixtures.
+
+### Surface (Flutter — owner only)
+
+- `ReportsRepository` gains `Future<List<int>> arrearsPdf()` / `arrearsCsv()` — `dio.get('/reports/arrears.pdf'|'.csv', options: Options(responseType: ResponseType.bytes))`.
+- `app/lib/core/utils/file_share.dart` — a small helper: write bytes to a temp file (`path_provider`, **new dep**) and open the share sheet (`share_plus`, **new dep**) via `Share.shareXFiles`.
+- `ArrearsAgingScreen` app bar gains an **export icon**, enabled only when `data` is loaded and `!report.isEmpty`. Tap → format-picker bottom sheet (PDF / CSV) → brief progress → download → share sheet. Failures use the app's existing error/snackbar convention.
+
+### Testing
+
+- **Backend (core):** `renderArrearsCsv` — correct header; **one row per bill** across a multi-bucket, multi-house, moved-out fixture; ₱/decimal strings preserved; empty report → header row only. `renderArrearsPdf` — returns a non-empty `Buffer` for populated and empty reports (content-smoke, as the SOA PDF is tested). Backend coverage floor (41/40/46/42) held.
+- **Flutter:** data-layer repo tests via `FakeAdapter` — `arrearsPdf()`/`arrearsCsv()` request the correct paths with `ResponseType.bytes` and return bytes. (The share helper and screen are not widget-tested, per app convention.)
+
+### Dependencies
+
+- **Backend:** add `csv-stringify`. (pdfmake already present.)
+- **Flutter:** add `share_plus`, `path_provider`.
+
+### Out of scope (this increment)
+
+Revenue export / any revenue report · scheduled or emailed exports · XLSX/Excel · date-range or per-house filtering of the export · admin-web export · any schema change · client-side (in-app) report rendering.

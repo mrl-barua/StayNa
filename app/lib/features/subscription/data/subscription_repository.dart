@@ -27,4 +27,21 @@ class SubscriptionRepository {
       if (note != null && note.isNotEmpty) 'note': note,
     });
   }
+
+  Future<Subscription> lockHouse(String houseId) =>
+      _toggle('/subscription/houses/$houseId/lock');
+
+  Future<Subscription> unlockHouse(String houseId) =>
+      _toggle('/subscription/houses/$houseId/unlock');
+
+  Future<Subscription> lockRoom(String roomId) =>
+      _toggle('/subscription/rooms/$roomId/lock');
+
+  Future<Subscription> unlockRoom(String roomId) =>
+      _toggle('/subscription/rooms/$roomId/unlock');
+
+  Future<Subscription> _toggle(String path) async {
+    final response = await _dio.post(path);
+    return Subscription.fromJson(response.data as Map<String, dynamic>);
+  }
 }

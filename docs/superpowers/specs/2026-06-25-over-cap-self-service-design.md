@@ -21,7 +21,7 @@ This increment fills the single gap — the lock/unlock mutation — plus the in
 3. **Locked = vacant only** — reject locking a unit with a live tenancy (`ACTIVE`/`INVITED`); house blocked if any room is occupied → `409`.
 4. **Cap-gated unlock** — unlock only if active count stays ≤ cap (reuse `canAddWithinCap`); a room can't be unlocked under a locked house → `403`.
 5. **Inline on the subscription dashboard** — expandable house rows + room sub-rows, each with a toggle; occupied units show a disabled toggle + "Occupied" marker.
-6. **Add-ons** — honest over-cap upsell copy; fix the E2 `options.last` crash in `request_upgrade_screen.dart`.
+6. **Add-ons** — honest over-cap upsell copy. (E2 `options.last` crash: **grounding correction — already fixed** in `request_upgrade_screen.dart`; no work needed.)
 
 ## Design at a glance
 

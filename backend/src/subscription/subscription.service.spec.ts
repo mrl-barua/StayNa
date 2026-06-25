@@ -457,6 +457,115 @@ describe('SubscriptionService house lock/unlock', () => {
 });
 
 // ---------------------------------------------------------------------------
+// lockRoom / unlockRoom
+// ---------------------------------------------------------------------------
+describe('SubscriptionService room lock/unlock', () => {
+  const ROOM_ID = 'room-uuid';
+
+  it('lockRoom: vacant room → sets lockedAt', async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }) },
+      room: {
+        findFirst: jest.fn().mockResolvedValue({ id: ROOM_ID, tenancies: [] }),
+        update,
+      },
+      boardingHouse: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = await buildService(prisma);
+    await svc.lockRoom(OWNER_ID, ROOM_ID);
+
+    expect(prisma.room.findFirst).toHaveBeenCalledWith({
+      where: { id: ROOM_ID, house: { ownerId: OWNER_ID } },
+      select: expect.objectContaining({ id: true }),
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: ROOM_ID },
+      data: { lockedAt: expect.any(Date) },
+    });
+  });
+
+  it('lockRoom: occupied room → ConflictException', async () => {
+    const update = jest.fn();
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue({ id: ROOM_ID, tenancies: [{ id: 't1' }] }),
+        update,
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.lockRoom(OWNER_ID, ROOM_ID)).rejects.toThrow(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('lockRoom: not the owner → NotFoundException', async () => {
+    const prisma = { room: { findFirst: jest.fn().mockResolvedValue(null), update: jest.fn() } };
+    const svc = await buildService(prisma);
+    await expect(svc.lockRoom(OWNER_ID, ROOM_ID)).rejects.toThrow(NotFoundException);
+  });
+
+  it('unlockRoom: within cap and house unlocked → clears lockedAt', async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }) },
+      room: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: ROOM_ID, lockedAt: new Date(), houseId: HOUSE_ID,
+          house: { lockedAt: null },
+        }),
+        count: jest.fn().mockResolvedValue(2), // 2 active rooms, FREE cap = 5
+        update,
+      },
+      boardingHouse: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = await buildService(prisma);
+    await svc.unlockRoom(OWNER_ID, ROOM_ID);
+    expect(prisma.room.count).toHaveBeenCalledWith({
+      where: { houseId: HOUSE_ID, archivedAt: null, lockedAt: null },
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: ROOM_ID },
+      data: { lockedAt: null },
+    });
+  });
+
+  it('unlockRoom: parent house locked → ForbiddenException, no update', async () => {
+    const update = jest.fn();
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: ROOM_ID, lockedAt: new Date(), houseId: HOUSE_ID,
+          house: { lockedAt: new Date() },
+        }),
+        count: jest.fn(),
+        update,
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.unlockRoom(OWNER_ID, ROOM_ID)).rejects.toThrow(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('unlockRoom: would exceed room cap → ForbiddenException', async () => {
+    const update = jest.fn();
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier: Tier.FREE }) },
+      room: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: ROOM_ID, lockedAt: new Date(), houseId: HOUSE_ID,
+          house: { lockedAt: null },
+        }),
+        count: jest.fn().mockResolvedValue(5), // already 5 active, FREE cap = 5
+        update,
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.unlockRoom(OWNER_ID, ROOM_ID)).rejects.toThrow(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // requestUpgrade
 // ---------------------------------------------------------------------------
 describe('SubscriptionService.requestUpgrade()', () => {

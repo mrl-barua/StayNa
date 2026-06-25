@@ -163,6 +163,74 @@ export class SubscriptionService {
   }
 
   /**
+   * Owner self-service: lock a room. Vacant-only, same rationale as lockHouse.
+   */
+  async lockRoom(ownerId: string, roomId: string) {
+    const room = await this.prisma.room.findFirst({
+      where: { id: roomId, house: { ownerId } },
+      select: {
+        id: true,
+        tenancies: {
+          where: {
+            status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+          },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!room) throw new NotFoundException('Room not found.');
+    if (room.tenancies.length > 0) {
+      throw new ConflictException(
+        'This room has an active tenant. Move them out first, or lock a different unit.',
+      );
+    }
+    await this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: new Date() },
+    });
+    return this.getOwnerSubscription(ownerId);
+  }
+
+  /**
+   * Owner self-service: unlock a room. Blocked while its parent house is locked
+   * (unlock the house first); otherwise cap-gated by the per-house room cap.
+   */
+  async unlockRoom(ownerId: string, roomId: string) {
+    const room = await this.prisma.room.findFirst({
+      where: { id: roomId, house: { ownerId } },
+      select: {
+        id: true,
+        lockedAt: true,
+        houseId: true,
+        house: { select: { lockedAt: true } },
+      },
+    });
+    if (!room) throw new NotFoundException('Room not found.');
+    if (room.lockedAt === null) return this.getOwnerSubscription(ownerId);
+    if (room.house.lockedAt !== null) {
+      throw new ForbiddenException(
+        "This room's house is locked. Unlock the house first.",
+      );
+    }
+
+    const tier = await this.ownerTier(ownerId);
+    const activeRooms = await this.prisma.room.count({
+      where: { houseId: room.houseId, archivedAt: null, lockedAt: null },
+    });
+    if (!canAddWithinCap(activeRooms, tierCaps(tier).roomCap)) {
+      throw new ForbiddenException(
+        'Unlocking this room would exceed your plan limit. Lock another room or upgrade your plan first.',
+      );
+    }
+    await this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: null },
+    });
+    return this.getOwnerSubscription(ownerId);
+  }
+
+  /**
    * Owner-facing snapshot: current tier, caps, and active usage per house —
    * feeds the in-app usage view and upsell. Active = unlocked, unarchived.
    */

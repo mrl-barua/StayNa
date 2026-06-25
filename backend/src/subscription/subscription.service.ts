@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { Role, Tier, UpgradeRequestStatus } from '@prisma/client';
+import { Role, Tier, TenancyStatus, UpgradeRequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUpgradeDto } from './dto/subscription.dto';
 import { canAddWithinCap, isOverCap, tierCaps } from './tier-config';
@@ -110,19 +110,42 @@ export class SubscriptionService {
         name: true,
         lockedAt: true,
         rooms: {
-          where: { archivedAt: null, lockedAt: null },
-          select: { id: true },
+          where: { archivedAt: null },
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            lockedAt: true,
+            tenancies: {
+              where: {
+                status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+              },
+              select: { id: true },
+              take: 1,
+            },
+          },
         },
       },
     });
 
     const caps = tierCaps(owner.tier);
-    const houseUsage = houses.map((h) => ({
-      id: h.id,
-      name: h.name,
-      locked: h.lockedAt !== null,
-      activeRooms: h.rooms.length,
-    }));
+    const houseUsage = houses.map((h) => {
+      const rooms = h.rooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        locked: r.lockedAt !== null,
+        occupied: r.tenancies.length > 0,
+      }));
+      const activeRooms = rooms.filter((r) => !r.locked).length;
+      return {
+        id: h.id,
+        name: h.name,
+        locked: h.lockedAt !== null,
+        occupied: rooms.some((r) => r.occupied),
+        activeRooms,
+        rooms,
+      };
+    });
     const activeHouses = houseUsage.filter((h) => !h.locked).length;
     const overCap =
       isOverCap(activeHouses, caps.houseCap) ||

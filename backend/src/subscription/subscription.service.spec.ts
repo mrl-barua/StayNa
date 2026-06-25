@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { Tier } from '@prisma/client';
+import { Tier, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from './subscription.service';
 
@@ -211,7 +211,7 @@ describe('SubscriptionService.assertHouseUnlocked()', () => {
 // getOwnerSubscription
 // ---------------------------------------------------------------------------
 describe('SubscriptionService.getOwnerSubscription()', () => {
-  it('reports caps and active usage, excluding locked houses/rooms', async () => {
+  it('reports caps, active usage, per-room state, and occupancy', async () => {
     const prisma = {
       user: {
         findUniqueOrThrow: jest
@@ -220,8 +220,21 @@ describe('SubscriptionService.getOwnerSubscription()', () => {
       },
       boardingHouse: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'h1', name: 'A', lockedAt: null, rooms: [{ id: 'r1' }, { id: 'r2' }] },
-          { id: 'h2', name: 'B', lockedAt: new Date(), rooms: [{ id: 'r3' }] },
+          {
+            id: 'h1',
+            name: 'A',
+            lockedAt: null,
+            rooms: [
+              { id: 'r1', name: '101', lockedAt: null, tenancies: [{ id: 't1' }] },
+              { id: 'r2', name: '102', lockedAt: null, tenancies: [] },
+            ],
+          },
+          {
+            id: 'h2',
+            name: 'B',
+            lockedAt: new Date(),
+            rooms: [{ id: 'r3', name: '201', lockedAt: null, tenancies: [] }],
+          },
         ]),
       },
     };
@@ -236,9 +249,23 @@ describe('SubscriptionService.getOwnerSubscription()', () => {
       id: 'h1',
       name: 'A',
       locked: false,
+      occupied: true, // r1 has a live tenancy
       activeRooms: 2,
+      rooms: [
+        { id: 'r1', name: '101', locked: false, occupied: true },
+        { id: 'r2', name: '102', locked: false, occupied: false },
+      ],
     });
+    expect(result.usage.houses[1].occupied).toBe(false);
     expect(result.overCap).toBe(false);
+
+    // The rooms query must fetch all non-archived rooms (locked + unlocked)
+    // with a live-tenancy probe.
+    const arg = prisma.boardingHouse.findMany.mock.calls[0][0];
+    expect(arg.select.rooms.where).toEqual({ archivedAt: null });
+    expect(arg.select.rooms.select.tenancies.where).toEqual({
+      status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+    });
   });
 
   it('flags overCap when an active house exceeds the room cap', async () => {
@@ -254,7 +281,12 @@ describe('SubscriptionService.getOwnerSubscription()', () => {
             id: 'h1',
             name: 'A',
             lockedAt: null,
-            rooms: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}` })),
+            rooms: Array.from({ length: 6 }, (_, i) => ({
+              id: `r${i}`,
+              name: `${i}`,
+              lockedAt: null,
+              tenancies: [],
+            })),
           },
         ]),
       },
@@ -262,6 +294,33 @@ describe('SubscriptionService.getOwnerSubscription()', () => {
     const svc = await buildService(prisma);
     const result = await svc.getOwnerSubscription(OWNER_ID);
     expect(result.overCap).toBe(true); // 6 active rooms > FREE roomCap of 5
+  });
+
+  it('a locked room does not count toward activeRooms', async () => {
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }),
+      },
+      boardingHouse: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'h1',
+            name: 'A',
+            lockedAt: null,
+            rooms: [
+              { id: 'r1', name: '101', lockedAt: null, tenancies: [] },
+              { id: 'r2', name: '102', lockedAt: new Date(), tenancies: [] },
+            ],
+          },
+        ]),
+      },
+    };
+    const svc = await buildService(prisma);
+    const result = await svc.getOwnerSubscription(OWNER_ID);
+    expect(result.usage.houses[0].activeRooms).toBe(1); // r2 locked
+    expect(result.usage.houses[0].rooms[1].locked).toBe(true);
   });
 });
 

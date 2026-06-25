@@ -248,3 +248,64 @@ Renderers are pure functions of `ArrearsReport` (no Prisma, no Nest) so they uni
 ### Out of scope (this increment)
 
 Revenue export / any revenue report · scheduled or emailed exports · XLSX/Excel · date-range or per-house filtering of the export · admin-web export · any schema change · client-side (in-app) report rendering.
+
+---
+
+## 4. Over-cap self-service — lock/unlock active units (Phase 3.3)
+
+Date: 2026-06-25. Produced from a grilling interview; each decision below was explicitly agreed. This delivers **A3** (`ASSESSMENT.md`): the launch upsell promises *"lock others to stay within the cap,"* but `lockedAt` has been **read-only** since launch — no endpoint, no toggle UI. The schema (`BoardingHouse.lockedAt`, `Room.lockedAt`), cap enforcement (`assertCanAddHouse`/`assertCanAddRoom` count only unlocked items), write-guards (`assertHouseUnlocked`/`assertRoomUnlocked`), and the read-side (`getOwnerSubscription` → `overCap` + per-house `locked`/`activeRooms`) **already exist**. This increment fills the one gap — the **lock/unlock mutation** — plus the UI and honest copy. **No schema change.**
+
+### Decisions
+
+| Area | Decision |
+|---|---|
+| Model | **Voluntary toggle.** Over-cap stays **tolerated** (current behavior: caps block only *adding* past the limit; existing active items persist). The owner gets a per-house/room lock/unlock toggle — to lock units they aren't using (e.g. to free an add-slot, or tidy up after a downgrade). **No new blocking gate**, no forced reconciliation. The existing over-cap upsell card is the only nudge. |
+| Granularity | **Houses and rooms.** Both levels get a toggle. Over-cap can occur at either level (too many active houses vs. `houseCap`; too many active rooms in a house vs. `roomCap`, e.g. FREE = 5/house). A locked house **cascades** — its rooms are already frozen by `assertRoomUnlocked` (which checks the parent house's `lockedAt`). |
+| Lock rule | **Locked = vacant only.** Reject locking any house/room that has a **live tenancy** (status `ACTIVE` or `INVITED`; `ARCHIVED`/moved-out does not count). Locking a **house** is rejected if **any** of its rooms is occupied. This keeps "locked" meaning "parked/unused" and avoids the frozen-but-still-billed paradox (the rent cron and money pipeline are exempt from lock guards by design). Rejection → `409 Conflict` with a clear message ("Move out the tenant first, or lock a different unit."). If every unit is occupied and the owner is over-cap, the only path is upgrade — an intended business outcome. |
+| Unlock rule | **Cap-gated.** Unlocking reactivates a unit (raises the active count), so it is allowed **only if the active count stays within cap** — reuses `canAddWithinCap` (unlock == "add an active item back"). A **room cannot be unlocked while its parent house is locked** (unlock the house first). Rejection → `403 Forbidden` ("Lock another unit or upgrade your plan first."). Preserves the invariant: the active footprint grows only by upgrading, never by toggling. |
+| Surface | **Inline on the subscription dashboard.** The existing read-only USAGE list becomes interactive: each **house row** is expandable and carries a lock/unlock toggle; expanding reveals its **room sub-rows**, each with its own toggle. No new screen, no new nav — the controls live where the over-cap state and upsell already show. |
+| Occupied indicator | Occupied houses/rooms render a **disabled toggle + an "Occupied" marker**, so the lock rule is legible *before* the owner taps. Driven by an `occupied` flag added to the subscription payload (no extra round-trip). |
+| Add-ons | **(a) Honest upsell copy** — today's over-cap text claims items "are locked — upgrade to unlock," which is false (nothing locks them). Rewrite to the real flow: "You're over your *{tier}* limit. Lock unused units to fit, or upgrade." **(b) Fix E2** — `request_upgrade_screen.dart:32` throws `StateError` (`options.last` on an empty upgrade list for a top-tier owner); guard the empty case. |
+
+### Aside — endpoint ownership & IDOR
+
+The lock/unlock endpoints mutate a specific house/room by id, so each must verify the target **belongs to the requesting owner** (`house.ownerId === ownerId`; for a room, `room.house.ownerId === ownerId`) → `404 Not Found` if not (don't leak existence). This is the only new IDOR surface in the increment; `getOwnerSubscription` is already owner-scoped.
+
+### Backend (extends the `subscription/` module — no new module)
+
+Four new endpoints on the existing `SubscriptionController`, each `@Roles(Role.OWNER)`, owner from `@CurrentUser()`:
+
+- `POST /subscription/houses/:houseId/lock` · `POST /subscription/houses/:houseId/unlock`
+- `POST /subscription/rooms/:roomId/lock` · `POST /subscription/rooms/:roomId/unlock`
+
+Each returns the **refreshed owner subscription snapshot** (same shape as `GET /subscription`) so the client updates from one response. New `SubscriptionService` methods, all ownership-checked (404) then rule-checked:
+
+- `lockHouse(ownerId, houseId)` — 409 if any room has a live tenancy; else set `lockedAt = new Date()`.
+- `lockRoom(ownerId, roomId)` — 409 if the room has a live tenancy; else set `lockedAt`.
+- `unlockHouse(ownerId, houseId)` — 403 if `!canAddWithinCap(activeHouses, houseCap)`; else clear `lockedAt`.
+- `unlockRoom(ownerId, roomId)` — 403 if the parent house is locked, **or** `!canAddWithinCap(activeRoomsInHouse, roomCap)`; else clear `lockedAt`.
+
+"Active tenancy" = a `Tenancy` on the room with `status IN (ACTIVE, INVITED)`. "Active count" for the cap checks reuses the existing definitions (`lockedAt: null`, and for rooms also `archivedAt: null`).
+
+**Extend `getOwnerSubscription`** payload (additive): each house in `usage.houses` gains `occupied: boolean` and `rooms: [{ id, name, locked, occupied }]`. `activeRooms` and existing fields are unchanged. The room list includes **all non-archived rooms** (locked and unlocked) so the UI can render and toggle them.
+
+### Surface (Flutter — owner only, `subscription/` feature)
+
+- **Models** (`subscription/domain/models.dart`): `HouseUsage` gains `occupied` + `rooms: List<RoomUsage>`; new `RoomUsage { id, name, locked, occupied }` with `fromJson`.
+- **Repository** (`subscription_repository.dart`): `lockHouse/unlockHouse/lockRoom/unlockRoom(id)` → `POST` the matching path, parse the returned `Subscription`. Providers invalidate `subscriptionProvider` after a successful toggle.
+- **Dashboard USAGE** (`subscription/presentation/dashboard_screen.dart`): `_HouseUsageRow` becomes expandable with a lock/unlock toggle and room sub-rows (each toggleable). Occupied units → disabled toggle + "Occupied" marker. A 409/403 response surfaces the server message via the app's existing snackbar convention; the row reflects the latest snapshot on success.
+- **Copy:** rewrite the `_UpsellCard` over-cap text per the add-on decision.
+- **E2 fix:** guard `request_upgrade_screen.dart:32` against an empty `upgradeOptions` list.
+
+### Testing
+
+- **Backend:** `subscription.service.spec` — for each method: happy path (sets/clears `lockedAt`) + every guard: lock-occupied → 409 (room-level and house-level via an occupied child room), unlock-over-cap → 403, unlock-room-under-locked-house → 403, non-owner target → 404. `tier-config` helpers already covered. Controller stays thin. Backend coverage floor (41/40/46/42) held.
+- **Flutter:** data-layer repo tests via the hand-rolled `FakeAdapter` — each lock/unlock method posts the correct path and parses the returned snapshot; model test for nested `rooms`/`occupied` parsing (incl. missing-field defaults). (Screens are not widget-tested, per app convention.)
+
+### Dependencies
+
+None — no new backend or Flutter packages; no schema change.
+
+### Out of scope (this increment)
+
+Forced/blocking over-cap reconciliation · auto-locking on downgrade · locking occupied units (warn-and-allow) · bulk "lock all over-cap" action · admin-side lock management · payment gateway / self-signup (Phase 4) · KYC (3.4) · any schema change.

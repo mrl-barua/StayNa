@@ -10,7 +10,9 @@ import '../../../core/widgets/status_badge.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../dashboard/presentation/widgets/dashboard_analytics_section.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
+import '../../../core/api/api_client.dart';
 import '../application/subscription_providers.dart';
+import '../data/subscription_repository.dart';
 import '../domain/models.dart';
 
 /// Owner Dashboard. Pro owners get an analytics overview (revenue, occupancy,
@@ -170,8 +172,9 @@ class _UpsellCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               overCap
-                  ? 'Some houses or rooms are locked because they exceed your '
-                      '${subscription.tier.label} limits. Upgrade to unlock them.'
+                  ? "You're over your ${subscription.tier.label} limit. Lock "
+                      'unused houses or rooms below to fit your plan, or '
+                      'upgrade for more.'
                   : 'Upgrade for more boarding houses and rooms as you grow.',
               style: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
@@ -213,38 +216,157 @@ class _UsageHeaderRow extends StatelessWidget {
   }
 }
 
-class _HouseUsageRow extends StatelessWidget {
+/// One house in the USAGE list: name + lock/unlock toggle, expandable to its
+/// rooms (each individually lock/unlock-able). Locking is vacant-only; the
+/// server enforces the rules and returns the refreshed snapshot.
+class _HouseUsageRow extends ConsumerStatefulWidget {
   const _HouseUsageRow({required this.house, required this.caps});
 
   final HouseUsage house;
   final TierCaps caps;
 
   @override
+  ConsumerState<_HouseUsageRow> createState() => _HouseUsageRowState();
+}
+
+class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
+  bool _expanded = false;
+  bool _busy = false;
+
+  Future<void> _run(Future<Object?> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      ref.invalidate(subscriptionProvider);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final house = widget.house;
+    final repo = ref.read(subscriptionRepositoryProvider);
+    final hasRooms = house.rooms.isNotEmpty;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(house.name,
-                    style: Theme.of(context).textTheme.titleSmall),
-              ),
-              if (house.locked)
-                StatusBadge(label: 'Locked', color: colors.textSecondary),
-            ],
+          InkWell(
+            onTap: hasRooms ? () => setState(() => _expanded = !_expanded) : null,
+            child: Row(
+              children: [
+                if (hasRooms)
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: colors.textSecondary,
+                  ),
+                Expanded(
+                  child: Text(house.name,
+                      style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (house.locked)
+                  StatusBadge(label: 'Locked', color: colors.textSecondary),
+                _LockToggle(
+                  locked: house.locked,
+                  occupied: house.occupied,
+                  busy: _busy,
+                  onLock: () => _run(() => repo.lockHouse(house.id)),
+                  onUnlock: () => _run(() => repo.unlockHouse(house.id)),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 4),
           _MeterRow(
             label: 'Rooms',
             used: house.activeRooms,
-            cap: caps.roomCap,
+            cap: widget.caps.roomCap,
           ),
+          if (_expanded)
+            for (final room in house.rooms)
+              Padding(
+                padding: const EdgeInsets.only(left: 20, top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Room ${room.name}',
+                          style: Theme.of(context).textTheme.bodyMedium),
+                    ),
+                    if (room.locked)
+                      StatusBadge(
+                          label: 'Locked', color: colors.textSecondary),
+                    // A room under a locked house is governed by the house lock.
+                    _LockToggle(
+                      locked: room.locked,
+                      occupied: room.occupied,
+                      busy: _busy,
+                      disabled: house.locked,
+                      onLock: () => _run(() => repo.lockRoom(room.id)),
+                      onUnlock: () => _run(() => repo.unlockRoom(room.id)),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
+    );
+  }
+}
+
+/// Lock/unlock affordance for a house or room. Shows an "Occupied" marker with
+/// a disabled lock when the unit has a live tenant (vacant-only locking).
+class _LockToggle extends StatelessWidget {
+  const _LockToggle({
+    required this.locked,
+    required this.occupied,
+    required this.busy,
+    required this.onLock,
+    required this.onUnlock,
+    this.disabled = false,
+  });
+
+  final bool locked;
+  final bool occupied;
+  final bool busy;
+  final bool disabled;
+  final VoidCallback onLock;
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // Occupied units can't be locked; an unlocked-but-occupied unit shows why.
+    if (!locked && occupied) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Text('Occupied',
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall!
+                .copyWith(color: colors.textSecondary)),
+      );
+    }
+    final enabled = !busy && !disabled;
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: locked ? 'Unlock' : 'Lock',
+      icon: Icon(
+        locked ? Icons.lock_open_outlined : Icons.lock_outline,
+        size: 20,
+        color: enabled ? colors.accent : colors.textSecondary,
+      ),
+      onPressed: enabled ? (locked ? onUnlock : onLock) : null,
     );
   }
 }

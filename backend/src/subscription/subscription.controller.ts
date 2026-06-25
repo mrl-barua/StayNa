@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -15,7 +15,9 @@ export class SubscriptionController {
   constructor(private readonly subscription: SubscriptionService) {}
 
   @Get()
-  @ApiOperation({ summary: 'My current tier, caps, and usage (for the upsell)' })
+  @ApiOperation({
+    summary: 'My current tier, caps, and usage (for the upsell)',
+  })
   mine(@CurrentUser() user: AuthUser) {
     return this.subscription.getOwnerSubscription(user.id);
   }
@@ -27,5 +29,34 @@ export class SubscriptionController {
     @Body() dto: RequestUpgradeDto,
   ) {
     return this.subscription.requestUpgrade(user.id, dto);
+  }
+
+  @Post('houses/:houseId/lock')
+  @ApiOperation({ summary: 'Lock a vacant house to stay within the plan cap' })
+  lockHouse(@CurrentUser() user: AuthUser, @Param('houseId') houseId: string) {
+    return this.subscription.lockHouse(user.id, houseId);
+  }
+
+  @Post('houses/:houseId/unlock')
+  @ApiOperation({ summary: 'Unlock a house (cap-gated)' })
+  unlockHouse(
+    @CurrentUser() user: AuthUser,
+    @Param('houseId') houseId: string,
+  ) {
+    return this.subscription.unlockHouse(user.id, houseId);
+  }
+
+  @Post('rooms/:roomId/lock')
+  @ApiOperation({ summary: 'Lock a vacant room to stay within the plan cap' })
+  lockRoom(@CurrentUser() user: AuthUser, @Param('roomId') roomId: string) {
+    return this.subscription.lockRoom(user.id, roomId);
+  }
+
+  @Post('rooms/:roomId/unlock')
+  @ApiOperation({
+    summary: 'Unlock a room (cap-gated, house must be unlocked)',
+  })
+  unlockRoom(@CurrentUser() user: AuthUser, @Param('roomId') roomId: string) {
+    return this.subscription.unlockRoom(user.id, roomId);
   }
 }

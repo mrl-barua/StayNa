@@ -31,6 +31,7 @@ class DashboardScreen extends ConsumerWidget {
         actions: const [NotificationBell()],
       ),
       body: subscription.when(
+        skipLoadingOnReload: true,
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
           error: error,
@@ -62,7 +63,11 @@ class DashboardScreen extends ConsumerWidget {
                       'tab to get started.'),
                 ),
               for (final house in data.usage.houses)
-                _HouseUsageRow(house: house, caps: data.caps),
+                _HouseUsageRow(
+                  key: ValueKey(house.id),
+                  house: house,
+                  caps: data.caps,
+                ),
             ],
           ),
         ),
@@ -220,7 +225,7 @@ class _UsageHeaderRow extends StatelessWidget {
 /// rooms (each individually lock/unlock-able). Locking is vacant-only; the
 /// server enforces the rules and returns the refreshed snapshot.
 class _HouseUsageRow extends ConsumerStatefulWidget {
-  const _HouseUsageRow({required this.house, required this.caps});
+  const _HouseUsageRow({super.key, required this.house, required this.caps});
 
   final HouseUsage house;
   final TierCaps caps;
@@ -233,7 +238,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
   bool _expanded = false;
   bool _busy = false;
 
-  Future<void> _run(Future<Object?> Function() action) async {
+  Future<void> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
       await action();

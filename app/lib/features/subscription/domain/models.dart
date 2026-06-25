@@ -54,12 +54,35 @@ class TierCaps {
   final int? roomCap;
 }
 
+class RoomUsage {
+  const RoomUsage({
+    required this.id,
+    required this.name,
+    required this.locked,
+    required this.occupied,
+  });
+
+  factory RoomUsage.fromJson(Map<String, dynamic> json) => RoomUsage(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        locked: json['locked'] as bool? ?? false,
+        occupied: json['occupied'] as bool? ?? false,
+      );
+
+  final String id;
+  final String name;
+  final bool locked;
+  final bool occupied;
+}
+
 class HouseUsage {
   const HouseUsage({
     required this.id,
     required this.name,
     required this.locked,
     required this.activeRooms,
+    required this.occupied,
+    required this.rooms,
   });
 
   factory HouseUsage.fromJson(Map<String, dynamic> json) => HouseUsage(
@@ -67,12 +90,19 @@ class HouseUsage {
         name: json['name'] as String,
         locked: json['locked'] as bool? ?? false,
         activeRooms: (json['activeRooms'] ?? 0) as int,
+        occupied: json['occupied'] as bool? ?? false,
+        rooms: [
+          for (final r in (json['rooms'] as List? ?? []))
+            RoomUsage.fromJson(r as Map<String, dynamic>),
+        ],
       );
 
   final String id;
   final String name;
   final bool locked;
   final int activeRooms;
+  final bool occupied;
+  final List<RoomUsage> rooms;
 }
 
 class SubscriptionUsage {

@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Tier, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -321,6 +326,133 @@ describe('SubscriptionService.getOwnerSubscription()', () => {
     const result = await svc.getOwnerSubscription(OWNER_ID);
     expect(result.usage.houses[0].activeRooms).toBe(1); // r2 locked
     expect(result.usage.houses[0].rooms[1].locked).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// lockHouse / unlockHouse
+// ---------------------------------------------------------------------------
+describe('SubscriptionService house lock/unlock', () => {
+  // Minimal snapshot stub so the methods can return getOwnerSubscription().
+  function snapshotStubs() {
+    return {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ tier: Tier.FREE, tierPaidThru: null }),
+      },
+    };
+  }
+
+  it('lockHouse: vacant house → sets lockedAt and returns the snapshot', async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const prisma = {
+      ...snapshotStubs(),
+      boardingHouse: {
+        findFirst: jest.fn().mockResolvedValue({ id: HOUSE_ID, rooms: [] }),
+        update,
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const svc = await buildService(prisma);
+    const result = await svc.lockHouse(OWNER_ID, HOUSE_ID);
+
+    expect(prisma.boardingHouse.findFirst).toHaveBeenCalledWith({
+      where: { id: HOUSE_ID, ownerId: OWNER_ID },
+      select: expect.objectContaining({ id: true, lockedAt: true }),
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: HOUSE_ID },
+      data: { lockedAt: expect.any(Date) },
+    });
+    expect(result.tier).toBe(Tier.FREE);
+  });
+
+  it('lockHouse: occupied house → ConflictException, no update', async () => {
+    const update = jest.fn();
+    const prisma = {
+      boardingHouse: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: HOUSE_ID, rooms: [{ id: 'r1' }] }),
+        update,
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.lockHouse(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('lockHouse: not the owner → NotFoundException', async () => {
+    const prisma = {
+      boardingHouse: { findFirst: jest.fn().mockResolvedValue(null), update: jest.fn() },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.lockHouse(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('unlockHouse: within cap → clears lockedAt', async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const prisma = {
+      ...snapshotStubs(),
+      boardingHouse: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: HOUSE_ID, lockedAt: new Date() }),
+        count: jest.fn().mockResolvedValue(0), // 0 active → cap 1 has room
+        update,
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const svc = await buildService(prisma);
+    await svc.unlockHouse(OWNER_ID, HOUSE_ID);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: HOUSE_ID },
+      data: { lockedAt: null },
+    });
+  });
+
+  it('unlockHouse: would exceed cap → ForbiddenException, no update', async () => {
+    const update = jest.fn();
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier: Tier.FREE }) },
+      boardingHouse: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: HOUSE_ID, lockedAt: new Date() }),
+        count: jest.fn().mockResolvedValue(1), // already 1 active, FREE cap = 1
+        update,
+      },
+    };
+    const svc = await buildService(prisma);
+    await expect(svc.unlockHouse(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('unlockHouse: already unlocked → no-op, no cap check', async () => {
+    const count = jest.fn();
+    const update = jest.fn();
+    const prisma = {
+      ...snapshotStubs(),
+      boardingHouse: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: HOUSE_ID, lockedAt: null }),
+        count,
+        update,
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const svc = await buildService(prisma);
+    await svc.unlockHouse(OWNER_ID, HOUSE_ID);
+    expect(count).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 });
 

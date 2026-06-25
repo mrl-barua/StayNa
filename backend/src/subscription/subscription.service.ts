@@ -1,7 +1,9 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { Role, Tier, TenancyStatus, UpgradeRequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -91,6 +93,73 @@ export class SubscriptionService {
         "This room's boarding house is locked. Unlock the house or upgrade your plan to make changes.",
       );
     }
+  }
+
+  /**
+   * Owner self-service: lock a boarding house to drop it below the active cap.
+   * Only a vacant house (no live tenancy in any room) may be locked, so a
+   * locked house never strands a billed-but-frozen tenant.
+   */
+  async lockHouse(ownerId: string, houseId: string) {
+    const house = await this.prisma.boardingHouse.findFirst({
+      where: { id: houseId, ownerId },
+      select: {
+        id: true,
+        lockedAt: true,
+        rooms: {
+          where: {
+            archivedAt: null,
+            tenancies: {
+              some: {
+                status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+              },
+            },
+          },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!house) throw new NotFoundException('Boarding house not found.');
+    if (house.rooms.length > 0) {
+      throw new ConflictException(
+        'This house has active tenants. Move them out first, or lock a different unit.',
+      );
+    }
+    await this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: new Date() },
+    });
+    return this.getOwnerSubscription(ownerId);
+  }
+
+  /**
+   * Owner self-service: unlock a house (reactivate it). Allowed only if the
+   * active house count stays within the plan cap — unlock == "add an active
+   * house back", so it reuses canAddWithinCap.
+   */
+  async unlockHouse(ownerId: string, houseId: string) {
+    const house = await this.prisma.boardingHouse.findFirst({
+      where: { id: houseId, ownerId },
+      select: { id: true, lockedAt: true },
+    });
+    if (!house) throw new NotFoundException('Boarding house not found.');
+    if (house.lockedAt === null) return this.getOwnerSubscription(ownerId);
+
+    const tier = await this.ownerTier(ownerId);
+    const activeHouses = await this.prisma.boardingHouse.count({
+      where: { ownerId, lockedAt: null },
+    });
+    if (!canAddWithinCap(activeHouses, tierCaps(tier).houseCap)) {
+      throw new ForbiddenException(
+        'Unlocking this house would exceed your plan limit. Lock another house or upgrade your plan first.',
+      );
+    }
+    await this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: null },
+    });
+    return this.getOwnerSubscription(ownerId);
   }
 
   /**

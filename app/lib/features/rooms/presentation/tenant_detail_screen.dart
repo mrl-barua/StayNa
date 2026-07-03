@@ -10,6 +10,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../bills/presentation/widgets/tenancy_bills_section.dart';
 import '../../subscription/application/subscription_providers.dart';
 import '../../subscription/domain/models.dart';
 import '../application/rooms_providers.dart';
@@ -65,6 +66,11 @@ class TenantDetailScreen extends ConsumerWidget {
               else
                 _IdentityCard(detail: data),
               _GuestsSection(tenancyId: tenancyId, tenancy: data.tenancy),
+              TenancyBillsSection(
+                tenancyId: tenancyId,
+                roomId: data.tenancy.roomId,
+                canAdd: data.tenancy.status != TenancyStatus.archived,
+              ),
               _StatementSection(tenancyId: tenancyId),
             ],
           ),

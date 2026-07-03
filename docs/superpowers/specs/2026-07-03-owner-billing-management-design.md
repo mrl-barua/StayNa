@@ -83,8 +83,9 @@ Cache invalidation:
   - Fields: description (required), amount (required, positive, ≤ 2 decimals),
     due date via date picker (defaults to today).
   - On save: `createCharge` → pop → success SnackBar → invalidate.
-  - Server-enforced rules (archived tenancy, locked room) surface as SnackBar
-    messages from the server error; the client does not duplicate those rules.
+  - Server-enforced rules (archived tenancy, locked room) surface as inline
+    error text below the form (the `GuestFormScreen` convention); the client
+    does not duplicate those rules.
 
 ### 3. BillDetailScreen — owner void action
 

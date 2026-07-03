@@ -8,6 +8,7 @@ import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/bills/domain/models.dart';
+import '../../features/bills/presentation/add_charge_screen.dart';
 import '../../features/bills/presentation/bill_detail_screen.dart';
 import '../../features/bills/presentation/bills_screen.dart';
 import '../../features/bills/presentation/owner_bills_screen.dart';
@@ -474,6 +475,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                             child: GuestFormScreen(
                               tenancyId: state.pathParameters['tenancyId']!,
                               roomId: state.pathParameters['roomId']!,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'add-charge',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: AddChargeScreen(
+                              tenancyId: state.pathParameters['tenancyId']!,
                             ),
                           ),
                         ),

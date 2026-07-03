@@ -7,11 +7,11 @@
 
 The backend exposes a complete owner billing surface that the app never calls:
 
-| Endpoint | Purpose | Backend evidence |
-|---|---|---|
+| Endpoint                    | Purpose                         | Backend evidence                           |
+| --------------------------- | ------------------------------- | ------------------------------------------ |
 | `POST /tenancies/:id/bills` | Add one-off charge (EXTRA bill) | `backend/src/bills/bills.controller.ts:21` |
-| `GET /tenancies/:id/bills` | Per-tenancy bill history | `backend/src/bills/bills.controller.ts:32` |
-| `POST /bills/:id/void` | Void a bill (correction path) | `backend/src/bills/bills.controller.ts:65` |
+| `GET /tenancies/:id/bills`  | Per-tenancy bill history        | `backend/src/bills/bills.controller.ts:32` |
+| `POST /bills/:id/void`      | Void a bill (correction path)   | `backend/src/bills/bills.controller.ts:65` |
 
 All three are smoke-tested (`backend/smoke-billing.mjs`). Today an owner cannot bill a
 utility/damage charge or correct a mistaken bill from the app at all.

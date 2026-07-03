@@ -6,7 +6,7 @@
 
 **Architecture:** Extend the `bills` feature as the single billing data source (spec Approach A): three new `BillsRepository` methods + one new provider, a reusable `TenancyBillsSection` widget embedded in `TenantDetailScreen`, a new `AddChargeScreen` fullscreen-dialog route, and a `canVoid` flag on the existing shared `BillDetailScreen`. Zero backend changes.
 
-**Tech Stack:** Flutter 3 (Dart SDK ^3.8.1), flutter_riverpod 2.6.1 + riverpod_annotation codegen (build_runner), go_router 17, dio 5. Tests: flutter_test only (no mocking library — use hand-written fakes with `ProviderScope` overrides).
+**Tech Stack:** Flutter 3 (Dart SDK ^3.8.1), flutter_riverpod 2.6.1 + riverpod_annotation codegen (build_runner), go_router 17, dio 5. Tests: flutter_test; repository tests use the existing `FakeAdapter` harness (`app/test/helpers/fake_adapter.dart` — real `Dio` via `dioWithAdapter`, canned JSON, no network); widget tests use a hand-written `FakeBillsRepository` with `ProviderScope` overrides. Feature test files live under `app/test/features/bills/`.
 
 **Spec:** `docs/superpowers/specs/2026-07-03-owner-billing-management-design.md`
 
@@ -28,6 +28,7 @@
 
 - Modify: `app/lib/features/bills/data/bills_repository.dart`
 - Modify: `app/lib/features/bills/application/bills_providers.dart`
+- Test: `app/test/features/bills/bills_repository_test.dart` (extend existing)
 
 **Interfaces:**
 
@@ -38,11 +39,69 @@
   - `Future<void> BillsRepository.voidBill(String billId, {required String reason})`
   - `tenancyBillsProvider(String tenancyId)` → `AsyncValue<List<Bill>>`
 
-This layer is a thin Dio pass-through with no logic; there is no HTTP-mocking
-infrastructure in this repo, so it is verified by codegen + analyze here and
-exercised through fakes by the widget tests in Tasks 2–4.
+Repository behavior follows the existing convention: extend
+`app/test/features/bills/bills_repository_test.dart` using the `FakeAdapter`
+helper already in that file's imports.
 
-- [ ] **Step 1: Add the three repository methods**
+- [ ] **Step 1: Write the failing repository tests**
+
+In `app/test/features/bills/bills_repository_test.dart`, add three groups at the end of `main()` (the file's `_billJson` helper, `adapter`, and `repo` from `setUp` already exist):
+
+```dart
+  group('tenancyBills', () {
+    test('hits /tenancies/<id>/bills and maps the list', () async {
+      adapter.on('GET', '/tenancies/t1/bills', json: [
+        _billJson(id: 'b1', type: 'EXTRA', status: 'UNPAID'),
+      ]);
+
+      final bills = await repo.tenancyBills('t1');
+
+      expect(adapter.lastRequest.path, '/tenancies/t1/bills');
+      expect(bills.single.id, 'b1');
+      expect(bills.single.type, BillType.extra);
+    });
+  });
+
+  group('createCharge', () {
+    test('POSTs description, amount, and date-only dueDate', () async {
+      adapter.on('POST', '/tenancies/t1/bills',
+          json: _billJson(id: 'new1', type: 'EXTRA'));
+
+      final bill = await repo.createCharge(
+        't1',
+        description: 'Electricity — May 2026',
+        amount: 450.5,
+        dueDate: DateTime(2026, 7, 5, 14, 30),
+      );
+
+      expect(adapter.lastRequest.method, 'POST');
+      expect(adapter.lastRequest.body, {
+        'description': 'Electricity — May 2026',
+        'amount': 450.5,
+        'dueDate': '2026-07-05',
+      });
+      expect(bill.id, 'new1');
+    });
+  });
+
+  group('voidBill', () {
+    test('POSTs the reason to /bills/<id>/void', () async {
+      adapter.on('POST', '/bills/b9/void', json: _billJson(id: 'b9'));
+
+      await repo.voidBill('b9', reason: 'Wrong amount');
+
+      expect(adapter.lastRequest.path, '/bills/b9/void');
+      expect(adapter.lastRequest.body, {'reason': 'Wrong amount'});
+    });
+  });
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `flutter test test/features/bills/bills_repository_test.dart`
+Expected: FAIL — compile error: `tenancyBills`, `createCharge`, `voidBill` are not defined on `BillsRepository`.
+
+- [ ] **Step 3: Add the three repository methods**
 
 In `app/lib/features/bills/data/bills_repository.dart`, add inside `class BillsRepository` (after `ownerBills`, before `submitPayment`):
 
@@ -83,7 +142,7 @@ In `app/lib/features/bills/data/bills_repository.dart`, add inside `class BillsR
   }
 ```
 
-- [ ] **Step 2: Add the tenancyBills provider**
+- [ ] **Step 4: Add the tenancyBills provider**
 
 In `app/lib/features/bills/application/bills_providers.dart`, add after `billDetail`:
 
@@ -96,21 +155,22 @@ Future<List<Bill>> tenancyBills(Ref ref, String tenancyId) {
 }
 ```
 
-- [ ] **Step 3: Regenerate codegen and analyze**
+- [ ] **Step 5: Regenerate codegen, run the tests, analyze**
 
 Run (from `app/`):
 
 ```bash
 dart run build_runner build --delete-conflicting-outputs
+flutter test test/features/bills/bills_repository_test.dart
 flutter analyze
 ```
 
-Expected: build_runner writes `bills_providers.g.dart` with `tenancyBillsProvider`; analyze reports **No issues found**.
+Expected: build_runner writes `bills_providers.g.dart` with `tenancyBillsProvider`; all tests pass; analyze reports **No issues found**.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add lib/features/bills/data/bills_repository.dart lib/features/bills/application/bills_providers.dart lib/features/bills/application/bills_providers.g.dart
+git add lib/features/bills/data/bills_repository.dart lib/features/bills/application/bills_providers.dart lib/features/bills/application/bills_providers.g.dart test/features/bills/bills_repository_test.dart
 git commit -m "feat(app): bills data layer for owner charge, void, tenancy history"
 ```
 
@@ -121,7 +181,7 @@ git commit -m "feat(app): bills data layer for owner charge, void, tenancy histo
 **Files:**
 
 - Create: `app/test/helpers/fake_bills_repository.dart`
-- Create: `app/test/tenancy_bills_section_test.dart`
+- Create: `app/test/features/bills/tenancy_bills_section_test.dart`
 - Create: `app/lib/features/bills/presentation/widgets/tenancy_bills_section.dart`
 - Modify: `app/lib/features/rooms/presentation/tenant_detail_screen.dart`
 
@@ -223,7 +283,7 @@ class FakeBillsRepository implements BillsRepository {
 
 - [ ] **Step 2: Write the failing widget test**
 
-Create `app/test/tenancy_bills_section_test.dart`:
+Create `app/test/features/bills/tenancy_bills_section_test.dart`:
 
 ```dart
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
@@ -232,7 +292,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'helpers/fake_bills_repository.dart';
+import '../../helpers/fake_bills_repository.dart';
 
 Widget _wrap(FakeBillsRepository fake, {bool canAdd = true}) {
   return ProviderScope(
@@ -293,7 +353,7 @@ void main() {
 
 - [ ] **Step 3: Run the test to verify it fails**
 
-Run: `flutter test test/tenancy_bills_section_test.dart`
+Run: `flutter test test/features/bills/tenancy_bills_section_test.dart`
 Expected: FAIL — compile error, `tenancy_bills_section.dart` does not exist.
 
 - [ ] **Step 4: Implement TenancyBillsSection**
@@ -487,7 +547,7 @@ Note: `FontFeature` comes from `dart:ui` but is re-exported by `package:flutter/
 
 - [ ] **Step 5: Run the test to verify it passes**
 
-Run: `flutter test test/tenancy_bills_section_test.dart`
+Run: `flutter test test/features/bills/tenancy_bills_section_test.dart`
 Expected: PASS (4 tests).
 
 - [ ] **Step 6: Embed the section in TenantDetailScreen**
@@ -524,7 +584,7 @@ Expected: No issues found; all tests pass. (`TenancyStatus` is already imported 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add lib/features/bills/presentation/widgets/tenancy_bills_section.dart lib/features/rooms/presentation/tenant_detail_screen.dart test/helpers/fake_bills_repository.dart test/tenancy_bills_section_test.dart
+git add lib/features/bills/presentation/widgets/tenancy_bills_section.dart lib/features/rooms/presentation/tenant_detail_screen.dart test/helpers/fake_bills_repository.dart test/features/bills/tenancy_bills_section_test.dart
 git commit -m "feat(app): tenancy bill history section on tenant detail"
 ```
 
@@ -534,7 +594,7 @@ git commit -m "feat(app): tenancy bill history section on tenant detail"
 
 **Files:**
 
-- Create: `app/test/add_charge_screen_test.dart`
+- Create: `app/test/features/bills/add_charge_screen_test.dart`
 - Create: `app/lib/features/bills/presentation/add_charge_screen.dart`
 - Modify: `app/lib/core/router/app_router.dart` (tenancy route block, currently lines ~463–488)
 
@@ -545,7 +605,7 @@ git commit -m "feat(app): tenancy bill history section on tenant detail"
 
 - [ ] **Step 1: Write the failing widget test**
 
-Create `app/test/add_charge_screen_test.dart`:
+Create `app/test/features/bills/add_charge_screen_test.dart`:
 
 ```dart
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
@@ -555,7 +615,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-import 'helpers/fake_bills_repository.dart';
+import '../../helpers/fake_bills_repository.dart';
 
 Widget _wrap(FakeBillsRepository fake) {
   final router = GoRouter(
@@ -633,7 +693,7 @@ void main() {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `flutter test test/add_charge_screen_test.dart`
+Run: `flutter test test/features/bills/add_charge_screen_test.dart`
 Expected: FAIL — compile error, `add_charge_screen.dart` does not exist.
 
 - [ ] **Step 3: Implement AddChargeScreen**
@@ -822,7 +882,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `flutter test test/add_charge_screen_test.dart`
+Run: `flutter test test/features/bills/add_charge_screen_test.dart`
 Expected: PASS (3 tests).
 
 - [ ] **Step 5: Register the route**
@@ -863,7 +923,7 @@ Expected: No issues found; all tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add lib/features/bills/presentation/add_charge_screen.dart lib/core/router/app_router.dart test/add_charge_screen_test.dart
+git add lib/features/bills/presentation/add_charge_screen.dart lib/core/router/app_router.dart test/features/bills/add_charge_screen_test.dart
 git commit -m "feat(app): add-charge form for owner one-off charges"
 ```
 
@@ -873,7 +933,7 @@ git commit -m "feat(app): add-charge form for owner one-off charges"
 
 **Files:**
 
-- Create: `app/test/bill_detail_void_test.dart`
+- Create: `app/test/features/bills/bill_detail_void_test.dart`
 - Modify: `app/lib/features/bills/presentation/bill_detail_screen.dart`
 - Modify: `app/lib/core/router/app_router.dart` (owner bill route, currently line ~349)
 
@@ -884,7 +944,7 @@ git commit -m "feat(app): add-charge form for owner one-off charges"
 
 - [ ] **Step 1: Write the failing widget test**
 
-Create `app/test/bill_detail_void_test.dart`:
+Create `app/test/features/bills/bill_detail_void_test.dart`:
 
 ```dart
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
@@ -895,7 +955,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-import 'helpers/fake_bills_repository.dart';
+import '../../helpers/fake_bills_repository.dart';
 
 Widget _wrap(FakeBillsRepository fake, {required bool canVoid}) {
   final router = GoRouter(
@@ -982,7 +1042,7 @@ void main() {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `flutter test test/bill_detail_void_test.dart`
+Run: `flutter test test/features/bills/bill_detail_void_test.dart`
 Expected: FAIL — `canVoid` is not a parameter of `BillDetailScreen`.
 
 - [ ] **Step 3: Implement the void action**
@@ -1182,7 +1242,7 @@ class _WarningRow extends StatelessWidget {
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `flutter test test/bill_detail_void_test.dart`
+Run: `flutter test test/features/bills/bill_detail_void_test.dart`
 Expected: PASS (3 tests).
 
 - [ ] **Step 5: Enable void on the owner route**
@@ -1220,7 +1280,7 @@ Expected: No issues found; all tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add lib/features/bills/presentation/bill_detail_screen.dart lib/core/router/app_router.dart test/bill_detail_void_test.dart
+git add lib/features/bills/presentation/bill_detail_screen.dart lib/core/router/app_router.dart test/features/bills/bill_detail_void_test.dart
 git commit -m "feat(app): owner void action on bill detail"
 ```
 

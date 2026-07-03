@@ -350,6 +350,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     child: BillDetailScreen(
                       billId: state.pathParameters['billId']!,
                       canSubmitPayment: false,
+                      canVoid: true,
                     ),
                   ),
                 ),

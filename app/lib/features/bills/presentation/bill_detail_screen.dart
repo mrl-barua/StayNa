@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../dashboard/application/dashboard_providers.dart';
+import '../../payments/application/payments_providers.dart';
 import '../application/bills_providers.dart';
+import '../data/bills_repository.dart';
 import '../domain/models.dart';
 import 'widgets/badges.dart';
 
@@ -16,6 +21,7 @@ class BillDetailScreen extends ConsumerWidget {
     super.key,
     required this.billId,
     this.canSubmitPayment = true,
+    this.canVoid = false,
   });
 
   final String billId;
@@ -24,12 +30,52 @@ class BillDetailScreen extends ConsumerWidget {
   /// review and so see no submit action (the owner-wide bills drill-down).
   final bool canSubmitPayment;
 
+  /// Owners can void (cancel) the bill; the reason is shown to the tenant.
+  final bool canVoid;
+
+  Future<void> _voidBill(BuildContext context, WidgetRef ref, Bill bill) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _VoidBillDialog(bill: bill),
+    );
+    if (reason == null || !context.mounted) return;
+    Haptics.warning();
+    try {
+      await ref.read(billsRepositoryProvider).voidBill(billId, reason: reason);
+      ref.invalidate(billDetailProvider(billId));
+      ref.invalidate(tenancyBillsProvider);
+      ref.invalidate(ownerBillsProvider);
+      ref.invalidate(pendingPaymentsProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Bill voided')));
+        context.pop();
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bill = ref.watch(billDetailProvider(billId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bill')),
+      appBar: AppBar(
+        title: const Text('Bill'),
+        actions: [
+          if (canVoid && bill.valueOrNull != null)
+            IconButton(
+              tooltip: 'Void bill',
+              icon: const Icon(Icons.block_outlined),
+              onPressed: () => _voidBill(context, ref, bill.valueOrNull!),
+            ),
+        ],
+      ),
       body: bill.when(
         loading: () => const SkeletonList(rows: 4),
         error: (error, _) => ErrorRetryView(
@@ -480,6 +526,114 @@ class _PaymentRow extends StatelessWidget {
             ),
           ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
+      ],
+    );
+  }
+}
+
+/// Confirm-void dialog: requires a reason (relayed to the tenant) and warns
+/// contextually when accepted or pending payments exist. Returns the trimmed
+/// reason via Navigator.pop, or null on cancel.
+class _VoidBillDialog extends StatefulWidget {
+  const _VoidBillDialog({required this.bill});
+
+  final Bill bill;
+
+  @override
+  State<_VoidBillDialog> createState() => _VoidBillDialogState();
+}
+
+class _VoidBillDialogState extends State<_VoidBillDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Void this bill?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'The bill is removed from the tenant\'s bills and statements. '
+            'This cannot be undone.',
+          ),
+          if (widget.bill.approvedTotal > 0) ...[
+            const SizedBox(height: 12),
+            _WarningRow(
+              color: colors.danger,
+              text: 'This bill has accepted payments. Voiding removes a '
+                  'paid bill from the tenant\'s ledger and statements.',
+            ),
+          ],
+          if (widget.bill.pendingTotal > 0) ...[
+            const SizedBox(height: 12),
+            _WarningRow(
+              color: colors.warning,
+              text: 'Pending payment submissions are auto-rejected and '
+                  'the tenant is notified.',
+            ),
+          ],
+          const SizedBox(height: 16),
+          TextField(
+            controller: _reason,
+            maxLines: 2,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Reason (shown to the tenant)',
+              hintText: 'Wrong amount — re-issued as a corrected bill.',
+              hintStyle: theme.textTheme.bodyMedium!
+                  .copyWith(color: colors.textSecondary),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: colors.danger),
+          onPressed: _reason.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, _reason.text.trim()),
+          child: const Text('Void bill'),
+        ),
+      ],
+    );
+  }
+}
+
+class _WarningRow extends StatelessWidget {
+  const _WarningRow({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.error_outline, size: 16, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style:
+                Theme.of(context).textTheme.bodySmall!.copyWith(color: color),
+          ),
+        ),
       ],
     );
   }

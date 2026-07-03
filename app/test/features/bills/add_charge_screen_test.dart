@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:boarding_house/core/theme/app_theme.dart';
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
 import 'package:boarding_house/features/bills/presentation/add_charge_screen.dart';
@@ -80,6 +82,35 @@ void main() {
       fake.createChargeCall!.dueDate,
       DateUtils.dateOnly(DateTime.now()),
     );
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ignores a second submit from the keyboard while a save is in flight',
+      (tester) async {
+    final fake = FakeBillsRepository();
+    final completer = Completer<void>();
+    fake.createChargeGate = completer.future;
+    await tester.pumpWidget(_wrap(fake));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, 'Electricity');
+    await tester.enterText(find.byType(TextFormField).at(1), '450.50');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add charge'));
+    await tester.pump();
+
+    // Simulate the keyboard's Done action firing again while the first
+    // save is still in flight (button is disabled, but onFieldSubmitted
+    // is not gated by the same disabled state).
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    expect(fake.createChargeCallCount, 1);
+
+    completer.complete();
+    await tester.pumpAndSettle();
+
     expect(find.text('home'), findsOneWidget);
   });
 }

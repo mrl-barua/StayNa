@@ -36,6 +36,15 @@ class FakeBillsRepository implements BillsRepository {
       createChargeCall;
   ({String billId, String reason})? voidBillCall;
 
+  /// Number of times [createCharge] has been invoked. Useful for asserting
+  /// re-entry guards prevent duplicate submissions.
+  int createChargeCallCount = 0;
+
+  /// When set, [createCharge] awaits this future (after incrementing
+  /// [createChargeCallCount]) before completing, letting tests hold a save
+  /// "in flight" to exercise double-submit guards.
+  Future<void>? createChargeGate;
+
   @override
   Future<List<Bill>> tenancyBills(String tenancyId) async {
     if (error != null) throw error!;
@@ -49,6 +58,8 @@ class FakeBillsRepository implements BillsRepository {
     required double amount,
     required DateTime dueDate,
   }) async {
+    createChargeCallCount++;
+    if (createChargeGate != null) await createChargeGate;
     if (error != null) throw error!;
     createChargeCall = (
       tenancyId: tenancyId,

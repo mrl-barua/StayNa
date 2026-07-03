@@ -55,6 +55,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);

@@ -41,6 +41,41 @@ class BillsRepository {
     ];
   }
 
+  /// Owner: a tenancy's bill history (excludes voided), newest due date first.
+  /// Same JSON shape as /bills/me, so [Bill.fromJson] parses it unchanged.
+  Future<List<Bill>> tenancyBills(String tenancyId) async {
+    final response = await _dio.get('/tenancies/$tenancyId/bills');
+    return [
+      for (final bill in response.data as List)
+        Bill.fromJson(bill as Map<String, dynamic>),
+    ];
+  }
+
+  /// Owner: add a one-off EXTRA charge (electricity, penalty, ...) to a
+  /// tenancy. The server rejects archived tenancies and locked rooms.
+  Future<Bill> createCharge(
+    String tenancyId, {
+    required String description,
+    required double amount,
+    required DateTime dueDate,
+  }) async {
+    final response = await _dio.post(
+      '/tenancies/$tenancyId/bills',
+      data: {
+        'description': description,
+        'amount': amount,
+        'dueDate': dueDate.toIso8601String().split('T').first,
+      },
+    );
+    return Bill.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Owner: void (cancel) a bill. The reason is shown to the tenant; the
+  /// server auto-rejects pending submissions and 409s on re-void.
+  Future<void> voidBill(String billId, {required String reason}) async {
+    await _dio.post('/bills/$billId/void', data: {'reason': reason});
+  }
+
   Future<void> submitPayment(
     String billId, {
     required double amount,

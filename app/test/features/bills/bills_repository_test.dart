@@ -191,4 +191,51 @@ void main() {
       expect(bills.single.houseName, 'Sunrise House');
     });
   });
+
+  group('tenancyBills', () {
+    test('hits /tenancies/<id>/bills and maps the list', () async {
+      adapter.on('GET', '/tenancies/t1/bills', json: [
+        _billJson(id: 'b1', type: 'EXTRA', status: 'UNPAID'),
+      ]);
+
+      final bills = await repo.tenancyBills('t1');
+
+      expect(adapter.lastRequest.path, '/tenancies/t1/bills');
+      expect(bills.single.id, 'b1');
+      expect(bills.single.type, BillType.extra);
+    });
+  });
+
+  group('createCharge', () {
+    test('POSTs description, amount, and date-only dueDate', () async {
+      adapter.on('POST', '/tenancies/t1/bills',
+          json: _billJson(id: 'new1', type: 'EXTRA'));
+
+      final bill = await repo.createCharge(
+        't1',
+        description: 'Electricity — May 2026',
+        amount: 450.5,
+        dueDate: DateTime(2026, 7, 5, 14, 30),
+      );
+
+      expect(adapter.lastRequest.method, 'POST');
+      expect(adapter.lastRequest.body, {
+        'description': 'Electricity — May 2026',
+        'amount': 450.5,
+        'dueDate': '2026-07-05',
+      });
+      expect(bill.id, 'new1');
+    });
+  });
+
+  group('voidBill', () {
+    test('POSTs the reason to /bills/<id>/void', () async {
+      adapter.on('POST', '/bills/b9/void', json: _billJson(id: 'b9'));
+
+      await repo.voidBill('b9', reason: 'Wrong amount');
+
+      expect(adapter.lastRequest.path, '/bills/b9/void');
+      expect(adapter.lastRequest.body, {'reason': 'Wrong amount'});
+    });
+  });
 }

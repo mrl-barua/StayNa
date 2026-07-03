@@ -18,6 +18,13 @@ Future<Bill> billDetail(Ref ref, String billId) {
   return ref.watch(billsRepositoryProvider).billDetail(billId);
 }
 
+/// Owner: one tenancy's bill history, newest due date first. Feeds the
+/// Bills section on the tenant detail screen.
+@riverpod
+Future<List<Bill>> tenancyBills(Ref ref, String tenancyId) {
+  return ref.watch(billsRepositoryProvider).tenancyBills(tenancyId);
+}
+
 /// Bills across all the owner's tenancies, optionally filtered by derived
 /// [status]. Feeds the owner-wide bills screen.
 @riverpod

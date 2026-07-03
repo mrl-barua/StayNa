@@ -164,6 +164,144 @@ class _BillDetailProviderElement extends AutoDisposeFutureProviderElement<Bill>
   String get billId => (origin as BillDetailProvider).billId;
 }
 
+String _$tenancyBillsHash() => r'aa39b6062f932e1e8d23b087f2a0bd9b9438897a';
+
+/// Owner: one tenancy's bill history, newest due date first. Feeds the
+/// Bills section on the tenant detail screen.
+///
+/// Copied from [tenancyBills].
+@ProviderFor(tenancyBills)
+const tenancyBillsProvider = TenancyBillsFamily();
+
+/// Owner: one tenancy's bill history, newest due date first. Feeds the
+/// Bills section on the tenant detail screen.
+///
+/// Copied from [tenancyBills].
+class TenancyBillsFamily extends Family<AsyncValue<List<Bill>>> {
+  /// Owner: one tenancy's bill history, newest due date first. Feeds the
+  /// Bills section on the tenant detail screen.
+  ///
+  /// Copied from [tenancyBills].
+  const TenancyBillsFamily();
+
+  /// Owner: one tenancy's bill history, newest due date first. Feeds the
+  /// Bills section on the tenant detail screen.
+  ///
+  /// Copied from [tenancyBills].
+  TenancyBillsProvider call(String tenancyId) {
+    return TenancyBillsProvider(tenancyId);
+  }
+
+  @override
+  TenancyBillsProvider getProviderOverride(
+    covariant TenancyBillsProvider provider,
+  ) {
+    return call(provider.tenancyId);
+  }
+
+  static const Iterable<ProviderOrFamily>? _dependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get dependencies => _dependencies;
+
+  static const Iterable<ProviderOrFamily>? _allTransitiveDependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get allTransitiveDependencies =>
+      _allTransitiveDependencies;
+
+  @override
+  String? get name => r'tenancyBillsProvider';
+}
+
+/// Owner: one tenancy's bill history, newest due date first. Feeds the
+/// Bills section on the tenant detail screen.
+///
+/// Copied from [tenancyBills].
+class TenancyBillsProvider extends AutoDisposeFutureProvider<List<Bill>> {
+  /// Owner: one tenancy's bill history, newest due date first. Feeds the
+  /// Bills section on the tenant detail screen.
+  ///
+  /// Copied from [tenancyBills].
+  TenancyBillsProvider(String tenancyId)
+    : this._internal(
+        (ref) => tenancyBills(ref as TenancyBillsRef, tenancyId),
+        from: tenancyBillsProvider,
+        name: r'tenancyBillsProvider',
+        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+            ? null
+            : _$tenancyBillsHash,
+        dependencies: TenancyBillsFamily._dependencies,
+        allTransitiveDependencies:
+            TenancyBillsFamily._allTransitiveDependencies,
+        tenancyId: tenancyId,
+      );
+
+  TenancyBillsProvider._internal(
+    super._createNotifier, {
+    required super.name,
+    required super.dependencies,
+    required super.allTransitiveDependencies,
+    required super.debugGetCreateSourceHash,
+    required super.from,
+    required this.tenancyId,
+  }) : super.internal();
+
+  final String tenancyId;
+
+  @override
+  Override overrideWith(
+    FutureOr<List<Bill>> Function(TenancyBillsRef provider) create,
+  ) {
+    return ProviderOverride(
+      origin: this,
+      override: TenancyBillsProvider._internal(
+        (ref) => create(ref as TenancyBillsRef),
+        from: from,
+        name: null,
+        dependencies: null,
+        allTransitiveDependencies: null,
+        debugGetCreateSourceHash: null,
+        tenancyId: tenancyId,
+      ),
+    );
+  }
+
+  @override
+  AutoDisposeFutureProviderElement<List<Bill>> createElement() {
+    return _TenancyBillsProviderElement(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TenancyBillsProvider && other.tenancyId == tenancyId;
+  }
+
+  @override
+  int get hashCode {
+    var hash = _SystemHash.combine(0, runtimeType.hashCode);
+    hash = _SystemHash.combine(hash, tenancyId.hashCode);
+
+    return _SystemHash.finish(hash);
+  }
+}
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+mixin TenancyBillsRef on AutoDisposeFutureProviderRef<List<Bill>> {
+  /// The parameter `tenancyId` of this provider.
+  String get tenancyId;
+}
+
+class _TenancyBillsProviderElement
+    extends AutoDisposeFutureProviderElement<List<Bill>>
+    with TenancyBillsRef {
+  _TenancyBillsProviderElement(super.provider);
+
+  @override
+  String get tenancyId => (origin as TenancyBillsProvider).tenancyId;
+}
+
 String _$ownerBillsHash() => r'5fc8fb872360d278ca473993d4f496854454c61b';
 
 /// Bills across all the owner's tenancies, optionally filtered by derived

@@ -42,6 +42,18 @@ class AuthController extends _$AuthController {
     );
   }
 
+  /// Re-runs the cold-start session restore after a transient failure
+  /// (offline / 5xx). The splash screen's retry button calls this: loading
+  /// first so its spinner returns while the attempt is in flight. A genuine
+  /// 401 inside [AuthRepository.restoreSession] still resolves to
+  /// `AsyncData(null)`, so the router falls through to /login as usual.
+  Future<void> retryRestore() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(authRepositoryProvider).restoreSession(),
+    );
+  }
+
   Future<void> logout() async {
     await ref.read(authRepositoryProvider).logout();
     state = const AsyncData(null);

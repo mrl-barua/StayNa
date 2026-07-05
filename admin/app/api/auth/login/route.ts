@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { loginToApi } from "@/lib/api";
+import { clearSession, loginToApi, setSession } from "@/lib/api";
 
 export async function POST(req: NextRequest) {
   const { email, password } = (await req.json()) as {
@@ -16,12 +16,24 @@ export async function POST(req: NextRequest) {
   if (status >= 400) {
     return NextResponse.json(data ?? { message: "Login failed" }, { status });
   }
-  const role = (data as { user?: { role?: string } })?.user?.role;
-  if (role !== "ADMIN") {
+  const payload = (data ?? {}) as {
+    accessToken?: string;
+    refreshToken?: string;
+    user?: { role?: string };
+  };
+  if (payload.user?.role !== "ADMIN") {
+    // Belt-and-braces: make sure a non-admin credential never leaves
+    // admin-origin session cookies behind.
+    clearSession();
     return NextResponse.json(
       { message: "This account is not an administrator" },
       { status: 403 },
     );
   }
+  if (!payload.accessToken || !payload.refreshToken) {
+    return NextResponse.json({ message: "Login failed" }, { status: 502 });
+  }
+  // Only now — after the role check — establish the session cookies.
+  setSession(payload.accessToken, payload.refreshToken);
   return NextResponse.json({ ok: true });
 }

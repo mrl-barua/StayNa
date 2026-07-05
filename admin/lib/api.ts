@@ -37,7 +37,12 @@ export function clearSession() {
 
 type ApiResult = { status: number; data: unknown };
 
-/** Log in against the NestJS API and store the tokens as httpOnly cookies. */
+/**
+ * Log in against the NestJS API and return the response WITHOUT setting any
+ * cookies. The caller must validate the payload (e.g. role === "ADMIN") and
+ * then call setSession() itself — this keeps non-admin credentials from ever
+ * receiving admin-origin session cookies.
+ */
 export async function loginToApi(
   email: string,
   password: string,
@@ -49,12 +54,7 @@ export async function loginToApi(
       body: JSON.stringify({ email, password }),
       cache: "no-store",
     });
-    const data = await parse(res);
-    if (res.ok) {
-      const d = data as { accessToken: string; refreshToken: string };
-      setSession(d.accessToken, d.refreshToken);
-    }
-    return { status: res.status, data };
+    return { status: res.status, data: await parse(res) };
   } catch (e) {
     console.error("[stayna-admin] login fetch failed:", e);
     return UNREACHABLE;
@@ -109,14 +109,28 @@ async function doFetch(path: string, init: RequestInit, token?: string) {
 async function tryRefresh(): Promise<string | null> {
   const refresh = cookies().get(REFRESH_COOKIE)?.value;
   if (!refresh) return null;
-  const res = await fetch(`${API}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: refresh }),
-    cache: "no-store",
-  });
-  if (!res.ok) {
+  let res: Response;
+  try {
+    res = await fetch(`${API}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: refresh }),
+      cache: "no-store",
+    });
+  } catch (e) {
+    // Network error (API down / restarting): keep the cookies so the session
+    // survives; the original request will surface its 401.
+    console.error("[stayna-admin] refresh fetch failed:", e);
+    return null;
+  }
+  if (res.status === 401 || res.status === 403) {
+    // The refresh token is definitively invalid — end the session.
     clearSession();
+    return null;
+  }
+  if (!res.ok) {
+    // Transient failure (e.g. 5xx while the API restarts): keep the cookies
+    // so the next request can try again.
     return null;
   }
   const data = (await res.json()) as { accessToken: string; refreshToken: string };

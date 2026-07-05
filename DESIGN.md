@@ -49,11 +49,14 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 - Online-required app (no offline sync); images compressed client-side before upload.
 - Archive/soft-delete for tenants, rooms, and bills — money history is never hard-deleted.
 
-## Toolchain pins (constraints from this machine, 2026-06-12)
+## Toolchain pins (constraints from this machine; updated 2026-07-05)
 
+- **Flutter 3.44.0 / Dart 3.12** (upgraded 2026-07-05): the local SDK now matches the CI pin
+  in `.github/workflows/ci.yml` (`flutter-version: 3.44.0`). The original 3.32.8 / Dart 3.8.1
+  pin is retired — keep local and CI on the same version when either moves.
 - **Prisma 6.x** (not 7): Prisma 7 requires Node ≥20.19; installed Node is 20.15.1.
-- **Riverpod 2.6.x** (not 3): riverpod_lint/generator for Riverpod 3 require Dart ≥3.10;
-  installed Flutter 3.32.8 ships Dart 3.8.1. Codegen works fully on 2.6.x.
+- **Riverpod 2.6.x** (not 3): originally forced by Dart 3.8; the Dart constraint is gone after
+  the Flutter upgrade, but the app still targets 2.6.x — a Riverpod 3 migration is its own task.
 - Local dev ports: Postgres on host **5433**, API on **3001** (5432/3000 are occupied by
   other projects' containers: gymos-postgres, gadify-backend).
 - `ui-ux-pro-max` skill's search scripts/data are broken symlinks on this machine; apply

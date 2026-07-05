@@ -55,6 +55,13 @@ class ProfileScreen extends ConsumerWidget {
             onTap: () => context.push('/appearance'),
           ),
           Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading: Icon(Icons.lock_outline, color: colors.textPrimary),
+            title: const Text('Change password'),
+            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+            onTap: () => context.push('/profile/change-password'),
+          ),
+          Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)
           const SizedBox(height: 24),
           ListTile(

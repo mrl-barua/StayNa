@@ -178,17 +178,32 @@ export class RoomsService {
     });
   }
 
-  /** Rooms with a free slot, excluding the tenant's own room. Price + availability only. */
+  /**
+   * Rooms with a free slot, excluding the tenant's own room. Price + availability only.
+   *
+   * Scoped to the houses of the owner behind the caller's ACTIVE tenancy — a
+   * tenant must never see other owners' properties (DESIGN.md "Tenant
+   * visibility": a vacancy list of *other rooms*, not a platform-wide index).
+   * No ACTIVE tenancy → nothing to advertise. Locked ("parked") houses/rooms
+   * are excluded too: assertRoomUnlocked blocks tenancy creation on them, so
+   * advertising them would be a dead end.
+   */
   async vacancies(tenantUserId: string) {
     const myTenancy = await this.prisma.tenancy.findFirst({
       where: { userId: tenantUserId, status: 'ACTIVE' },
-      select: { roomId: true },
+      select: {
+        roomId: true,
+        room: { select: { house: { select: { ownerId: true } } } },
+      },
     });
+    if (!myTenancy) return [];
 
     const rooms = await this.prisma.room.findMany({
       where: {
         archivedAt: null,
-        ...(myTenancy ? { id: { not: myTenancy.roomId } } : {}),
+        lockedAt: null,
+        id: { not: myTenancy.roomId },
+        house: { ownerId: myTenancy.room.house.ownerId, lockedAt: null },
       },
       orderBy: { name: 'asc' },
       include: {

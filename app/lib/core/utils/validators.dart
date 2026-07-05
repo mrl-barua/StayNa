@@ -24,3 +24,13 @@ String? emailValidator(String? value) {
   }
   return null;
 }
+
+/// A [FormFieldValidator] for choosing a NEW password (register, reset and
+/// change-password flows): mirrors the server's minimum rule so all three
+/// screens stay in sync.
+String? newPasswordValidator(String? value) {
+  if (value == null || value.length < 8) {
+    return 'Password must be at least 8 characters';
+  }
+  return null;
+}

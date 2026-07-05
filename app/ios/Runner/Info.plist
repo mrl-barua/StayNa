@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>StayNa uses the camera to take photos for payment proofs, maintenance tickets, guest records, and your profile picture.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>StayNa needs access to your photo library so you can attach photos to payment proofs, maintenance tickets, guest records, and your profile picture.</string>
 </dict>
 </plist>

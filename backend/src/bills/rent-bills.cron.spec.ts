@@ -28,6 +28,7 @@ function makeP2002(): Prisma.PrismaClientKnownRequestError {
 
 function makeTenancy(overrides: {
   guests: Array<{ name: string; feeAmount: Prisma.Decimal }>;
+  userId?: string;
 }) {
   return {
     id: 'tenancy-1',
@@ -39,20 +40,22 @@ function makeTenancy(overrides: {
   };
 }
 
-function buildCron(billCreateMock: jest.Mock) {
+function buildCron(billCreateMock: jest.Mock, billFindFirstMock?: jest.Mock) {
   const prisma = {
     tenancy: {
       findMany: jest.fn(),
     },
     bill: {
       create: billCreateMock,
+      // Existence pre-check (voided included). Default: nothing billed yet.
+      findFirst: billFindFirstMock ?? jest.fn().mockResolvedValue(null),
     },
   };
   // RentBillsCron expects PrismaService + NotificationsService — cast as any.
   const notifications = { create: jest.fn() };
 
   const cron = new RentBillsCron(prisma as any, notifications as any);
-  return { cron, prisma };
+  return { cron, prisma, notifications };
 }
 
 // ── tests ──────────────────────────────────────────────────────────────────
@@ -138,6 +141,80 @@ describe('RentBillsCron.generateRentBills()', () => {
       (c: [{ data: Prisma.BillUncheckedCreateInput }]) => c[0].data,
     );
     expect(calls.some((d) => d.type === BillType.GUEST)).toBe(true);
+  });
+
+  it("voided RENT bill's period is not regenerated (waive semantics) and the tenant is not re-notified", async () => {
+    // The period was billed once and the owner voided it ("waive this month").
+    // The pre-check must see that voided row and skip creation — otherwise the
+    // partial unique index (live rows only) would let create() resurrect it.
+    const findFirst = jest
+      .fn()
+      .mockImplementation(({ where }: { where: { type: BillType } }) =>
+        Promise.resolve(
+          where.type === BillType.RENT ? { id: 'voided-rent-bill' } : null,
+        ),
+      );
+    const billCreate = jest.fn().mockResolvedValue({
+      id: 'guest-bill-1',
+      description: 'Guest fee for June 2026 (Frank)',
+      amount: new Prisma.Decimal(100),
+    });
+    const { cron, prisma, notifications } = buildCron(billCreate, findFirst);
+
+    prisma.tenancy.findMany.mockResolvedValue([
+      makeTenancy({
+        userId: 'tenant-user-1', // registered tenant, so notifications apply
+        guests: [{ name: 'Frank', feeAmount: new Prisma.Decimal(100) }],
+      }),
+    ]);
+
+    await cron.generateRentBills();
+
+    // The RENT period stays waived; the independent GUEST bill still generates.
+    expect(billCreate).toHaveBeenCalledTimes(1);
+    const [onlyCall] = billCreate.mock.calls as [
+      { data: Prisma.BillUncheckedCreateInput },
+    ][];
+    expect(onlyCall[0].data.type).toBe(BillType.GUEST);
+    // Exactly one "new bill" notification — none for the waived RENT period.
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+
+    // Regression pin: the pre-check must NOT filter on voidedAt — a voided
+    // bill still claims its (tenancyId, type, period).
+    const preCheck = findFirst.mock.calls[0][0] as {
+      where: Record<string, unknown>;
+    };
+    expect(preCheck.where).toEqual({
+      tenancyId: 'tenancy-1',
+      type: BillType.RENT,
+      period: '2026-06',
+    });
+  });
+
+  it("voided GUEST bill's period is not regenerated while the RENT bill still is", async () => {
+    const findFirst = jest
+      .fn()
+      .mockImplementation(({ where }: { where: { type: BillType } }) =>
+        Promise.resolve(
+          where.type === BillType.GUEST ? { id: 'voided-guest-bill' } : null,
+        ),
+      );
+    const billCreate = jest.fn().mockResolvedValue({});
+    const { cron, prisma } = buildCron(billCreate, findFirst);
+
+    prisma.tenancy.findMany.mockResolvedValue([
+      makeTenancy({
+        guests: [{ name: 'Grace', feeAmount: new Prisma.Decimal(150) }],
+      }),
+    ]);
+
+    await cron.generateRentBills();
+
+    expect(billCreate).toHaveBeenCalledTimes(1);
+    const [onlyCall] = billCreate.mock.calls as [
+      { data: Prisma.BillUncheckedCreateInput },
+    ][];
+    expect(onlyCall[0].data.type).toBe(BillType.RENT);
   });
 
   it('all-free guests (total fee = 0) → no GUEST bill created', async () => {

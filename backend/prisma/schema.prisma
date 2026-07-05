@@ -80,14 +80,15 @@ model User {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  houses          BoardingHouse[]
-  tenancies       Tenancy[]
-  ticketComments  TicketComment[]
-  notifications   Notification[]
-  refreshTokens   RefreshToken[]
-  upgradeRequests UpgradeRequest[]
-  branding        OwnerBranding?
-  deviceTokens    DeviceToken[]
+  houses             BoardingHouse[]
+  tenancies          Tenancy[]
+  ticketComments     TicketComment[]
+  notifications      Notification[]
+  refreshTokens      RefreshToken[]
+  upgradeRequests    UpgradeRequest[]
+  branding           OwnerBranding?
+  deviceTokens       DeviceToken[]
+  passwordResetCodes PasswordResetCode[]
 }
 
 model RefreshToken {
@@ -95,7 +96,30 @@ model RefreshToken {
   userId    String
   tokenHash String   @unique
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  // Set on first use instead of deleting the row: the token stays valid for a
+  // short grace window so concurrent refreshes (e.g. the admin BFF's parallel
+  // requests) don't race each other into a 401. Reuse past the grace window
+  // deletes the row and rejects.
+  rotatedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A forgot-password code (Phase: password lifecycle). Only the SHA-256 hex
+/// hash of the emailed 6-digit code is stored. Codes are single-use (`usedAt`),
+/// expire 15 minutes after issue, and are invalidated after 5 failed attempts.
+/// A new forgot-password request deletes any outstanding unused codes first.
+model PasswordResetCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

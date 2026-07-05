@@ -5,8 +5,11 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/domain/auth_user.dart';
+import '../../features/auth/presentation/change_password_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
+import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/bills/domain/models.dart';
 import '../../features/bills/presentation/add_charge_screen.dart';
 import '../../features/bills/presentation/bill_detail_screen.dart';
@@ -89,6 +92,45 @@ const _tenantTabs = [
       selectedIcon: Icons.person),
 ];
 
+/// The auth-driven route decision, extracted from the [GoRouter] `redirect`
+/// closure so it can be unit-tested. Returns where to send the user, or null
+/// to stay put.
+@visibleForTesting
+String? authRedirect({
+  required AsyncValue<AuthUser?> auth,
+  required String location,
+}) {
+  // Screens reachable while signed out.
+  final onAuthScreen = location == '/login' ||
+      location == '/register' ||
+      location == '/forgot-password';
+
+  // Stay put on auth screens while a login/register attempt is in flight (or
+  // just failed), so the failure shows its inline error on the same screen.
+  //
+  // Anywhere else, `isLoading` means the cold-start restore is running and
+  // `hasError` means it failed TRANSIENTLY (offline, 5xx): that is NOT
+  // signed-out — valid tokens may still sit in secure storage — so hold on
+  // /splash, which shows the retry treatment. A genuine 401 during restore
+  // resolves to `AsyncData(null)` instead and falls through to /login below.
+  if (auth.isLoading || auth.hasError) {
+    return onAuthScreen || location == '/splash' ? null : '/splash';
+  }
+
+  final user = auth.valueOrNull;
+  if (user == null) return onAuthScreen ? null : '/login';
+
+  final home = user.role == UserRole.owner ? '/o/dashboard' : '/t/home';
+  if (onAuthScreen || location == '/splash') return home;
+  if (user.role == UserRole.owner && location.startsWith('/t/')) {
+    return home;
+  }
+  if (user.role == UserRole.tenant && location.startsWith('/o/')) {
+    return home;
+  }
+  return null;
+}
+
 const _ownerTabs = [
   ShellTab(
       label: 'Dashboard',
@@ -123,41 +165,23 @@ final routerProvider = Provider<GoRouter>((ref) {
     // Capture navigation breadcrumbs only when Sentry is active (non-empty DSN);
     // with the dev no-op build this stays an empty list so no observer runs.
     observers: [if (sentryEnabled) SentryNavigatorObserver()],
-    redirect: (context, state) {
-      final auth = ref.read(authControllerProvider);
-      final location = state.matchedLocation;
-      final onAuthScreen = location == '/login' || location == '/register';
-
-      // Stay put on auth screens while a login/register attempt is in
-      // flight, so a failure can show its inline error on the same screen.
-      if (auth.isLoading) {
-        return onAuthScreen || location == '/splash' ? null : '/splash';
-      }
-
-      final user = auth.valueOrNull;
-      if (user == null) return onAuthScreen ? null : '/login';
-
-      final home =
-          user.role == UserRole.owner ? '/o/dashboard' : '/t/home';
-      if (onAuthScreen || location == '/splash') return home;
-      if (user.role == UserRole.owner && location.startsWith('/t/')) {
-        return home;
-      }
-      if (user.role == UserRole.tenant && location.startsWith('/o/')) {
-        return home;
-      }
-      return null;
-    },
+    redirect: (context, state) => authRedirect(
+      auth: ref.read(authControllerProvider),
+      location: state.matchedLocation,
+    ),
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) =>
-            const Scaffold(body: Center(child: CircularProgressIndicator())),
+        builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
           path: '/register',
           builder: (context, state) => const RegisterScreen()),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
       // Neutral path (no /t/ or /o/ prefix) so either role can push it — the
       // owner's bell surface; the tenant uses the Alerts tab instead.
       GoRoute(
@@ -179,6 +203,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => MaterialPage(
           fullscreenDialog: true,
           child: EditProfileScreen(user: state.extra as AuthUser),
+        ),
+      ),
+      // Neutral path so either role can change their own password.
+      GoRoute(
+        path: '/profile/change-password',
+        pageBuilder: (context, state) => const MaterialPage(
+          fullscreenDialog: true,
+          child: ChangePasswordScreen(),
         ),
       ),
       // Neutral path so either role reaches Appearance settings; pushes over the

@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_logo.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../application/auth_controller.dart';
 
@@ -109,11 +110,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       () => _showPassword = !_showPassword),
                                 ),
                               ),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: isLoading
+                                      ? null
+                                      : () =>
+                                          context.push('/forgot-password'),
+                                  child: const Text('Forgot password?'),
+                                ),
+                              ),
                               if (_error != null) ...[
-                                const SizedBox(height: 16),
-                                _ErrorBanner(message: _error!),
+                                const SizedBox(height: 8),
+                                ErrorBanner(message: _error!),
                               ],
-                              const SizedBox(height: 24),
+                              const SizedBox(height: 16),
                               FilledButton(
                                 onPressed: isLoading ? null : _submit,
                                 child: isLoading
@@ -169,40 +181,6 @@ class _BrandHeader extends StatelessWidget {
               ),
         ),
       ],
-    );
-  }
-}
-
-/// Error = color + icon + text (never color alone), tinted banner.
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, size: 20, color: colors.danger),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium!
-                  .copyWith(color: colors.danger),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -51,7 +51,8 @@ export class RoomsController {
   @Roles(Role.TENANT)
   @Get('rooms/vacancies')
   @ApiOperation({
-    summary: 'Rooms with free slots (availability + price only)',
+    summary:
+      "Rooms with free slots in your owner's houses (availability + price only)",
   })
   vacancies(@CurrentUser() user: AuthUser) {
     return this.roomsService.vacancies(user.id);

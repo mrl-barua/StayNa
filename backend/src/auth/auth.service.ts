@@ -2,30 +2,51 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { Role, User } from '@prisma/client';
+import { Prisma, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomInt } from 'crypto';
+import { EmailDriver } from '../notifications/delivery/email.driver';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { LoginDto, RegisterDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
 
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
 }
 
+/**
+ * How long a rotated refresh token keeps working. Concurrent refreshes with the
+ * same token (e.g. the admin BFF firing parallel requests) all land inside this
+ * window and each get a fresh pair; reuse beyond it is treated as theft/staleness.
+ */
+export const REFRESH_REUSE_GRACE_MS = 10_000;
+
+const RESET_CODE_TTL_MS = 15 * 60 * 1000;
+const RESET_CODE_MAX_ATTEMPTS = 5;
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly notifications: NotificationsService,
+    private readonly email: EmailDriver,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -114,13 +135,164 @@ export class AuthService {
       await this.prisma.refreshToken.delete({ where: { id: stored.id } });
       throw new UnauthorizedException('This account has been suspended');
     }
-    // rotate: single use per refresh token
-    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
-    return this.buildAuthResponse(stored.user);
+
+    const now = new Date();
+    if (stored.rotatedAt) {
+      if (now.getTime() - stored.rotatedAt.getTime() > REFRESH_REUSE_GRACE_MS) {
+        // Reuse past the grace window — stale or stolen; burn it.
+        await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+        throw new UnauthorizedException('Refresh token is invalid or expired');
+      }
+      // Grace reuse: a concurrent refresh already rotated this token. Issue
+      // another fresh pair and leave the row untouched so the window has a
+      // single fixed anchor.
+      return this.buildAuthResponse(stored.user);
+    }
+
+    // First use: mark the row rotated (kept for the grace window, cleaned up by
+    // logout/suspend/password-change or on later refreshes) and issue a new pair.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.update({
+        where: { id: stored.id },
+        data: { rotatedAt: now },
+      });
+      // Housekeeping: rows whose grace window has lapsed can never be used
+      // again — drop them so rotation doesn't accrete a row per refresh.
+      await tx.refreshToken.deleteMany({
+        where: {
+          userId: stored.userId,
+          rotatedAt: { lt: new Date(now.getTime() - REFRESH_REUSE_GRACE_MS) },
+        },
+      });
+      return this.buildAuthResponse(stored.user, tx);
+    });
   }
 
   async logout(userId: string) {
     await this.prisma.refreshToken.deleteMany({ where: { userId } });
+  }
+
+  /**
+   * Change the password of a signed-in user. Revokes every refresh token (all
+   * other devices die), then returns a fresh login-shaped response so the
+   * current device stays signed in.
+   */
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    if (!(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    await this.prisma.refreshToken.deleteMany({ where: { userId } });
+    return this.buildAuthResponse(user);
+  }
+
+  /**
+   * Start the forgot-password flow. Always resolves to `{}` so the response
+   * never reveals whether an account exists. For a real, active account:
+   * outstanding unused codes are invalidated, a 6-digit code is stored (SHA-256
+   * hash only, 15-minute expiry) and emailed via the shared SMTP driver.
+   */
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+    if (!user || !user.active) return {};
+
+    const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    await this.prisma.$transaction([
+      // A new request supersedes any outstanding code.
+      this.prisma.passwordResetCode.deleteMany({
+        where: { userId: user.id, usedAt: null },
+      }),
+      this.prisma.passwordResetCode.create({
+        data: {
+          userId: user.id,
+          codeHash: this.hashToken(code),
+          expiresAt: new Date(Date.now() + RESET_CODE_TTL_MS),
+        },
+      }),
+    ]);
+
+    if (this.email.enabled) {
+      try {
+        await this.email.send(user.email, {
+          subject: 'Your StayNa password reset code',
+          text:
+            `Your password reset code is ${code}. It expires in 15 minutes.\n\n` +
+            `If you didn't request this, you can ignore this email.`,
+        });
+      } catch (e) {
+        // Same 200 either way — a delivery hiccup must not become an oracle.
+        this.logger.error(
+          `Failed to send password reset email: ${(e as Error).message}`,
+        );
+      }
+    } else if (process.env.NODE_ENV !== 'production') {
+      // Dev convenience only: SMTP is env-gated and often off locally.
+      this.logger.warn(
+        `SMTP disabled — password reset code for ${user.email}: ${code}`,
+      );
+    }
+    return {};
+  }
+
+  /**
+   * Finish the forgot-password flow. Every failure path throws the same
+   * generic 400 (no account/code oracle). Codes are single-use, expire after
+   * 15 minutes and die after 5 wrong attempts. Success revokes every session;
+   * the user then logs in normally.
+   */
+  async resetPassword(dto: ResetPasswordDto) {
+    const invalid = () => new BadRequestException('Invalid or expired code');
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+    if (!user || !user.active) throw invalid();
+
+    const reset = await this.prisma.passwordResetCode.findFirst({
+      where: { userId: user.id, usedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (
+      !reset ||
+      reset.expiresAt < new Date() ||
+      reset.attempts >= RESET_CODE_MAX_ATTEMPTS
+    ) {
+      throw invalid();
+    }
+    if (this.hashToken(dto.code) !== reset.codeHash) {
+      // Count the miss; from the 5th wrong attempt the guard above rejects the
+      // code outright, so it can never be brute-forced past 5 tries.
+      await this.prisma.passwordResetCode.update({
+        where: { id: reset.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw invalid();
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.$transaction([
+      // Burn the code first — single-use even if a concurrent reset races us.
+      this.prisma.passwordResetCode.update({
+        where: { id: reset.id },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      }),
+      // Every session dies; the user signs in again with the new password.
+      this.prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+    ]);
+    return {};
   }
 
   async me(userId: string) {
@@ -141,8 +313,11 @@ export class AuthService {
     return user;
   }
 
-  private async buildAuthResponse(user: User) {
-    const tokens = await this.issueTokens(user);
+  private async buildAuthResponse(
+    user: User,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    const tokens = await this.issueTokens(user, tx);
     return {
       user: {
         id: user.id,
@@ -155,7 +330,10 @@ export class AuthService {
     };
   }
 
-  private async issueTokens(user: User): Promise<TokenPair> {
+  private async issueTokens(
+    user: User,
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<TokenPair> {
     const accessToken = await this.jwtService.signAsync(
       { sub: user.id, role: user.role },
       {
@@ -166,7 +344,7 @@ export class AuthService {
 
     const refreshToken = randomBytes(48).toString('hex');
     const ttlDays = Number(this.config.get('JWT_REFRESH_TTL_DAYS', 30));
-    await this.prisma.refreshToken.create({
+    await tx.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: this.hashToken(refreshToken),

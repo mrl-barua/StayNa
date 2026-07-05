@@ -66,6 +66,43 @@ class AuthRepository {
     }
   }
 
+  /// Changes the signed-in user's password. The server revokes every other
+  /// session and answers with a fresh token pair (same shape as login), which
+  /// is persisted so THIS device stays signed in.
+  Future<AuthUser> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await _dio.post(
+      '/auth/change-password',
+      data: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+    return _persistSession(response.data as Map<String, dynamic>);
+  }
+
+  /// Emails a 6-digit password-reset code (valid 15 minutes). The server
+  /// always answers 200 so the response never reveals whether the email is
+  /// registered.
+  Future<void> forgotPassword({required String email}) async {
+    await _dio.post('/auth/forgot-password', data: {'email': email});
+  }
+
+  /// Redeems an emailed reset [code] for a new password. Failures are a 400
+  /// with a generic "Invalid or expired code" message.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _dio.post(
+      '/auth/reset-password',
+      data: {'email': email, 'code': code, 'newPassword': newPassword},
+    );
+  }
+
   Future<void> logout() async {
     try {
       await _dio.post('/auth/logout');

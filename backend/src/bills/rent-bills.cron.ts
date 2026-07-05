@@ -34,17 +34,34 @@ export class RentBillsCron implements OnApplicationBootstrap {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** Catch-up after downtime — generation is idempotent (unique tenancy+type+period). */
+  /** Catch-up after downtime — generation is idempotent (one bill ever per tenancy+type+period). */
   onApplicationBootstrap() {
     void this.generateRentBills().catch((error: Error) =>
       this.logger.error(`Rent bill generation failed: ${error.message}`),
     );
   }
 
-  /** Creates a bill, or returns null if one already existed for this period. */
+  /**
+   * Creates a bill, or returns null if one already exists for this period —
+   * including a VOIDED one. Voiding a RENT/GUEST bill means "waive this
+   * period", so the pre-check deliberately ignores `voidedAt`: the partial
+   * unique index only covers live rows (it exists so an owner can hand-issue a
+   * corrected bill on a voided period) and would otherwise let the cron
+   * silently resurrect and re-notify the waived bill. The index + P2002 catch
+   * stay as the backstop against concurrent runs racing the pre-check.
+   */
   private async createBillIfAbsent(
-    data: Prisma.BillUncheckedCreateInput,
+    data: Prisma.BillUncheckedCreateInput & { period: string },
   ): Promise<Bill | null> {
+    const existing = await this.prisma.bill.findFirst({
+      where: {
+        tenancyId: data.tenancyId,
+        type: data.type,
+        period: data.period,
+      },
+      select: { id: true },
+    });
+    if (existing) return null; // already billed (live or voided/waived)
     try {
       return await this.prisma.bill.create({ data });
     } catch (e) {
@@ -52,7 +69,7 @@ export class RentBillsCron implements OnApplicationBootstrap {
         e instanceof Prisma.PrismaClientKnownRequestError &&
         e.code === 'P2002'
       ) {
-        return null; // already generated for this period
+        return null; // lost a race with a concurrent run for this period
       }
       throw e;
     }

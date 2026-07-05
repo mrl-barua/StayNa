@@ -160,6 +160,98 @@ void main() {
     });
   });
 
+  group('changePassword', () {
+    test('posts current+new password and persists the fresh token pair',
+        () async {
+      await tokens.save(access: 'old-a', refresh: 'old-r');
+      adapter.on(
+        'POST',
+        '/auth/change-password',
+        json: _session(access: 'access-2', refresh: 'refresh-2'),
+      );
+
+      final user = await repo.changePassword(
+        currentPassword: 'old-secret',
+        newPassword: 'new-secret-123',
+      );
+
+      expect(adapter.lastRequest.path, '/auth/change-password');
+      final body = adapter.lastRequest.body as Map;
+      expect(body['currentPassword'], 'old-secret');
+      expect(body['newPassword'], 'new-secret-123');
+      // The device must stay signed in on the NEW pair (login-shaped reply).
+      expect(await tokens.accessToken, 'access-2');
+      expect(await tokens.refreshToken, 'refresh-2');
+      expect(user.id, 'u1');
+    });
+
+    test('on 400 (wrong current password) throws and keeps existing tokens',
+        () async {
+      await tokens.save(access: 'old-a', refresh: 'old-r');
+      adapter.on(
+        'POST',
+        '/auth/change-password',
+        statusCode: 400,
+        json: {'message': 'Current password is incorrect'},
+      );
+
+      await expectLater(
+        repo.changePassword(currentPassword: 'wrong', newPassword: 'n' * 8),
+        throwsA(isA<DioException>()),
+      );
+      expect(await tokens.accessToken, 'old-a');
+      expect(await tokens.refreshToken, 'old-r');
+    });
+  });
+
+  group('forgotPassword', () {
+    test('posts the email', () async {
+      adapter.on('POST', '/auth/forgot-password', json: {});
+
+      await repo.forgotPassword(email: 'a@b.com');
+
+      expect(adapter.lastRequest.path, '/auth/forgot-password');
+      expect(adapter.lastRequest.body, {'email': 'a@b.com'});
+    });
+  });
+
+  group('resetPassword', () {
+    test('posts email, code and new password', () async {
+      adapter.on('POST', '/auth/reset-password', json: {});
+
+      await repo.resetPassword(
+        email: 'a@b.com',
+        code: '123456',
+        newPassword: 'new-secret-123',
+      );
+
+      expect(adapter.lastRequest.path, '/auth/reset-password');
+      expect(adapter.lastRequest.body, {
+        'email': 'a@b.com',
+        'code': '123456',
+        'newPassword': 'new-secret-123',
+      });
+    });
+
+    test('on 400 (invalid code) rethrows for the UI to surface', () async {
+      adapter.on(
+        'POST',
+        '/auth/reset-password',
+        statusCode: 400,
+        json: {'message': 'Invalid or expired code'},
+      );
+
+      await expectLater(
+        repo.resetPassword(
+          email: 'a@b.com',
+          code: '000000',
+          newPassword: 'new-secret-123',
+        ),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
   group('logout', () {
     test('clears tokens even when the network POST throws', () async {
       await tokens.save(access: 'a', refresh: 'r');

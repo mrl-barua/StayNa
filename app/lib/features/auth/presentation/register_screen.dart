@@ -128,9 +128,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       autofillHints: const [AutofillHints.newPassword],
                       onChanged: _clearError,
                       onFieldSubmitted: (_) => _submit(),
-                      validator: (v) => v == null || v.length < 8
-                          ? 'Password must be at least 8 characters'
-                          : null,
+                      validator: newPasswordValidator,
                       suffixIcon: IconButton(
                         tooltip:
                             _showPassword ? 'Hide password' : 'Show password',

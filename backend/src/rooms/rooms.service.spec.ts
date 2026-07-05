@@ -158,6 +158,118 @@ describe('RoomsService.unlock()', () => {
   });
 });
 
+describe('RoomsService.vacancies()', () => {
+  const TENANT_ID = 'tenant-user-uuid';
+  const MY_OWNER = 'my-owner-uuid';
+  const MY_ROOM = 'my-room-uuid';
+
+  const myTenancy = () => ({
+    roomId: MY_ROOM,
+    room: { house: { ownerId: MY_OWNER } },
+  });
+
+  function vacancyRoom(overrides: {
+    id: string;
+    capacity: number;
+    occupied: number;
+  }) {
+    return {
+      id: overrides.id,
+      name: `Room ${overrides.id}`,
+      capacity: overrides.capacity,
+      monthlyRate: '4500',
+      house: { name: 'My House' },
+      _count: { tenancies: overrides.occupied },
+    };
+  }
+
+  it('no ACTIVE tenancy → empty list and the room table is never queried', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(null) },
+      room: { findMany: jest.fn() },
+    };
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.vacancies(TENANT_ID)).resolves.toEqual([]);
+
+    expect(prisma.tenancy.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: TENANT_ID, status: 'ACTIVE' },
+      }),
+    );
+    expect(prisma.room.findMany).not.toHaveBeenCalled();
+  });
+
+  it("platform-leak regression: the query is scoped to the caller's owner — another owner's rooms can never appear", async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(myTenancy()) },
+      room: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = await buildService(prisma, {});
+
+    await svc.vacancies(TENANT_ID);
+
+    // Ownership scoping is pushed into the Prisma where (repo convention):
+    // rooms outside MY_OWNER's houses are excluded at the database, so no
+    // other owner's houses, rates or slots can leak into the response.
+    const arg = prisma.room.findMany.mock.calls[0][0] as {
+      where: Record<string, unknown>;
+    };
+    expect(arg.where).toEqual({
+      archivedAt: null,
+      lockedAt: null,
+      id: { not: MY_ROOM },
+      house: { ownerId: MY_OWNER, lockedAt: null },
+    });
+  });
+
+  it('excludes locked ("parked") rooms and houses via the where clause', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(myTenancy()) },
+      room: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = await buildService(prisma, {});
+
+    await svc.vacancies(TENANT_ID);
+
+    const arg = prisma.room.findMany.mock.calls[0][0] as {
+      where: { lockedAt: unknown; house: { lockedAt: unknown } };
+    };
+    // Locked units are parked — tenancy creation on them is blocked by
+    // assertRoomUnlocked, so advertising them would be a dead end.
+    expect(arg.where.lockedAt).toBeNull();
+    expect(arg.where.house.lockedAt).toBeNull();
+  });
+
+  it('returns only rooms with a free slot, shaped as availability + price', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(myTenancy()) },
+      room: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            vacancyRoom({ id: 'free', capacity: 2, occupied: 1 }),
+            vacancyRoom({ id: 'full', capacity: 1, occupied: 1 }),
+          ]),
+      },
+    };
+    const svc = await buildService(prisma, {});
+
+    const result = await svc.vacancies(TENANT_ID);
+
+    expect(result).toEqual([
+      {
+        id: 'free',
+        name: 'Room free',
+        houseName: 'My House',
+        capacity: 2,
+        freeSlots: 1,
+        monthlyRate: '4500',
+      },
+    ]);
+  });
+});
+
 describe('RoomsService write-guard wiring', () => {
   it('update() calls assertRoomUnlocked before mutating', async () => {
     const prisma = {

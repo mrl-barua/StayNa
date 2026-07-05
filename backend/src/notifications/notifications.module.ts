@@ -17,6 +17,8 @@ import { NotificationsService } from './notifications.service';
     PushDriver,
     EmailDriver,
   ],
-  exports: [NotificationsService],
+  // EmailDriver is exported for auth's forgot-password flow so it reuses the
+  // single env-gated SMTP transport instead of standing up a parallel one.
+  exports: [NotificationsService, EmailDriver],
 })
 export class NotificationsModule {}

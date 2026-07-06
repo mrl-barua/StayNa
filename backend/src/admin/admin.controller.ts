@@ -22,6 +22,7 @@ import {
   CreateOwnerDto,
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
+  ListWaitlistQueryDto,
   SetSubscriptionDto,
   UpdateOwnerDto,
 } from './dto/admin.dto';
@@ -148,5 +149,20 @@ export class AdminController {
   @ApiOperation({ summary: 'Mark an upgrade request as handled' })
   handleUpgradeRequest(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.admin.handleUpgradeRequest(id, user.id);
+  }
+
+  @Get('waitlist')
+  @ApiOperation({
+    summary:
+      'List marketing-site access requests (PENDING by default, paginated)',
+  })
+  waitlist(@Query() query: ListWaitlistQueryDto) {
+    return this.admin.listWaitlistLeads(query);
+  }
+
+  @Post('waitlist/:id/handle')
+  @ApiOperation({ summary: 'Mark a waitlist lead as handled (idempotent)' })
+  handleWaitlistLead(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.handleWaitlistLead(id, user.id);
   }
 }

@@ -8,7 +8,12 @@ import { Prisma, Role, Tier, UpgradeRequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
 import { AdminService } from './admin.service';
-import { OwnerSortField, OwnerStatusFilter, SortOrder } from './dto/admin.dto';
+import {
+  OwnerSortField,
+  OwnerStatusFilter,
+  SortOrder,
+  WaitlistStatusFilter,
+} from './dto/admin.dto';
 
 const OWNER_ID = 'owner-uuid';
 const REQUEST_ID = 'request-uuid';
@@ -22,6 +27,7 @@ const ACTOR_ID = 'admin-uuid';
 async function buildService(prismaMock: {
   user?: object;
   upgradeRequest?: object;
+  waitlistLead?: object;
   auditLog?: object;
   refreshToken?: object;
   $transaction?: unknown;
@@ -510,6 +516,134 @@ describe('AdminService.handleUpgradeRequest', () => {
       targetType: 'UpgradeRequest',
       targetId: REQUEST_ID,
     });
+  });
+});
+
+describe('AdminService.listWaitlistLeads', () => {
+  const LEAD_ID = 'lead-uuid';
+
+  function waitlistPrisma(rows: unknown[] = [], total = rows.length) {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const count = jest.fn().mockResolvedValue(total);
+    const $transaction = jest.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    return { findMany, count, $transaction };
+  }
+
+  it('defaults to PENDING (handledAt null), newest first, page 1 / limit 20', async () => {
+    const { findMany, count, $transaction } = waitlistPrisma([
+      { id: LEAD_ID },
+    ]);
+    const svc = await buildService({
+      waitlistLead: { findMany, count },
+      $transaction,
+    });
+
+    const res = await svc.listWaitlistLeads();
+
+    const args = findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ handledAt: null });
+    expect(args).toMatchObject({ skip: 0, take: 20 });
+    expect(args.orderBy).toEqual({ createdAt: 'desc' });
+    // The count uses the same filter so total matches the page's universe.
+    expect(count.mock.calls[0][0].where).toEqual({ handledAt: null });
+    expect(res).toEqual({
+      data: [{ id: LEAD_ID }],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+  });
+
+  it('HANDLED filters to non-null handledAt; ALL drops the filter', async () => {
+    const { findMany, count, $transaction } = waitlistPrisma();
+    const svc = await buildService({
+      waitlistLead: { findMany, count },
+      $transaction,
+    });
+
+    await svc.listWaitlistLeads({ status: WaitlistStatusFilter.HANDLED });
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      handledAt: { not: null },
+    });
+
+    await svc.listWaitlistLeads({ status: WaitlistStatusFilter.ALL });
+    expect(findMany.mock.calls[1][0].where).toEqual({});
+    expect(count.mock.calls[1][0].where).toEqual({});
+  });
+
+  it('offsets by page and honours the (DTO-capped) limit', async () => {
+    const { findMany, count, $transaction } = waitlistPrisma();
+    const svc = await buildService({
+      waitlistLead: { findMany, count },
+      $transaction,
+    });
+
+    await svc.listWaitlistLeads({ page: 3, limit: 10 });
+
+    expect(findMany.mock.calls[0][0]).toMatchObject({ skip: 20, take: 10 });
+  });
+});
+
+describe('AdminService.handleWaitlistLead', () => {
+  const LEAD_ID = 'lead-uuid';
+
+  it('throws NotFound when the lead does not exist', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const update = jest.fn();
+    const svc = await buildService({
+      waitlistLead: { findUnique, update },
+    });
+
+    await expect(svc.handleWaitlistLead(LEAD_ID, ACTOR_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('sets handledAt to now and records a HANDLE_WAITLIST_LEAD audit', async () => {
+    const lead = { id: LEAD_ID, email: 'lead@example.com', handledAt: null };
+    const findUnique = jest.fn().mockResolvedValue(lead);
+    const update = jest
+      .fn()
+      .mockResolvedValue({ ...lead, handledAt: new Date() });
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      waitlistLead: { findUnique, update },
+      auditLog: { create },
+    });
+
+    const res = await svc.handleWaitlistLead(LEAD_ID, ACTOR_ID);
+
+    const args = update.mock.calls[0][0];
+    expect(args.where).toEqual({ id: LEAD_ID });
+    expect(args.data.handledAt).toBeInstanceOf(Date);
+    expect(res.handledAt).toBeInstanceOf(Date);
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'HANDLE_WAITLIST_LEAD',
+      targetType: 'WaitlistLead',
+      targetId: LEAD_ID,
+      metadata: { email: 'lead@example.com' },
+    });
+  });
+
+  it('is idempotent: an already-handled lead is returned unchanged with no update or audit', async () => {
+    const handledAt = new Date('2026-07-01T00:00:00.000Z');
+    const lead = { id: LEAD_ID, email: 'lead@example.com', handledAt };
+    const findUnique = jest.fn().mockResolvedValue(lead);
+    const update = jest.fn();
+    const create = jest.fn();
+    const svc = await buildService({
+      waitlistLead: { findUnique, update },
+      auditLog: { create },
+    });
+
+    const res = await svc.handleWaitlistLead(LEAD_ID, ACTOR_ID);
+
+    expect(res).toBe(lead);
+    expect(res.handledAt).toBe(handledAt);
+    expect(update).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });
 

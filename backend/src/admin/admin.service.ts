@@ -21,11 +21,13 @@ import {
   CreateOwnerDto,
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
+  ListWaitlistQueryDto,
   OwnerSortField,
   OwnerStatusFilter,
   SetSubscriptionDto,
   SortOrder,
   UpdateOwnerDto,
+  WaitlistStatusFilter,
 } from './dto/admin.dto';
 import { generateTempPassword } from './password.util';
 
@@ -58,6 +60,7 @@ export const AuditAction = {
   SET_ACTIVE: 'SET_ACTIVE',
   RESET_PASSWORD: 'RESET_PASSWORD',
   HANDLE_UPGRADE_REQUEST: 'HANDLE_UPGRADE_REQUEST',
+  HANDLE_WAITLIST_LEAD: 'HANDLE_WAITLIST_LEAD',
 } as const;
 
 const ZERO = new Prisma.Decimal(0);
@@ -329,6 +332,61 @@ export class AdminService {
       'UpgradeRequest',
       id,
       { ownerId: existing.ownerId },
+    );
+    return updated;
+  }
+
+  /**
+   * Marketing-site access requests (waitlist leads), newest first, paginated
+   * (1-based; defaults page 1, limit 20 — capped by the DTO like the owners
+   * list). Status is derived from `handledAt`: PENDING (the default) = not yet
+   * handled, HANDLED = handled, ALL = both. Returns the page plus the total
+   * count so the UI can render pagination.
+   */
+  async listWaitlistLeads(query: ListWaitlistQueryDto = {}) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const status = query.status ?? WaitlistStatusFilter.PENDING;
+    const where: Prisma.WaitlistLeadWhereInput =
+      status === WaitlistStatusFilter.ALL
+        ? {}
+        : {
+            handledAt:
+              status === WaitlistStatusFilter.PENDING ? null : { not: null },
+          };
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.waitlistLead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.waitlistLead.count({ where }),
+    ]);
+    return { data, total, page, limit };
+  }
+
+  /**
+   * Mark a waitlist lead handled once the admin has reached out. Idempotent:
+   * an already-handled lead is returned unchanged (original `handledAt`
+   * preserved, no duplicate audit row).
+   */
+  async handleWaitlistLead(id: string, actorId: string) {
+    const existing = await this.prisma.waitlistLead.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Waitlist lead not found');
+    if (existing.handledAt) return existing;
+    const updated = await this.prisma.waitlistLead.update({
+      where: { id },
+      data: { handledAt: new Date() },
+    });
+    await this.recordAudit(
+      actorId,
+      AuditAction.HANDLE_WAITLIST_LEAD,
+      'WaitlistLead',
+      id,
+      { email: existing.email },
     );
     return updated;
   }

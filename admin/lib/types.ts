@@ -30,6 +30,21 @@ export type UpgradeRequest = {
   owner: { id: string; name: string; email: string; tier: Tier };
 };
 
+export type WaitlistStatusFilter = "PENDING" | "HANDLED" | "ALL";
+
+/** A marketing-site access request (waitlist lead). PENDING ⇔ handledAt null. */
+export type WaitlistLead = {
+  id: string;
+  email: string;
+  name: string;
+  /** Free-text "how many houses" answer from the marketing form. */
+  houses: string;
+  message: string | null;
+  createdAt: string;
+  updatedAt: string;
+  handledAt: string | null;
+};
+
 /** A one-time credential to hand over (from create or reset-password). */
 export type Credential = {
   title: string;

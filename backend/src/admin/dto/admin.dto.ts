@@ -163,6 +163,47 @@ export class ListOwnersQueryDto {
   limit?: number;
 }
 
+/**
+ * Waitlist-list `status` filter. Not a Prisma enum — a lead's status is derived
+ * from `handledAt` (PENDING ⇔ null); ALL skips the filter entirely.
+ */
+export enum WaitlistStatusFilter {
+  PENDING = 'PENDING',
+  HANDLED = 'HANDLED',
+  ALL = 'ALL',
+}
+
+/**
+ * Status filter + pagination for the access-requests (waitlist leads) list.
+ * Defaults to the actionable PENDING ones, newest first; page is 1-based and
+ * limit is capped like the owners list.
+ */
+export class ListWaitlistQueryDto {
+  @ApiPropertyOptional({
+    enum: WaitlistStatusFilter,
+    default: WaitlistStatusFilter.PENDING,
+    description: 'PENDING = not yet handled; ALL lists both.',
+  })
+  @IsOptional()
+  @IsEnum(WaitlistStatusFilter)
+  status?: WaitlistStatusFilter;
+
+  @ApiPropertyOptional({ example: 1, minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ example: 20, minimum: 1, maximum: 100, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
 /** Pagination + optional target filter for the audit log (newest first). */
 export class ListAuditLogsQueryDto {
   @ApiPropertyOptional({

@@ -401,6 +401,9 @@ model WaitlistLead {
   message   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  /// When the super-admin marked this lead handled (null = still pending).
+  handledAt DateTime?
 }
 
 /// Per-owner app branding. Applied to the owner's own app and propagated to

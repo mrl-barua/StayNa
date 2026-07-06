@@ -21,6 +21,10 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Protect everything except Next internals, the auth API, and static assets.
-  matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico|stayna-logo.png).*)"],
+  // Protect pages only. /api is excluded entirely: apiFetch already answers
+  // with clean 401 JSON when the cookies are gone, whereas an HTML 307 here
+  // gives stale tabs "Unexpected token '<'" on their /api/* fetches. The
+  // trailing `.*\\..*` skips any file-like path (favicon.ico, logos, …) so
+  // new public assets don't need to be enumerated.
+  matcher: ["/((?!api|_next/static|_next/image|.*\\..*).*)"],
 };

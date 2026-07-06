@@ -1,13 +1,35 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/constants";
 
-const API = process.env.API_BASE_URL ?? "http://127.0.0.1:3001";
+const DEV_FALLBACK = "http://127.0.0.1:3001";
 
-if (!process.env.API_BASE_URL) {
+if (!process.env.API_BASE_URL && process.env.NODE_ENV !== "production") {
   console.warn(
-    "[stayna-admin] API_BASE_URL is not set — falling back to http://127.0.0.1:3001. " +
+    `[stayna-admin] API_BASE_URL is not set — falling back to ${DEV_FALLBACK}. ` +
       "Set it in the Vercel project env (e.g. https://stayna.devmarl.tech) and redeploy.",
   );
+}
+
+/**
+ * Resolve the API base URL. In production a missing API_BASE_URL throws at
+ * first use — silently proxying to localhost would look like an outage while
+ * actually being a misconfiguration. Dev keeps the localhost fallback, and the
+ * build phase is exempt (route modules are evaluated during `next build`
+ * before request-time env is relevant).
+ */
+function apiBase(): string {
+  const url = process.env.API_BASE_URL;
+  if (url) return url;
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build"
+  ) {
+    throw new Error(
+      "[stayna-admin] API_BASE_URL is not set. Refusing to fall back to " +
+        "localhost in production — set it in the environment and redeploy.",
+    );
+  }
+  return DEV_FALLBACK;
 }
 
 // Returned when the API is unreachable (wrong/missing API_BASE_URL, API down).
@@ -38,6 +60,37 @@ export function clearSession() {
 type ApiResult = { status: number; data: unknown };
 
 /**
+ * Forward the real client IP on proxied requests so backend throttling keys
+ * on the browser, not on this BFF's egress IP.
+ */
+function withForwardedFor(h: Headers): Headers {
+  const incoming = headers();
+  const xff =
+    incoming.get("x-forwarded-for") ?? incoming.get("x-real-ip");
+  if (xff) h.set("X-Forwarded-For", xff);
+  return h;
+}
+
+/**
+ * CSRF second layer (cookies are already SameSite=Lax): reject mutating
+ * requests that carry a cross-origin `Origin` header. Same-origin requests
+ * and requests without an Origin header pass.
+ */
+function crossOriginRejection(): ApiResult | null {
+  const h = headers();
+  const origin = h.get("origin");
+  if (!origin) return null;
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  try {
+    if (new URL(origin).host === host) return null;
+  } catch {
+    // Malformed Origin header — fall through and reject.
+  }
+  return { status: 403, data: { message: "Cross-origin request rejected" } };
+}
+
+/**
  * Log in against the NestJS API and return the response WITHOUT setting any
  * cookies. The caller must validate the payload (e.g. role === "ADMIN") and
  * then call setSession() itself — this keeps non-admin credentials from ever
@@ -47,10 +100,15 @@ export async function loginToApi(
   email: string,
   password: string,
 ): Promise<ApiResult> {
+  const rejected = crossOriginRejection();
+  if (rejected) return rejected;
+  const base = apiBase();
   try {
-    const res = await fetch(`${API}/auth/login`, {
+    const res = await fetch(`${base}/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: withForwardedFor(
+        new Headers({ "Content-Type": "application/json" }),
+      ),
       body: JSON.stringify({ email, password }),
       cache: "no-store",
     });
@@ -61,17 +119,29 @@ export async function loginToApi(
   }
 }
 
-/** Best-effort server-side logout, then clear cookies. */
-export async function logoutFromApi() {
-  const token = cookies().get(ACCESS_COOKIE)?.value;
+/**
+ * Best-effort server-side logout, then clear cookies. If the short-lived
+ * access cookie has already lapsed, refresh first so the backend can revoke
+ * the 30-day refresh token instead of leaving it alive server-side. Cookies
+ * are always cleared regardless of what the API says.
+ */
+export async function logoutFromApi(): Promise<ApiResult> {
+  const rejected = crossOriginRejection();
+  if (rejected) return rejected;
+  const base = apiBase();
+  let token = cookies().get(ACCESS_COOKIE)?.value;
+  if (!token) token = (await tryRefresh()) ?? undefined;
   if (token) {
-    await fetch(`${API}/auth/logout`, {
+    await fetch(`${base}/auth/logout`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: withForwardedFor(
+        new Headers({ Authorization: `Bearer ${token}` }),
+      ),
       cache: "no-store",
     }).catch(() => undefined);
   }
   clearSession();
+  return { status: 200, data: { ok: true } };
 }
 
 /**
@@ -83,6 +153,12 @@ export async function apiFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<ApiResult> {
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const rejected = crossOriginRejection();
+    if (rejected) return rejected;
+  }
+  apiBase(); // Throws early in prod when API_BASE_URL is missing.
   try {
     const access = cookies().get(ACCESS_COOKIE)?.value;
     let res = await doFetch(path, init, access);
@@ -98,12 +174,12 @@ export async function apiFetch(
 }
 
 async function doFetch(path: string, init: RequestInit, token?: string) {
-  const headers = new Headers(init.headers);
+  const headers = withForwardedFor(new Headers(init.headers));
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(`${API}${path}`, { ...init, headers, cache: "no-store" });
+  return fetch(`${apiBase()}${path}`, { ...init, headers, cache: "no-store" });
 }
 
 async function tryRefresh(): Promise<string | null> {
@@ -111,9 +187,11 @@ async function tryRefresh(): Promise<string | null> {
   if (!refresh) return null;
   let res: Response;
   try {
-    res = await fetch(`${API}/auth/refresh`, {
+    res = await fetch(`${apiBase()}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: withForwardedFor(
+        new Headers({ "Content-Type": "application/json" }),
+      ),
       body: JSON.stringify({ refreshToken: refresh }),
       cache: "no-store",
     });

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { clientFetch } from "@/lib/client-fetch";
 import type { Credential, Owner } from "@/lib/types";
 
 export function CreateOwnerDialog({
@@ -37,10 +38,15 @@ export function CreateOwnerDialog({
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
-    try {
-      const res = await fetch("/api/owners", {
+    const res = await clientFetch<{
+      owner?: Owner;
+      temporaryPassword?: string;
+    }>(
+      "/api/owners",
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -48,29 +54,25 @@ export function CreateOwnerDialog({
           email,
           phone: phone.trim() || undefined,
         }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        owner?: Owner;
-        temporaryPassword?: string;
-        message?: string | string[];
-      } | null;
-      if (!res.ok || !data?.temporaryPassword || !data.owner) {
-        const m = data?.message;
-        setError(Array.isArray(m) ? m.join(" ") : (m ?? "Could not create owner."));
-        return;
-      }
-      setOpen(false);
-      reset();
-      onCreated({
-        title: "Owner created",
-        email: data.owner.email,
-        password: data.temporaryPassword,
-      });
-    } catch {
-      setError("Cannot reach the server. Please try again.");
-    } finally {
-      setLoading(false);
+      },
+      "Could not create owner.",
+    );
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
     }
+    if (!res.data.temporaryPassword || !res.data.owner) {
+      setError("Could not create owner.");
+      return;
+    }
+    setOpen(false);
+    reset();
+    onCreated({
+      title: "Owner created",
+      email: res.data.owner.email,
+      password: res.data.temporaryPassword,
+    });
   }
 
   return (

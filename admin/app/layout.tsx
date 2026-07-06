@@ -6,6 +6,8 @@ import { Toaster } from "@/components/ui/sonner";
 export const metadata: Metadata = {
   title: "StayNa Admin",
   description: "Owner management for StayNa",
+  // Internal console — keep the whole thing out of search indexes.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -42,20 +43,12 @@ import { OwnerActions } from "@/components/owner-actions";
 import { StatCards } from "@/components/stat-cards";
 import { UpgradeRequestsPanel } from "@/components/upgrade-requests-panel";
 import { useUpgradeRequests } from "@/hooks/use-upgrade-requests";
-import { cn } from "@/lib/utils";
-import { TIER_LABEL, isOverdue, tierBadgeVariant } from "@/lib/tiers";
+import { cn, formatDate } from "@/lib/utils";
+import { TIER_LABEL, isOverdue, normalizeOwner, tierBadgeVariant } from "@/lib/tiers";
 import { TIERS } from "@/lib/types";
 import type { Credential, Owner, Page, Tier } from "@/lib/types";
 
 const LIMIT = 20;
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function initials(name: string) {
   return name
@@ -66,17 +59,23 @@ function initials(name: string) {
     .join("");
 }
 
-type SortKey = "name" | "houses" | "tier" | "createdAt";
+// Server-side sortable columns (per the /admin/owners contract).
+type SortKey = "name" | "tier" | "createdAt";
 type SortDir = "asc" | "desc";
 type StatusFilter = "all" | "active" | "suspended";
 type TierFilter = "all" | Tier;
 
 export function OwnersDashboard() {
+  const router = useRouter();
   const [page, setPage] = React.useState<Page<Owner> | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [credential, setCredential] = React.useState<Credential | null>(null);
   const [overdueTotal, setOverdueTotal] = React.useState<number | null>(null);
-  const { requests, reload: reloadRequests } = useUpgradeRequests();
+  const {
+    requests,
+    error: upgradesError,
+    reload: reloadRequests,
+  } = useUpgradeRequests();
 
   const [query, setQuery] = React.useState("");
   const [search, setSearch] = React.useState("");
@@ -86,25 +85,34 @@ export function OwnersDashboard() {
   const [sortKey, setSortKey] = React.useState<SortKey>("name");
   const [sortDir, setSortDir] = React.useState<SortDir>("asc");
 
+  // Filters and sorting are pushed down to the API (with search and
+  // pagination) so the totals and page contents reflect the whole data set.
   const load = React.useCallback(async () => {
     setError(null);
     try {
       const params = new URLSearchParams({
         page: String(pageNum),
         limit: String(LIMIT),
+        sort: sortKey,
+        order: sortDir,
       });
       if (search) params.set("search", search);
+      if (status !== "all") {
+        params.set("status", status === "active" ? "ACTIVE" : "SUSPENDED");
+      }
+      if (tier !== "all") params.set("tier", tier);
       const res = await fetch(`/api/owners?${params.toString()}`);
       if (res.status === 401) {
         window.location.href = "/login";
         return;
       }
       if (!res.ok) throw new Error("Failed to load owners.");
-      setPage((await res.json()) as Page<Owner>);
+      const raw = (await res.json()) as Page<Owner>;
+      setPage({ ...raw, data: raw.data.map(normalizeOwner) });
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [pageNum, search]);
+  }, [pageNum, search, status, tier, sortKey, sortDir]);
 
   React.useEffect(() => {
     void load();
@@ -146,6 +154,18 @@ export function OwnersDashboard() {
     setQuery("");
     setStatus("all");
     setTier("all");
+    setPageNum(1);
+  }
+
+  // Every filter/sort change restarts from page 1 — the result set changes.
+  function changeStatus(s: StatusFilter) {
+    setStatus(s);
+    setPageNum(1);
+  }
+
+  function changeTier(t: TierFilter) {
+    setTier(t);
+    setPageNum(1);
   }
 
   function toggleSort(key: SortKey) {
@@ -155,33 +175,8 @@ export function OwnersDashboard() {
       setSortKey(key);
       setSortDir("asc");
     }
+    setPageNum(1);
   }
-
-  // Status/tier filtering and sorting refine the current page client-side;
-  // search and pagination are server-driven.
-  const visible = React.useMemo(() => {
-    const rows = page?.data ?? [];
-    const filtered = rows.filter((o) => {
-      if (status === "active" && !o.active) return false;
-      if (status === "suspended" && o.active) return false;
-      if (tier !== "all" && o.tier !== tier) return false;
-      return true;
-    });
-    const dir = sortDir === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      switch (sortKey) {
-        case "houses":
-          return (a._count.houses - b._count.houses) * dir;
-        case "tier":
-          return (TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)) * dir;
-        case "createdAt":
-          return a.createdAt.localeCompare(b.createdAt) * dir;
-        case "name":
-        default:
-          return a.name.localeCompare(b.name) * dir;
-      }
-    });
-  }, [page, status, tier, sortKey, sortDir]);
 
   const total = page?.total ?? null;
   const totalPages = total !== null ? Math.max(1, Math.ceil(total / LIMIT)) : 1;
@@ -215,11 +210,18 @@ export function OwnersDashboard() {
           overdue={overdueTotal}
           pendingUpgrades={requests?.length ?? null}
           loading={page === null && error === null}
+          error={error !== null}
+          upgradesError={upgradesError !== null}
+          onRetry={reload}
         />
       </section>
 
       <section id="upgrade-requests" className="scroll-mt-20">
-        <UpgradeRequestsPanel requests={requests} reload={reloadRequests} />
+        <UpgradeRequestsPanel
+          requests={requests}
+          error={upgradesError}
+          reload={reloadRequests}
+        />
       </section>
 
       <section id="owners" className="scroll-mt-20 space-y-3">
@@ -239,8 +241,8 @@ export function OwnersDashboard() {
           <FilterMenu
             status={status}
             tier={tier}
-            onStatus={setStatus}
-            onTier={setTier}
+            onStatus={changeStatus}
+            onTier={changeTier}
             active={refineActive}
           />
 
@@ -271,13 +273,11 @@ export function OwnersDashboard() {
           ) : page === null ? (
             <LoadingTable />
           ) : total === 0 ? (
-            search ? (
+            filtersActive ? (
               <NoMatches onClear={clearFilters} />
             ) : (
               <EmptyState />
             )
-          ) : visible.length === 0 ? (
-            <NoMatches onClear={clearFilters} />
           ) : (
             <Table>
               <TableHeader>
@@ -290,14 +290,8 @@ export function OwnersDashboard() {
                     onSort={toggleSort}
                   />
                   <TableHead className="hidden sm:table-cell">Email</TableHead>
-                  <SortHeader
-                    label="Houses"
-                    sortKey="houses"
-                    active={sortKey}
-                    dir={sortDir}
-                    onSort={toggleSort}
-                    className="text-right"
-                  />
+                  {/* Houses isn't a server-side sort per the contract. */}
+                  <TableHead className="text-right">Houses</TableHead>
                   <SortHeader
                     label="Plan"
                     sortKey="tier"
@@ -318,8 +312,12 @@ export function OwnersDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visible.map((o) => (
-                  <TableRow key={o.id}>
+                {page.data.map((o) => (
+                  <TableRow
+                    key={o.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/owners/${o.id}`)}
+                  >
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <span
@@ -382,7 +380,9 @@ export function OwnersDashboard() {
                     <TableCell className="hidden text-muted-foreground md:table-cell">
                       {formatDate(o.createdAt)}
                     </TableCell>
-                    <TableCell>
+                    {/* Keep the kebab (and its dialogs) from triggering the
+                        row's navigate-to-detail click. */}
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           asChild

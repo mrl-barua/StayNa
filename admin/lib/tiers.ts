@@ -21,20 +21,34 @@ export function tierBadgeVariant(
   return "outline";
 }
 
-/** Today as YYYY-MM-DD in the admin's locale — for lexicographic date compare. */
-function todayYmd(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+/**
+ * Today's calendar date in Asia/Manila as YYYY-MM-DD, matching the backend's
+ * timezone (UTC+8, no DST) — for lexicographic date compare. Using the
+ * admin's local date would drift by a day for admins outside PH.
+ */
+function manilaTodayYmd(): string {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 /**
  * Mirror of the backend rule: a paid-tier owner is overdue when their
- * paid-through is missing or before today. FREE owners owe nothing.
+ * paid-through is missing or before today (Asia/Manila). FREE owners owe
+ * nothing.
  */
 export function isOverdue(owner: Owner): boolean {
   if (owner.tier === "FREE") return false;
-  return owner.tierPaidThru === null || owner.tierPaidThru < todayYmd();
+  if (owner.tierPaidThru === null) return true;
+  return owner.tierPaidThru.slice(0, 10) < manilaTodayYmd();
+}
+
+/**
+ * Normalize an owner as parsed from the API: `tierPaidThru` arrives as a full
+ * ISO timestamp; the UI works with plain YYYY-MM-DD (display + the date
+ * input). Apply at every fetch boundary that yields owners.
+ */
+export function normalizeOwner<T extends Owner>(owner: T): T {
+  return {
+    ...owner,
+    tierPaidThru: owner.tierPaidThru ? owner.tierPaidThru.slice(0, 10) : null,
+  };
 }

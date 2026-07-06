@@ -4,10 +4,12 @@ import * as React from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   ScrollText,
   Search,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +41,15 @@ function formatWhen(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+async function copyTargetId(id: string) {
+  try {
+    await navigator.clipboard.writeText(id);
+    toast.success("Target id copied");
+  } catch {
+    toast.error("Could not copy the id");
+  }
 }
 
 function describeMetadata(log: AuditLog): string | null {
@@ -159,6 +170,7 @@ export function AuditLogView() {
               <TableRow>
                 <TableHead>When</TableHead>
                 <TableHead>Action</TableHead>
+                <TableHead className="hidden sm:table-cell">Who</TableHead>
                 <TableHead className="hidden sm:table-cell">Target</TableHead>
                 <TableHead className="hidden md:table-cell">Details</TableHead>
               </TableRow>
@@ -176,9 +188,27 @@ export function AuditLogView() {
                         {ACTION_LABEL[log.action] ?? log.action}
                       </Badge>
                     </TableCell>
+                    {/* Actor ships in a later backend wave — tolerate absence. */}
+                    <TableCell className="hidden text-muted-foreground sm:table-cell">
+                      {log.actor?.name ?? log.actor?.email ?? "—"}
+                    </TableCell>
                     <TableCell className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
                       {log.targetType}
-                      {log.targetId ? ` · ${log.targetId.slice(0, 8)}…` : ""}
+                      {log.targetId && (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            title={`Copy ${log.targetId}`}
+                            aria-label={`Copy full target id ${log.targetId}`}
+                            onClick={() => void copyTargetId(log.targetId!)}
+                            className="inline-flex items-center gap-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {log.targetId.slice(0, 8)}…
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
                     </TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                       {meta ?? "—"}

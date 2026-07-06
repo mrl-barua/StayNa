@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { clientFetch } from "@/lib/client-fetch";
 import { formatPeso } from "@/lib/utils";
 import type { Statement } from "@/lib/types";
 
@@ -47,23 +48,18 @@ export function TenancySoaDialog({
     setError(null);
     setLoading(true);
     (async () => {
-      try {
-        const res = await fetch(`/api/tenancies/${tenancyId}/soa`);
-        const data = (await res.json().catch(() => null)) as
-          | (Statement & { message?: string | string[] })
-          | null;
-        if (!res.ok) {
-          const m = data?.message;
-          throw new Error(
-            Array.isArray(m) ? m.join(" ") : (m ?? "Could not load the statement."),
-          );
-        }
-        if (!cancelled) setSoa(data as Statement);
-      } catch (e) {
-        if (!cancelled) setError((e as Error).message);
-      } finally {
-        if (!cancelled) setLoading(false);
+      const res = await clientFetch<Statement>(
+        `/api/tenancies/${tenancyId}/soa`,
+        undefined,
+        "Could not load the statement.",
+      );
+      if (cancelled) return;
+      if (res.ok) {
+        setSoa(res.data);
+      } else {
+        setError(res.message);
       }
+      setLoading(false);
     })();
     return () => {
       cancelled = true;

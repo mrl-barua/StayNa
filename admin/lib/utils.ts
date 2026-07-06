@@ -16,3 +16,12 @@ export function formatPeso(amount: string | number): string {
   const n = typeof amount === "string" ? Number(amount) : amount;
   return Number.isFinite(n) ? peso.format(n) : "₱0.00";
 }
+
+/** Format an ISO date/timestamp for display, e.g. "Dec 31, 2026". */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}

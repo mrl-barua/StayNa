@@ -17,10 +17,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CredentialDialog } from "@/components/credential-dialog";
+import { OwnerActions } from "@/components/owner-actions";
 import { TenancySoaDialog } from "@/components/tenancy-soa-dialog";
-import { cn, formatPeso } from "@/lib/utils";
-import { TIER_LABEL, isOverdue, tierBadgeVariant } from "@/lib/tiers";
+import { cn, formatDate, formatPeso } from "@/lib/utils";
+import { TIER_LABEL, isOverdue, normalizeOwner, tierBadgeVariant } from "@/lib/tiers";
 import type {
+  Credential,
   DetailHouse,
   DetailTenancy,
   OwnerDetail,
@@ -39,6 +42,7 @@ const STATUS_BADGE: Record<
 export function OwnerDetailView({ ownerId }: { ownerId: string }) {
   const [detail, setDetail] = React.useState<OwnerDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [credential, setCredential] = React.useState<Credential | null>(null);
   const [soa, setSoa] = React.useState<{ id: string; name: string } | null>(
     null,
   );
@@ -53,7 +57,8 @@ export function OwnerDetailView({ ownerId }: { ownerId: string }) {
       }
       if (res.status === 404) throw new Error("Owner not found.");
       if (!res.ok) throw new Error("Failed to load owner.");
-      setDetail((await res.json()) as OwnerDetail);
+      const raw = (await res.json()) as OwnerDetail;
+      setDetail({ ...raw, owner: normalizeOwner(raw.owner) });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -85,7 +90,11 @@ export function OwnerDetailView({ ownerId }: { ownerId: string }) {
         <LoadingDetail />
       ) : (
         <>
-          <OwnerHeader detail={detail} />
+          <OwnerHeader
+            detail={detail}
+            onCredential={setCredential}
+            onChanged={() => void load()}
+          />
           <PaymentsSummaryCards summary={detail.paymentsSummary} />
           <HousesSection
             houses={detail.houses}
@@ -100,11 +109,23 @@ export function OwnerDetailView({ ownerId }: { ownerId: string }) {
         open={soa !== null}
         onOpenChange={(o) => !o && setSoa(null)}
       />
+      <CredentialDialog
+        credential={credential}
+        onClose={() => setCredential(null)}
+      />
     </div>
   );
 }
 
-function OwnerHeader({ detail }: { detail: OwnerDetail }) {
+function OwnerHeader({
+  detail,
+  onCredential,
+  onChanged,
+}: {
+  detail: OwnerDetail;
+  onCredential: (c: Credential) => void;
+  onChanged: () => void;
+}) {
   const o = detail.owner;
   return (
     <Card className="p-5">
@@ -141,18 +162,27 @@ function OwnerHeader({ detail }: { detail: OwnerDetail }) {
             </span>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <Badge variant={tierBadgeVariant(o.tier)}>{TIER_LABEL[o.tier]}</Badge>
-          {isOverdue(o) ? (
-            <span className="text-xs text-destructive">Payment overdue</span>
-          ) : (
-            o.tier !== "FREE" &&
-            o.tierPaidThru && (
-              <span className="text-xs text-muted-foreground">
-                Paid thru {o.tierPaidThru}
-              </span>
-            )
-          )}
+        <div className="flex items-start gap-2">
+          <div className="flex flex-col items-end gap-1">
+            <Badge variant={tierBadgeVariant(o.tier)}>{TIER_LABEL[o.tier]}</Badge>
+            {isOverdue(o) ? (
+              <span className="text-xs text-destructive">Payment overdue</span>
+            ) : (
+              o.tier !== "FREE" &&
+              o.tierPaidThru && (
+                <span className="text-xs text-muted-foreground">
+                  Paid thru {formatDate(o.tierPaidThru)}
+                </span>
+              )
+            )}
+          </div>
+          {/* Same actions as the table row kebab — reset password,
+              suspend/activate, subscription, edit. */}
+          <OwnerActions
+            owner={o}
+            onCredential={onCredential}
+            onChanged={onChanged}
+          />
         </div>
       </div>
     </Card>
@@ -165,7 +195,7 @@ function PaymentsSummaryCards({
   summary: OwnerDetail["paymentsSummary"];
 }) {
   const items: { label: string; bucket: PaymentBucket; tone: string }[] = [
-    { label: "Pending", bucket: summary.pending, tone: "text-amber-600 dark:text-amber-400" },
+    { label: "Pending", bucket: summary.pending, tone: "text-warning" },
     { label: "Accepted", bucket: summary.accepted, tone: "text-success" },
     { label: "Rejected", bucket: summary.rejected, tone: "text-destructive" },
     { label: "All payments", bucket: summary.total, tone: "text-foreground" },

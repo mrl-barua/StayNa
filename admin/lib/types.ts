@@ -9,7 +9,11 @@ export type Owner = {
   phone: string | null;
   active: boolean;
   tier: Tier;
-  /** Date (YYYY-MM-DD) the offline payment covers through; null = none. */
+  /**
+   * Date the offline payment covers through; null = none. The API sends a
+   * full ISO timestamp (e.g. "2026-12-31T00:00:00.000Z"); the UI normalizes
+   * it to YYYY-MM-DD at the fetch boundary via `normalizeOwner()`.
+   */
   tierPaidThru: string | null;
   createdAt: string;
   _count: { houses: number };
@@ -95,6 +99,8 @@ export type AuditLog = {
   targetId: string | null;
   metadata: Record<string, unknown> | null;
   createdAt: string;
+  /** Optional until the backend ships actor enrichment — tolerate absence. */
+  actor?: { id: string; name: string | null; email: string | null } | null;
 };
 
 /** Statement of account (mirrors the backend StatementData shape). */

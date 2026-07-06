@@ -7,6 +7,7 @@ import {
   CreditCard,
   KeyRound,
   MoreHorizontal,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EditOwnerDialog } from "@/components/edit-owner-dialog";
 import { ManageSubscriptionDialog } from "@/components/manage-subscription-dialog";
+import { clientFetch } from "@/lib/client-fetch";
 import type { Credential, Owner } from "@/lib/types";
 
 export function OwnerActions({
@@ -30,19 +33,20 @@ export function OwnerActions({
   onCredential: (c: Credential) => void;
   onChanged: () => void;
 }) {
-  const [confirm, setConfirm] = React.useState<"reset" | "suspend" | null>(null);
+  const [confirm, setConfirm] = React.useState<
+    "reset" | "suspend" | "activate" | null
+  >(null);
   const [manageSub, setManageSub] = React.useState(false);
+  const [edit, setEdit] = React.useState(false);
 
   async function post(path: string) {
-    const res = await fetch(`/api/owners/${owner.id}${path}`, {
-      method: "POST",
-    });
-    const data = (await res.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!res.ok) throw new Error((data?.message as string) ?? "Action failed");
-    return data;
+    const res = await clientFetch<Record<string, unknown>>(
+      `/api/owners/${owner.id}${path}`,
+      { method: "POST" },
+      "Action failed",
+    );
+    if (!res.ok) throw new Error(res.message);
+    return res.data;
   }
 
   async function resetPassword() {
@@ -93,6 +97,10 @@ export function OwnerActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setEdit(true)}>
+            <Pencil className="h-4 w-4" />
+            Edit details
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setManageSub(true)}>
             <CreditCard className="h-4 w-4" />
             Manage subscription
@@ -111,7 +119,7 @@ export function OwnerActions({
               Suspend
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onSelect={() => void activate()}>
+            <DropdownMenuItem onSelect={() => setConfirm("activate")}>
               <CircleCheck className="h-4 w-4" />
               Activate
             </DropdownMenuItem>
@@ -135,6 +143,20 @@ export function OwnerActions({
         confirmLabel="Suspend"
         destructive
         onConfirm={suspend}
+      />
+      <ConfirmDialog
+        open={confirm === "activate"}
+        onOpenChange={(o) => setConfirm(o ? "activate" : null)}
+        title={`Reactivate ${owner.name}?`}
+        description="They will immediately be able to log in again with their existing password."
+        confirmLabel="Activate"
+        onConfirm={activate}
+      />
+      <EditOwnerDialog
+        owner={owner}
+        open={edit}
+        onOpenChange={setEdit}
+        onSaved={onChanged}
       />
       <ManageSubscriptionDialog
         owner={owner}

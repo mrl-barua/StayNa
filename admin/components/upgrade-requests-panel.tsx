@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { clientFetch } from "@/lib/client-fetch";
 import { TIER_LABEL, tierBadgeVariant } from "@/lib/tiers";
 import type { UpgradeRequest } from "@/lib/types";
 
@@ -23,27 +24,43 @@ function formatDate(iso: string) {
 
 export function UpgradeRequestsPanel({
   requests,
+  error,
   reload,
 }: {
   requests: UpgradeRequest[] | null;
+  error: string | null;
   reload: () => Promise<void>;
 }) {
   const [busy, setBusy] = React.useState<string | null>(null);
 
   async function markHandled(id: string) {
     setBusy(id);
-    try {
-      const res = await fetch(`/api/upgrade-requests/${id}/handle`, {
-        method: "POST",
-      });
-      if (!res.ok) throw new Error();
+    const res = await clientFetch(
+      `/api/upgrade-requests/${id}/handle`,
+      { method: "POST" },
+      "Could not update the request",
+    );
+    if (res.ok) {
       toast.success("Marked handled");
       await reload();
-    } catch {
-      toast.error("Could not update the request");
-    } finally {
-      setBusy(null);
+    } else {
+      toast.error(res.message);
     }
+    setBusy(null);
+  }
+
+  // A failed load must not masquerade as "nothing pending".
+  if (error) {
+    return (
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <p className="text-sm text-muted-foreground" role="alert">
+          {error}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => void reload()}>
+          Try again
+        </Button>
+      </Card>
+    );
   }
 
   // Hidden entirely when there's nothing pending — keeps the dashboard clean.

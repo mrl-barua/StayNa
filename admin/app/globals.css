@@ -26,6 +26,8 @@
     --destructive-foreground: 0 0% 100%;
     --success: 140 67% 32%; /* #1B873F */
     --success-foreground: 0 0% 100%;
+    --warning: 26 90% 37%; /* #B45309 */
+    --warning-foreground: 0 0% 100%;
     --border: 0 0% 86%; /* #DBDBDB */
     --input: 0 0% 86%;
     --ring: 204 100% 48%;
@@ -51,6 +53,8 @@
     --destructive-foreground: 0 0% 7%;
     --success: 142 69% 58%; /* #4ADE80 */
     --success-foreground: 0 0% 7%;
+    --warning: 43 96% 56%; /* #FBBF24 */
+    --warning-foreground: 0 0% 7%;
     --border: 0 0% 15%; /* #262626 */
     --input: 0 0% 15%;
     --ring: 204 100% 48%;

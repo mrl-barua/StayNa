@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { clientFetch } from "@/lib/client-fetch";
 import { cn } from "@/lib/utils";
 import { TIER_LABEL, TIER_PRICE } from "@/lib/tiers";
 import { TIERS, type Owner, type Tier } from "@/lib/types";
@@ -48,35 +49,29 @@ export function ManageSubscriptionDialog({
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch(`/api/owners/${owner.id}/subscription`, {
+    const res = await clientFetch(
+      `/api/owners/${owner.id}/subscription`,
+      {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tier,
           tierPaidThru: dateDisabled || !paidThru ? null : paidThru,
         }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        message?: string | string[];
-      } | null;
-      if (!res.ok) {
-        const m = data?.message;
-        setError(
-          Array.isArray(m) ? m.join(" ") : (m ?? "Could not update the plan."),
-        );
-        return;
-      }
-      onOpenChange(false);
-      toast.success(`${owner.name} set to ${TIER_LABEL[tier]}`);
-      onSaved();
-    } catch {
-      setError("Cannot reach the server. Please try again.");
-    } finally {
-      setLoading(false);
+      },
+      "Could not update the plan.",
+    );
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
     }
+    onOpenChange(false);
+    toast.success(`${owner.name} set to ${TIER_LABEL[tier]}`);
+    onSaved();
   }
 
   return (

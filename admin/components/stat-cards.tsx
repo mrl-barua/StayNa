@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, Sparkles, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,7 @@ function StatCard({
   tone,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   hint: string;
   icon: React.ComponentType<{ className?: string }>;
   tone: Tone;
@@ -61,12 +62,43 @@ export function StatCards({
   overdue,
   pendingUpgrades,
   loading,
+  error,
+  upgradesError,
+  onRetry,
 }: {
   total: number | null;
   overdue: number | null;
   pendingUpgrades: number | null;
   loading: boolean;
+  /** The owners request failed — show an explicit affordance, not skeletons. */
+  error?: boolean;
+  /** The upgrade-requests load failed — "0 pending" would be a lie. */
+  upgradesError?: boolean;
+  onRetry?: () => void;
 }) {
+  if (error && total === null) {
+    return (
+      <Card
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Couldn&apos;t load the owner stats.
+          </p>
+        </div>
+        {onRetry && (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </Card>
+    );
+  }
+
   if (loading || total === null) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -102,10 +134,16 @@ export function StatCards({
       />
       <StatCard
         label="Pending upgrades"
-        value={pending}
-        hint={pending ? "Awaiting action" : "Nothing pending"}
+        value={upgradesError ? "—" : pending}
+        hint={
+          upgradesError
+            ? "Couldn't load"
+            : pending
+              ? "Awaiting action"
+              : "Nothing pending"
+        }
         icon={Sparkles}
-        tone={pending ? "primary" : "neutral"}
+        tone={!upgradesError && pending ? "primary" : "neutral"}
       />
     </div>
   );

@@ -217,6 +217,8 @@ model InviteCode {
   createdAt DateTime  @default(now())
 
   tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@index([tenancyId])
 }
 
 model Bill {
@@ -291,6 +293,8 @@ model TicketPhoto {
   createdAt DateTime @default(now())
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
 }
 
 model TicketComment {
@@ -386,8 +390,9 @@ model UpgradeRequest {
 
 /// Phase 2.5 — marketing-site waitlist lead. Captured by the public, rate-limited
 /// `POST /waitlist` endpoint (the web layer forwards server-to-server). Deduped by
-/// email: a re-submission upserts the same row and refreshes `updatedAt`, so there
-/// is exactly one lead per email address.
+/// email, create-if-absent: a re-submission for an existing email succeeds without
+/// touching the stored row (public endpoint — no overwrite, no existence oracle),
+/// so there is exactly one lead per email address.
 model WaitlistLead {
   id        String   @id @default(uuid())
   email     String   @unique

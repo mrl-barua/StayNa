@@ -3,6 +3,12 @@
 # automatically once the domain resolves to this server and 80/443 are open.
 
 {$DOMAIN} {
+	# Baseline security headers on every response (complements helmet in the API).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
 	reverse_proxy api:3001
 	request_body {
 		max_size 12MB

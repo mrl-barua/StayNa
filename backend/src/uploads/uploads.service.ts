@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   UnsupportedMediaTypeException,
@@ -28,6 +29,42 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   webp: 'image/webp',
 };
 
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+
+/**
+ * Does the buffer actually start with the magic bytes of the declared mime
+ * type? The client-sent Content-Type is attacker-controlled, so the real
+ * bytes are the arbiter — this blocks e.g. an HTML/SVG payload smuggled in as
+ * "image/png" and later served back to a browser.
+ *   JPEG: FF D8 FF · PNG: 89 50 4E 47 0D 0A 1A 0A · WEBP: "RIFF"...."WEBP"
+ */
+function matchesMagicBytes(buffer: Buffer, mimetype: string): boolean {
+  switch (mimetype) {
+    case 'image/jpeg':
+      return (
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff
+      );
+    case 'image/png':
+      return (
+        buffer.length >= PNG_SIGNATURE.length &&
+        buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+      );
+    case 'image/webp':
+      return (
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('latin1') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('latin1') === 'WEBP'
+      );
+    default:
+      return false;
+  }
+}
+
 @Injectable()
 export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
@@ -49,6 +86,11 @@ export class UploadsService {
     if (!extension) {
       throw new UnsupportedMediaTypeException(
         'Only JPEG, PNG or WebP images are accepted',
+      );
+    }
+    if (!matchesMagicBytes(file.buffer, file.mimetype)) {
+      throw new BadRequestException(
+        'File content does not match its declared image type',
       );
     }
     const key = `${subdir}/${randomUUID()}.${extension}`;

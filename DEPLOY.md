@@ -44,12 +44,15 @@ Both end at the same place: `https://api.yourdomain.com`. If unsure, use Option 
   |---|---|
   | `DATABASE_URL` | `postgresql://stayna:STRONGPASS@localhost:5432/boarding_house?schema=public` |
   | `JWT_ACCESS_SECRET` | random 32+ byte hex (`openssl rand -hex 32`) |
-  | `JWT_REFRESH_SECRET` | a **different** random hex |
   | `JWT_ACCESS_TTL_SECONDS` | `900` |
   | `JWT_REFRESH_TTL_DAYS` | `30` |
   | `PORT` | `3001` |
   | `UPLOAD_DIR` | `/var/lib/stayna/uploads` (absolute, outside the repo) |
+  | `NODE_ENV` | `production` (gates Swagger off and enables prod-only checks) |
   | `TZ` | `Asia/Manila` |
+
+  > There is **no `JWT_REFRESH_SECRET`** — refresh tokens are random values
+  > stored as SHA-256 hashes, not JWTs, so the code never reads one.
 
 ---
 
@@ -141,15 +144,18 @@ Create `backend/.env` (copy the template, then edit real values):
 cp .env.example .env
 nano .env
 ```
-Set production values — generate secrets with `openssl rand -hex 32`:
+Set production values — generate the secret with `openssl rand -hex 32`
+(no `JWT_REFRESH_SECRET` — see the note in Prerequisites). `NODE_ENV=production`
+is required: it turns Swagger (`/docs`) off and the API refuses to boot with a
+`change-me` placeholder secret:
 ```ini
 DATABASE_URL="postgresql://stayna:STRONGPASS@localhost:5432/boarding_house?schema=public"
 JWT_ACCESS_SECRET="<openssl rand -hex 32>"
-JWT_REFRESH_SECRET="<a different openssl rand -hex 32>"
 JWT_ACCESS_TTL_SECONDS=900
 JWT_REFRESH_TTL_DAYS=30
 PORT=3001
 UPLOAD_DIR="/var/lib/stayna/uploads"
+NODE_ENV=production
 TZ="Asia/Manila"
 ```
 
@@ -209,9 +215,14 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo 
 sudo apt update && sudo apt install -y caddy
 ```
 
-Edit `/etc/caddy/Caddyfile`:
+Edit `/etc/caddy/Caddyfile` (same headers as the repo's `Caddyfile`):
 ```caddy
 api.yourdomain.com {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
     reverse_proxy 127.0.0.1:3001
     request_body {
         max_size 12MB        # uploads: tickets/payment proofs (~10MB images)
@@ -226,7 +237,9 @@ record must already resolve to the Elastic IP, and ports 80/443 must be open).
 
 Verify from your laptop:
 ```bash
-curl -i https://api.yourdomain.com/docs        # Swagger UI
+# Swagger is OFF in production (NODE_ENV=production) — expect 404, not the UI.
+# (Set SWAGGER_ENABLED=true temporarily if you ever need it live.)
+curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/docs             # 404
 curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/notifications/me  # 401
 ```
 
@@ -356,11 +369,12 @@ git clone https://github.com/mrl-barua/StayNa.git
 cd StayNa
 
 cp .env.docker.example .env
-nano .env        # set DOMAIN, a strong POSTGRES_PASSWORD, and both JWT secrets
+nano .env        # set DOMAIN, a strong POSTGRES_PASSWORD, and JWT_ACCESS_SECRET
 ```
-Generate each secret with `openssl rand -hex 32` (the two JWT secrets must differ).
-Make sure your domain's `A` record already points at the Elastic IP before the next
-step, or Caddy can't issue the certificate.
+Generate the secret with `openssl rand -hex 32` (there is no `JWT_REFRESH_SECRET`
+— see the note in Prerequisites). The API refuses to boot in production with a
+`change-me` placeholder left in place. Make sure your domain's `A` record already
+points at the Elastic IP before the next step, or Caddy can't issue the certificate.
 
 ### A3. Bring the stack up
 
@@ -386,7 +400,8 @@ docker compose -f docker-compose.prod.yml logs -f api  # watch API + migration o
 ```
 From your laptop:
 ```bash
-curl -i https://api.yourdomain.com/docs                                  # Swagger
+# Swagger is OFF in production (NODE_ENV=production in .env) — expect 404.
+curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/docs              # 404
 curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/notifications/me  # 401
 ```
 Then build the app against it (same as Step 8):

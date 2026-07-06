@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { HttpLoggerInterceptor } from './common/http-logger.interceptor';
@@ -20,6 +21,17 @@ async function bootstrap() {
   // (X-Forwarded-For). Without this, rate-limiting would bucket every user
   // under Caddy's address.
   app.set('trust proxy', 1);
+
+  // Baseline security headers on every response — including the streamed
+  // image routes (FilesController), since middleware runs before any handler;
+  // X-Content-Type-Options: nosniff is part of helmet's defaults. CSP is off
+  // because it would break the Swagger UI's inline scripts in dev, and the API
+  // itself serves no HTML.
+  app.use(helmet({ contentSecurityPolicy: false }));
+
+  // Let Nest run onModuleDestroy hooks (PrismaService.$disconnect) on
+  // SIGTERM/SIGINT so in-flight queries end cleanly under docker stop/deploys.
+  app.enableShutdownHooks();
 
   // Correlation id first so every downstream log line and error response carries
   // it; then structured JSON access logs (success) and consistent JSON errors.

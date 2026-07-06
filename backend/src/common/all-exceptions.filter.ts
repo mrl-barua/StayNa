@@ -5,6 +5,7 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import { currentRequestId } from './request-context';
 import { captureException } from './sentry';
@@ -19,11 +20,36 @@ interface ErrorBody {
 }
 
 /**
+ * Well-known Prisma error codes that escape service-layer handling. Services
+ * usually pre-check and throw Nest exceptions themselves; these mappings are
+ * the safety net so an unhandled unique-constraint or missing-record error
+ * surfaces as the honest 4xx instead of a generic 500. Messages stay generic —
+ * Prisma's own `meta` (model/field names) never reaches the client.
+ */
+const PRISMA_ERROR_MAP: Record<
+  string,
+  { status: number; error: string; message: string }
+> = {
+  P2002: {
+    status: HttpStatus.CONFLICT,
+    error: 'Conflict',
+    message: 'A record with this value already exists',
+  },
+  P2025: {
+    status: HttpStatus.NOT_FOUND,
+    error: 'Not Found',
+    message: 'Record not found',
+  },
+};
+
+/**
  * Catches everything the app throws and returns one consistent JSON shape,
  * stamped with the request's correlation id. HttpExceptions keep their status
- * and message; anything else becomes a 500 with a generic message — internals
- * are logged (with a stack) and reported to Sentry, never leaked to the client.
- * 4xx are logged briefly; 5xx as errors. Registered globally in main.ts.
+ * and message; escaped Prisma known-request errors map to their honest 4xx
+ * (P2002 → 409, P2025 → 404); anything else becomes a 500 with a generic
+ * message — internals are logged (with a stack) and reported to Sentry, never
+ * leaked to the client. 4xx are logged briefly; 5xx as errors. Registered
+ * globally in main.ts.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -34,7 +60,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const requestId = currentRequestId();
 
     const isHttp = exception instanceof HttpException;
-    const status = isHttp
+    const prismaMapping =
+      exception instanceof Prisma.PrismaClientKnownRequestError
+        ? PRISMA_ERROR_MAP[exception.code]
+        : undefined;
+    let status = isHttp
       ? exception.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
 
@@ -50,6 +80,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = r.message ?? exception.message;
         error = r.error ?? exception.name;
       }
+    } else if (prismaMapping) {
+      ({ status, error, message } = prismaMapping);
     }
 
     const logLine = {

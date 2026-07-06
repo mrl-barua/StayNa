@@ -21,7 +21,11 @@ import {
   CreateOwnerDto,
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
+  OwnerSortField,
+  OwnerStatusFilter,
   SetSubscriptionDto,
+  SortOrder,
+  UpdateOwnerDto,
 } from './dto/admin.dto';
 import { generateTempPassword } from './password.util';
 
@@ -42,8 +46,14 @@ const UPGRADE_REQUEST_INCLUDE = {
   owner: { select: { id: true, name: true, email: true, tier: true } },
 } as const;
 
-/** Audit action names — kept as constants so reads and writes never drift. */
+/**
+ * Audit action names — kept as constants so reads and writes never drift.
+ * `AuditLog.action` is a plain string column (not a Prisma enum), so adding an
+ * action here needs no migration.
+ */
 export const AuditAction = {
+  CREATE_OWNER: 'CREATE_OWNER',
+  UPDATE_OWNER: 'UPDATE_OWNER',
   SET_TIER: 'SET_TIER',
   SET_ACTIVE: 'SET_ACTIVE',
   RESET_PASSWORD: 'RESET_PASSWORD',
@@ -74,7 +84,13 @@ export class AdminService {
   ): Promise<void> {
     await this.prisma.auditLog
       .create({
-        data: { actorId, action, targetType, targetId: targetId ?? null, metadata },
+        data: {
+          actorId,
+          action,
+          targetType,
+          targetId: targetId ?? null,
+          metadata,
+        },
       })
       .catch(() => undefined);
   }
@@ -84,7 +100,7 @@ export class AdminService {
    * returned ONCE (only here) for the admin to hand over; only the hash is
    * stored.
    */
-  async createOwner(dto: CreateOwnerDto) {
+  async createOwner(dto: CreateOwnerDto, actorId: string) {
     const email = dto.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException('Email is already registered');
@@ -100,14 +116,25 @@ export class AdminService {
       },
       select: OWNER_SELECT,
     });
+    await this.recordAudit(
+      actorId,
+      AuditAction.CREATE_OWNER,
+      'User',
+      owner.id,
+      {
+        email,
+      },
+    );
     return { owner, temporaryPassword };
   }
 
   /**
-   * Owners, newest first, with their boarding-house count. Optional
-   * case-insensitive search over name/email and page/limit pagination
-   * (1-based; defaults page 1, limit 20). Returns the page plus the total
-   * count so the UI can render pagination.
+   * Owners with their boarding-house count. Optional case-insensitive search
+   * over name/email, `status` (ACTIVE/SUSPENDED ⇔ `User.active`) and `tier`
+   * filters, sortable by name/tier/createdAt (default: createdAt desc, i.e.
+   * newest first), plus page/limit pagination (1-based; defaults page 1,
+   * limit 20). Returns the page plus the total count so the UI can render
+   * pagination.
    */
   async listOwners(query: ListOwnersQueryDto = {}) {
     const page = query.page ?? 1;
@@ -115,6 +142,10 @@ export class AdminService {
     const search = query.search?.trim();
     const where: Prisma.UserWhereInput = {
       role: Role.OWNER,
+      ...(query.status
+        ? { active: query.status === OwnerStatusFilter.ACTIVE }
+        : {}),
+      ...(query.tier ? { tier: query.tier } : {}),
       ...(search
         ? {
             OR: [
@@ -124,10 +155,18 @@ export class AdminService {
           }
         : {}),
     };
+    const sort = query.sort ?? OwnerSortField.createdAt;
+    const order = query.order ?? SortOrder.desc;
+    // Non-unique sort keys (name, tier) get a createdAt tiebreak so pages
+    // stay stable while the admin walks through them.
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+      sort === OwnerSortField.createdAt
+        ? [{ createdAt: order }]
+        : [{ [sort]: order }, { createdAt: 'desc' }];
     const [data, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
         select: OWNER_SELECT,
@@ -135,6 +174,45 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
     return { data, total, page, limit };
+  }
+
+  /**
+   * Edit an owner's profile fields (name/email/phone). `phone: null` clears
+   * the stored phone; email is normalized to lower-case and a duplicate maps
+   * to 409 (the unique index is the arbiter, so a concurrent create can't
+   * slip past a pre-check). Returns the same row shape as the owners list.
+   */
+  async updateOwner(ownerId: string, dto: UpdateOwnerDto, actorId: string) {
+    await this.requireOwner(ownerId);
+    const email = dto.email?.toLowerCase();
+    // Audit only what was actually sent (null = cleared), never absent fields.
+    const changes: Record<string, string | null> = {};
+    if (dto.name !== undefined) changes.name = dto.name;
+    if (email !== undefined) changes.email = email;
+    if (dto.phone !== undefined) changes.phone = dto.phone;
+    try {
+      const owner = await this.prisma.user.update({
+        where: { id: ownerId },
+        data: { name: dto.name, email, phone: dto.phone },
+        select: OWNER_SELECT,
+      });
+      await this.recordAudit(
+        actorId,
+        AuditAction.UPDATE_OWNER,
+        'User',
+        ownerId,
+        changes,
+      );
+      return owner;
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new ConflictException('Email is already registered');
+      }
+      throw err;
+    }
   }
 
   /** Re-roll an owner's password; returns the new plaintext once. */
@@ -258,7 +336,10 @@ export class AdminService {
   /**
    * Admin action audit trail, newest first, paginated (1-based; defaults page
    * 1, limit 50). Optional `targetId` filter drills into one entity's history.
-   * Returns the page plus a total count.
+   * Each entry carries `actor: { id, name, email } | null` resolved via
+   * `actorId` (AuditLog has no FK relation — the trail is append-only and must
+   * outlive its actors, so a deleted actor simply resolves to null). Returns
+   * the page plus a total count.
    */
   async listAuditLogs(query: ListAuditLogsQueryDto = {}) {
     const page = query.page ?? 1;
@@ -266,7 +347,7 @@ export class AdminService {
     const where: Prisma.AuditLogWhereInput = query.targetId
       ? { targetId: query.targetId }
       : {};
-    const [data, total] = await this.prisma.$transaction([
+    const [logs, total] = await this.prisma.$transaction([
       this.prisma.auditLog.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -275,6 +356,18 @@ export class AdminService {
       }),
       this.prisma.auditLog.count({ where }),
     ]);
+    const actorIds = [...new Set(logs.map((l) => l.actorId))];
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, name: true, email: true },
+        })
+      : [];
+    const actorById = new Map(actors.map((a) => [a.id, a]));
+    const data = logs.map((log) => ({
+      ...log,
+      actor: actorById.get(log.actorId) ?? null,
+    }));
     return { data, total, page, limit };
   }
 
@@ -356,7 +449,10 @@ export class AdminService {
   }
 
   private statusBucket(rows: { amount: Prisma.Decimal }[]) {
-    return { count: rows.length, total: sum(rows.map((r) => r.amount)).toFixed(2) };
+    return {
+      count: rows.length,
+      total: sum(rows.map((r) => r.amount)).toFixed(2),
+    };
   }
 
   /**

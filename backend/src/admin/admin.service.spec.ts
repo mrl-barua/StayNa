@@ -1,9 +1,14 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { Role, Tier, UpgradeRequestStatus } from '@prisma/client';
+import { Prisma, Role, Tier, UpgradeRequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
 import { AdminService } from './admin.service';
+import { OwnerSortField, OwnerStatusFilter, SortOrder } from './dto/admin.dto';
 
 const OWNER_ID = 'owner-uuid';
 const REQUEST_ID = 'request-uuid';
@@ -124,10 +129,15 @@ describe('AdminService.setActive', () => {
 });
 
 describe('AdminService.listOwners', () => {
-  it('paginates with defaults and returns total', async () => {
-    const findMany = jest.fn().mockResolvedValue([{ id: OWNER_ID }]);
-    const count = jest.fn().mockResolvedValue(1);
+  function ownersPrisma(rows: unknown[] = [], total = rows.length) {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const count = jest.fn().mockResolvedValue(total);
     const $transaction = jest.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    return { findMany, count, $transaction };
+  }
+
+  it('paginates with defaults (newest first) and returns total', async () => {
+    const { findMany, count, $transaction } = ownersPrisma([{ id: OWNER_ID }]);
     const svc = await buildService({
       user: { findMany, count },
       $transaction,
@@ -136,13 +146,18 @@ describe('AdminService.listOwners', () => {
     const res = await svc.listOwners();
 
     expect(findMany.mock.calls[0][0]).toMatchObject({ skip: 0, take: 20 });
-    expect(res).toEqual({ data: [{ id: OWNER_ID }], total: 1, page: 1, limit: 20 });
+    // No sort/order in the query → createdAt desc.
+    expect(findMany.mock.calls[0][0].orderBy).toEqual([{ createdAt: 'desc' }]);
+    expect(res).toEqual({
+      data: [{ id: OWNER_ID }],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
   });
 
   it('builds a case-insensitive name/email search and offsets by page', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const count = jest.fn().mockResolvedValue(0);
-    const $transaction = jest.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    const { findMany, count, $transaction } = ownersPrisma();
     const svc = await buildService({
       user: { findMany, count },
       $transaction,
@@ -157,6 +172,215 @@ describe('AdminService.listOwners', () => {
       { email: { contains: 'juan', mode: 'insensitive' } },
     ]);
   });
+
+  it('maps status=ACTIVE/SUSPENDED to the active flag (both list and count)', async () => {
+    const { findMany, count, $transaction } = ownersPrisma();
+    const svc = await buildService({
+      user: { findMany, count },
+      $transaction,
+    });
+
+    await svc.listOwners({ status: OwnerStatusFilter.SUSPENDED });
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      role: Role.OWNER,
+      active: false,
+    });
+    expect(count.mock.calls[0][0].where).toMatchObject({ active: false });
+
+    await svc.listOwners({ status: OwnerStatusFilter.ACTIVE });
+    expect(findMany.mock.calls[1][0].where).toMatchObject({ active: true });
+  });
+
+  it('filters by tier and leaves active unconstrained when status is absent', async () => {
+    const { findMany, count, $transaction } = ownersPrisma();
+    const svc = await buildService({
+      user: { findMany, count },
+      $transaction,
+    });
+
+    await svc.listOwners({ tier: Tier.PRO });
+
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.tier).toBe(Tier.PRO);
+    expect(where.active).toBeUndefined();
+  });
+
+  it('sorts by the requested column with a createdAt tiebreak on non-unique keys', async () => {
+    const { findMany, count, $transaction } = ownersPrisma();
+    const svc = await buildService({
+      user: { findMany, count },
+      $transaction,
+    });
+
+    await svc.listOwners({ sort: OwnerSortField.name, order: SortOrder.asc });
+    expect(findMany.mock.calls[0][0].orderBy).toEqual([
+      { name: 'asc' },
+      { createdAt: 'desc' },
+    ]);
+
+    await svc.listOwners({ sort: OwnerSortField.tier, order: SortOrder.desc });
+    expect(findMany.mock.calls[1][0].orderBy).toEqual([
+      { tier: 'desc' },
+      { createdAt: 'desc' },
+    ]);
+
+    // createdAt is unique enough — no tiebreak needed.
+    await svc.listOwners({
+      sort: OwnerSortField.createdAt,
+      order: SortOrder.asc,
+    });
+    expect(findMany.mock.calls[2][0].orderBy).toEqual([{ createdAt: 'asc' }]);
+  });
+});
+
+describe('AdminService.createOwner', () => {
+  it('409s when the email is already registered', async () => {
+    const findUnique = jest.fn().mockResolvedValue({ id: 'someone' });
+    const create = jest.fn();
+    const svc = await buildService({ user: { findUnique, create } });
+
+    await expect(
+      svc.createOwner({ name: 'Juan', email: 'Taken@Example.com' }, ACTOR_ID),
+    ).rejects.toThrow(ConflictException);
+    // Lookup is on the normalized (lower-cased) email.
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { email: 'taken@example.com' },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('creates the owner, returns the one-time password and records a CREATE_OWNER audit', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const create = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findUnique, create },
+      auditLog: { create: auditCreate },
+    });
+
+    const res = await svc.createOwner(
+      { name: 'Juan', email: 'New@Example.com', phone: '0917' },
+      ACTOR_ID,
+    );
+
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      role: Role.OWNER,
+      email: 'new@example.com',
+      name: 'Juan',
+      phone: '0917',
+    });
+    expect(res.owner).toEqual({ id: OWNER_ID });
+    expect(typeof res.temporaryPassword).toBe('string');
+    expect(res.temporaryPassword.length).toBeGreaterThan(0);
+    expect(auditCreate.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'CREATE_OWNER',
+      targetType: 'User',
+      targetId: OWNER_ID,
+      metadata: { email: 'new@example.com' },
+    });
+  });
+});
+
+describe('AdminService.updateOwner', () => {
+  it('404s when the id is not an OWNER-role user', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const update = jest.fn();
+    const svc = await buildService({ user: { findFirst, update } });
+
+    await expect(
+      svc.updateOwner(OWNER_ID, { name: 'X' }, ACTOR_ID),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('updates the sent fields (email lower-cased), returns the list-row shape and audits UPDATE_OWNER', async () => {
+    const row = {
+      id: OWNER_ID,
+      name: 'New Name',
+      email: 'new@example.com',
+      phone: '0917',
+      active: true,
+      tier: Tier.FREE,
+      tierPaidThru: null,
+      createdAt: new Date(),
+      _count: { houses: 2 },
+    };
+    const findFirst = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const update = jest.fn().mockResolvedValue(row);
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findFirst, update },
+      auditLog: { create: auditCreate },
+    });
+
+    const res = await svc.updateOwner(
+      OWNER_ID,
+      { name: 'New Name', email: 'New@Example.com' },
+      ACTOR_ID,
+    );
+
+    const args = update.mock.calls[0][0];
+    expect(args.where).toEqual({ id: OWNER_ID });
+    expect(args.data).toEqual({
+      name: 'New Name',
+      email: 'new@example.com',
+      phone: undefined,
+    });
+    // Same select as the owners list — including the house count.
+    expect(args.select).toMatchObject({ _count: { select: { houses: true } } });
+    expect(res).toBe(row);
+    expect(auditCreate.mock.calls[0][0].data).toMatchObject({
+      action: 'UPDATE_OWNER',
+      targetId: OWNER_ID,
+      // Only the sent fields are audited — no phantom phone-clear.
+      metadata: { name: 'New Name', email: 'new@example.com' },
+    });
+  });
+
+  it('phone: null clears the phone and is audited as null', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const update = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findFirst, update },
+      auditLog: { create: auditCreate },
+    });
+
+    await svc.updateOwner(OWNER_ID, { phone: null }, ACTOR_ID);
+
+    expect(update.mock.calls[0][0].data).toEqual({
+      name: undefined,
+      email: undefined,
+      phone: null,
+    });
+    expect(auditCreate.mock.calls[0][0].data.metadata).toEqual({ phone: null });
+  });
+
+  it('maps the email unique-constraint violation (P2002) to 409', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const update = jest.fn().mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    const svc = await buildService({ user: { findFirst, update } });
+
+    await expect(
+      svc.updateOwner(OWNER_ID, { email: 'taken@example.com' }, ACTOR_ID),
+    ).rejects.toThrow(new ConflictException('Email is already registered'));
+  });
+
+  it('rethrows non-P2002 database errors untouched', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const update = jest.fn().mockRejectedValue(new Error('connection lost'));
+    const svc = await buildService({ user: { findFirst, update } });
+
+    await expect(
+      svc.updateOwner(OWNER_ID, { name: 'X' }, ACTOR_ID),
+    ).rejects.toThrow('connection lost');
+  });
 });
 
 describe('AdminService.listAuditLogs', () => {
@@ -164,8 +388,10 @@ describe('AdminService.listAuditLogs', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const count = jest.fn().mockResolvedValue(0);
     const $transaction = jest.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    const userFindMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({
       auditLog: { findMany, count, create: jest.fn() },
+      user: { findMany: userFindMany },
       $transaction,
     });
 
@@ -175,6 +401,41 @@ describe('AdminService.listAuditLogs', () => {
     expect(args.where).toEqual({ targetId: OWNER_ID });
     expect(args).toMatchObject({ skip: 25, take: 25 });
     expect(args.orderBy).toEqual({ createdAt: 'desc' });
+    // No rows → no actor lookup round-trip.
+    expect(userFindMany).not.toHaveBeenCalled();
+  });
+
+  it('resolves each actorId to { id, name, email }; a deleted actor becomes null', async () => {
+    const logs = [
+      { id: 'log-1', actorId: ACTOR_ID, action: 'SET_TIER' },
+      { id: 'log-2', actorId: 'gone-admin', action: 'SET_ACTIVE' },
+      { id: 'log-3', actorId: ACTOR_ID, action: 'RESET_PASSWORD' },
+    ];
+    const actor = { id: ACTOR_ID, name: 'Root Admin', email: 'root@stayna.ph' };
+    const findMany = jest.fn().mockResolvedValue(logs);
+    const count = jest.fn().mockResolvedValue(3);
+    const userFindMany = jest.fn().mockResolvedValue([actor]);
+    const $transaction = jest.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    const svc = await buildService({
+      auditLog: { findMany, count, create: jest.fn() },
+      user: { findMany: userFindMany },
+      $transaction,
+    });
+
+    const res = await svc.listAuditLogs();
+
+    // One batched lookup over the DISTINCT actor ids, selecting only id/name/email.
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+    expect(userFindMany).toHaveBeenCalledWith({
+      where: { id: { in: [ACTOR_ID, 'gone-admin'] } },
+      select: { id: true, name: true, email: true },
+    });
+    expect(res.data).toEqual([
+      { ...logs[0], actor },
+      { ...logs[1], actor: null },
+      { ...logs[2], actor },
+    ]);
+    expect(res.total).toBe(3);
   });
 });
 
@@ -258,7 +519,10 @@ describe('AdminService.getTenancySoa', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AdminService,
-        { provide: PrismaService, useValue: { auditLog: { create: jest.fn() } } },
+        {
+          provide: PrismaService,
+          useValue: { auditLog: { create: jest.fn() } },
+        },
         { provide: StatementsService, useValue: { buildStatement } },
       ],
     }).compile();

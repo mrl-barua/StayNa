@@ -8,23 +8,22 @@ export class WaitlistService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Persist a waitlist lead, deduped by email. A re-submission refreshes the
-   * lead's details (and `updatedAt`) instead of creating a duplicate row, so
-   * there is always exactly one row per email address.
+   * Persist a waitlist lead, create-if-absent by email. This is a public,
+   * unauthenticated endpoint, so a re-submission for an existing email
+   * succeeds WITHOUT touching the stored row — anyone knowing an email must
+   * be able neither to overwrite that lead's details nor to learn whether it
+   * exists (the response is identical either way).
    */
   async submit(dto: CreateWaitlistLeadDto): Promise<{ ok: true }> {
     const { name, email, houses, message } = dto;
     try {
-      await this.prisma.waitlistLead.upsert({
-        where: { email },
-        create: { name, email, houses, message },
-        update: { name, houses, message },
+      await this.prisma.waitlistLead.create({
+        data: { name, email, houses, message },
       });
     } catch (err) {
-      // Two concurrent first-time submissions for the same new email can race
-      // the upsert's INSERT; the loser hits the unique constraint (P2002). The
-      // row exists either way, so the submission still succeeded — stay
-      // idempotent and swallow only that case; surface every other error.
+      // Email already on the list (also covers two concurrent first-time
+      // submissions racing the INSERT) — idempotent success, stored lead
+      // untouched. Surface every other error.
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'

@@ -10,24 +10,78 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
 
+/** Owners-list `status` filter: maps to `User.active` (ACTIVE ⇔ true). */
+export enum OwnerStatusFilter {
+  ACTIVE = 'ACTIVE',
+  SUSPENDED = 'SUSPENDED',
+}
+
+/** Sortable columns of the owners list (the admin UI's table headers). */
+export enum OwnerSortField {
+  name = 'name',
+  tier = 'tier',
+  createdAt = 'createdAt',
+}
+
+export enum SortOrder {
+  asc = 'asc',
+  desc = 'desc',
+}
+
 export class CreateOwnerDto {
-  @ApiProperty({ example: 'Juan Dela Cruz' })
+  @ApiProperty({ example: 'Juan Dela Cruz', maxLength: 120 })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name: string;
 
-  @ApiProperty({ example: 'owner@example.com' })
+  @ApiProperty({ example: 'owner@example.com', maxLength: 200 })
   @IsEmail()
+  @MaxLength(200)
   email: string;
 
-  @ApiProperty({ required: false, example: '+639171234567' })
+  @ApiProperty({ required: false, example: '+639171234567', maxLength: 32 })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   phone?: string;
+}
+
+/**
+ * Admin edits an owner's profile fields. All fields optional (send only what
+ * changed); `phone: null` clears the stored phone. Email conflicts surface as
+ * 409 so the admin UI can show "already registered" inline.
+ */
+export class UpdateOwnerDto {
+  @ApiPropertyOptional({ example: 'Juan Dela Cruz', maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional({ example: 'owner@example.com', maxLength: 200 })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(200)
+  email?: string;
+
+  @ApiPropertyOptional({
+    example: '+639171234567',
+    maxLength: 32,
+    nullable: true,
+    description: 'New phone; null clears it.',
+  })
+  @IsOptional()
+  @ValidateIf((o: UpdateOwnerDto) => o.phone !== null)
+  @IsString()
+  @MaxLength(32)
+  phone?: string | null;
 }
 
 /**
@@ -55,15 +109,43 @@ export class SetSubscriptionDto {
 }
 
 /**
- * Search + pagination for the owners list. `search` matches name/email
- * (case-insensitive `contains`). Page is 1-based; limit is capped so a stray
- * value can't pull the whole table.
+ * Search + filters + sort + pagination for the owners list. `search` matches
+ * name/email (case-insensitive `contains`); `status`/`tier` narrow the table;
+ * `sort`+`order` mirror the admin UI's sortable headers (default: newest
+ * first). Page is 1-based; limit is capped so a stray value can't pull the
+ * whole table.
  */
 export class ListOwnersQueryDto {
   @ApiPropertyOptional({ example: 'juan', description: 'Match name or email.' })
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({
+    enum: OwnerStatusFilter,
+    description: 'ACTIVE = active accounts, SUSPENDED = deactivated.',
+  })
+  @IsOptional()
+  @IsEnum(OwnerStatusFilter)
+  status?: OwnerStatusFilter;
+
+  @ApiPropertyOptional({ enum: Tier })
+  @IsOptional()
+  @IsEnum(Tier)
+  tier?: Tier;
+
+  @ApiPropertyOptional({
+    enum: OwnerSortField,
+    default: OwnerSortField.createdAt,
+  })
+  @IsOptional()
+  @IsEnum(OwnerSortField)
+  sort?: OwnerSortField;
+
+  @ApiPropertyOptional({ enum: SortOrder, default: SortOrder.desc })
+  @IsOptional()
+  @IsEnum(SortOrder)
+  order?: SortOrder;
 
   @ApiPropertyOptional({ example: 1, minimum: 1, default: 1 })
   @IsOptional()

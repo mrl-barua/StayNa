@@ -37,6 +37,15 @@ export const REFRESH_REUSE_GRACE_MS = 10_000;
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;
 const RESET_CODE_MAX_ATTEMPTS = 5;
 
+/**
+ * A real cost-10 bcrypt hash (of a random throwaway string) compared against
+ * when a login email doesn't exist, so unknown-email and wrong-password
+ * rejections take the same time — otherwise response latency is an
+ * account-enumeration oracle.
+ */
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$Rb2C0Wk58CznPkAIGNgCGec0O9nSrOG5aRDJ8uHoPU9E/1uisXb1e';
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -76,22 +85,43 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          role: Role.TENANT,
-          email: dto.email.toLowerCase(),
-          passwordHash,
-          name: dto.name,
-          phone: dto.phone,
-        },
+      // Consume the invite conditionally INSIDE the transaction: the usedAt
+      // pre-check above is a fast path only, and two concurrent registrations
+      // could both pass it. updateMany's `usedAt: null` filter makes the DB
+      // the arbiter — the loser matches zero rows and rolls back, instead of
+      // silently stealing tenancy.userId from the winner.
+      const consumed = await tx.inviteCode.updateMany({
+        where: { id: invite.id, usedAt: null },
+        data: { usedAt: new Date() },
       });
+      if (consumed.count === 0) {
+        throw new ConflictException('This invite code has already been used');
+      }
+      let created: User;
+      try {
+        created = await tx.user.create({
+          data: {
+            role: Role.TENANT,
+            email: dto.email.toLowerCase(),
+            passwordHash,
+            name: dto.name,
+            phone: dto.phone,
+          },
+        });
+      } catch (err) {
+        // The email-exists pre-check races the same way; map the unique
+        // violation to the same 409 the pre-check gives instead of a 500.
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        ) {
+          throw new ConflictException('Email is already registered');
+        }
+        throw err;
+      }
       await tx.tenancy.update({
         where: { id: invite.tenancyId },
         data: { userId: created.id, status: 'ACTIVE' },
-      });
-      await tx.inviteCode.update({
-        where: { id: invite.id },
-        data: { usedAt: new Date() },
       });
       return created;
     });
@@ -112,7 +142,13 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
-    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+    // Always burn a bcrypt compare — against a static dummy hash when the
+    // email is unknown — so timing doesn't reveal whether the account exists.
+    const passwordMatches = await bcrypt.compare(
+      dto.password,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    );
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException('Incorrect email or password');
     }
     if (!user.active) {

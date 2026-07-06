@@ -18,19 +18,24 @@ export class RegisterDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ minLength: 8 })
+  // Same rules as the password-lifecycle DTOs below: bcrypt only reads the
+  // first 72 bytes, so cap what we accept.
+  @ApiProperty({ minLength: 8, maxLength: 72 })
   @IsString()
   @MinLength(8)
+  @MaxLength(72)
   password: string;
 
-  @ApiProperty()
+  @ApiProperty({ maxLength: 120 })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ required: false, maxLength: 32 })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   phone?: string;
 }
 
@@ -39,9 +44,10 @@ export class LoginDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty()
+  @ApiProperty({ maxLength: 72 })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(72)
   password: string;
 }
 

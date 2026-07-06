@@ -6,7 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash } from 'crypto';
 import { EmailDriver } from '../notifications/delivery/email.driver';
@@ -53,9 +53,9 @@ beforeEach(() => {
   config.getOrThrow.mockClear();
   config.get.mockClear();
   hashSpy.mockReset();
-  hashSpy.mockResolvedValue('hashed-pw' as never);
+  hashSpy.mockResolvedValue('hashed-pw');
   compareSpy.mockReset();
-  compareSpy.mockResolvedValue(true as never);
+  compareSpy.mockResolvedValue(true);
 });
 
 async function buildService(prismaMock: object): Promise<AuthService> {
@@ -187,13 +187,14 @@ describe('AuthService.register()', () => {
     });
   });
 
-  it('runs the transaction, marks the invite used, activates the tenancy, notifies the owner and returns tokens', async () => {
+  /** Transaction-path mock: conditional invite consumption + user/tenancy writes. */
+  function registrationTx() {
     const tx = {
       user: {
         create: jest.fn().mockResolvedValue({ ...activeUser(), id: USER_ID }),
       },
       tenancy: { update: jest.fn().mockResolvedValue({}) },
-      inviteCode: { update: jest.fn().mockResolvedValue({}) },
+      inviteCode: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma = {
       inviteCode: { findUnique: jest.fn().mockResolvedValue(openInvite()) },
@@ -202,21 +203,27 @@ describe('AuthService.register()', () => {
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
       refreshToken: { create: jest.fn().mockResolvedValue({}) },
     };
+    return { prisma, tx };
+  }
+
+  it('runs the transaction, consumes the invite conditionally, activates the tenancy, notifies the owner and returns tokens', async () => {
+    const { prisma, tx } = registrationTx();
     const svc = await buildService(prisma);
 
     const result = await svc.register(registerDto());
 
     expect(hashSpy).toHaveBeenCalledWith('password123', 10);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    // The invite is burned with a conditional write INSIDE the transaction —
+    // the `usedAt: null` filter is what makes concurrent registrations safe.
+    const consumeArg = tx.inviteCode.updateMany.mock.calls[0][0];
+    expect(consumeArg.where).toEqual({ id: INVITE_ID, usedAt: null });
+    expect(consumeArg.data.usedAt).toBeInstanceOf(Date);
     // Tenancy is bound to the new user and flipped ACTIVE.
     expect(tx.tenancy.update).toHaveBeenCalledWith({
       where: { id: TENANCY_ID },
       data: { userId: USER_ID, status: 'ACTIVE' },
     });
-    // Invite is burned with a real timestamp.
-    const inviteArg = tx.inviteCode.update.mock.calls[0][0];
-    expect(inviteArg.where).toEqual({ id: INVITE_ID });
-    expect(inviteArg.data.usedAt).toBeInstanceOf(Date);
     // Owner is notified the invite was accepted.
     expect(notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -228,6 +235,48 @@ describe('AuthService.register()', () => {
     expect(result.accessToken).toBe('access');
     expect(typeof result.refreshToken).toBe('string');
     expect(result.user).toMatchObject({ id: USER_ID, role: Role.TENANT });
+  });
+
+  it('race: a concurrent registration consumed the invite first → 409, no user/tenancy write', async () => {
+    const { prisma, tx } = registrationTx();
+    // Both requests passed the usedAt pre-check; this one loses the
+    // conditional write inside the transaction.
+    tx.inviteCode.updateMany.mockResolvedValue({ count: 0 });
+    const svc = await buildService(prisma);
+
+    await expect(svc.register(registerDto())).rejects.toThrow(
+      new ConflictException('This invite code has already been used'),
+    );
+    expect(tx.user.create).not.toHaveBeenCalled();
+    expect(tx.tenancy.update).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('race: a concurrent signup took the email first (P2002) → 409, not a 500', async () => {
+    const { prisma, tx } = registrationTx();
+    tx.user.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    const svc = await buildService(prisma);
+
+    await expect(svc.register(registerDto())).rejects.toThrow(
+      new ConflictException('Email is already registered'),
+    );
+    expect(tx.tenancy.update).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('rethrows non-P2002 transaction errors untouched', async () => {
+    const { prisma, tx } = registrationTx();
+    tx.user.create.mockRejectedValue(new Error('connection lost'));
+    const svc = await buildService(prisma);
+
+    await expect(svc.register(registerDto())).rejects.toThrow(
+      'connection lost',
+    );
   });
 });
 
@@ -247,8 +296,47 @@ describe('AuthService.login()', () => {
     });
   });
 
+  it('unknown email still burns a bcrypt compare against the dummy hash (no timing oracle) with the identical error', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const svc = await buildService(prisma);
+
+    await expect(svc.login(loginDto())).rejects.toThrow(
+      'Incorrect email or password',
+    );
+    // The compare ran even though no user exists — against a static bcrypt
+    // hash, so unknown-email and wrong-password take the same time.
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    const [password, hash] = compareSpy.mock.calls[0] as [string, string];
+    expect(password).toBe('pw');
+    expect(hash).toMatch(/^\$2b\$10\$/);
+  });
+
+  it('wrong password and unknown email throw the exact same message', async () => {
+    compareSpy.mockResolvedValue(false);
+    const withUser = await buildService({
+      user: { findUnique: jest.fn().mockResolvedValue(activeUser()) },
+    });
+    const withoutUser = await buildService({
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+    });
+
+    const errors: string[] = [];
+    for (const svc of [withUser, withoutUser]) {
+      errors.push(
+        await svc.login(loginDto()).then(
+          () => 'no error',
+          (e: Error) => e.message,
+        ),
+      );
+    }
+    expect(errors[0]).toBe(errors[1]);
+    expect(errors[0]).toBe('Incorrect email or password');
+  });
+
   it('throws Unauthorized on a wrong password', async () => {
-    compareSpy.mockResolvedValue(false as never);
+    compareSpy.mockResolvedValue(false);
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(activeUser()) },
     };
@@ -435,7 +523,7 @@ describe('AuthService.changePassword()', () => {
   const dto = () => ({ currentPassword: 'old-pw', newPassword: 'new-pw-123' });
 
   it('wrong current password → 400 and NO tokens are revoked', async () => {
-    compareSpy.mockResolvedValue(false as never);
+    compareSpy.mockResolvedValue(false);
     const prisma = {
       user: {
         findUniqueOrThrow: jest.fn().mockResolvedValue(activeUser()),

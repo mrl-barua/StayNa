@@ -4,6 +4,14 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
+  // Dev/demo data only — a well-known login and invite code must never reach
+  // a real deployment (DEPLOY.md: "do not seed production").
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Refusing to seed: NODE_ENV=production. The seed creates demo credentials for local development only.',
+    );
+  }
+
   const ownerEmail = process.env.SEED_OWNER_EMAIL ?? 'owner@example.com';
   const ownerPassword = process.env.SEED_OWNER_PASSWORD ?? 'owner12345';
 

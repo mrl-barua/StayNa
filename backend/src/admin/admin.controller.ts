@@ -7,7 +7,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Role, UpgradeRequestStatus } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -18,6 +23,7 @@ import {
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
   SetSubscriptionDto,
+  UpdateOwnerDto,
 } from './dto/admin.dto';
 
 @ApiTags('admin')
@@ -29,7 +35,8 @@ export class AdminController {
 
   @Get('owners')
   @ApiOperation({
-    summary: 'List owners (search + paginated) with their house count',
+    summary:
+      'List owners (search + status/tier filters + sort + paginated) with their house count',
   })
   listOwners(@Query() query: ListOwnersQueryDto) {
     return this.admin.listOwners(query);
@@ -37,8 +44,20 @@ export class AdminController {
 
   @Post('owners')
   @ApiOperation({ summary: 'Create an owner (returns a one-time password)' })
-  createOwner(@Body() dto: CreateOwnerDto) {
-    return this.admin.createOwner(dto);
+  createOwner(@CurrentUser() user: AuthUser, @Body() dto: CreateOwnerDto) {
+    return this.admin.createOwner(dto, user.id);
+  }
+
+  @Patch('owners/:id')
+  @ApiOperation({
+    summary: "Edit an owner's name/email/phone (phone: null clears it)",
+  })
+  updateOwner(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateOwnerDto,
+  ) {
+    return this.admin.updateOwner(id, dto, user.id);
   }
 
   @Get('owners/overdue')

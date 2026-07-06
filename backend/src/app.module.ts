@@ -2,14 +2,16 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BillsModule } from './bills/bills.module';
 import { BrandingModule } from './branding/branding.module';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { validateEnv } from './env.validation';
 import { RolesGuard } from './common/guards/roles.guard';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
@@ -29,7 +31,9 @@ import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Fail fast at boot on a missing DATABASE_URL/JWT_ACCESS_SECRET or a
+    // template placeholder secret left in a production .env.
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     // Auth endpoints are tightened per-route via @Throttle; everything else gets
     // this generous default. In-memory store is fine for the single API instance.
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60000, limit: 120 }]),
@@ -57,8 +61,10 @@ import { WaitlistModule } from './waitlist/waitlist.module';
   controllers: [AppController],
   providers: [
     AppService,
-    // ThrottlerGuard first so request floods are rejected before auth/role work.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Throttler first so request floods are rejected before auth/role work.
+    // AppThrottlerGuard keys the credential endpoints by account email (see
+    // its doc comment) and everything else by IP, exactly like the stock guard.
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

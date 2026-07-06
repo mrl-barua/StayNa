@@ -33,35 +33,35 @@
 
 ### Fix — bugs & correctness
 
-- [ ] **[MED]** Move-out leaves ghost bills: rent cron ignores `moveOut` (bills generate 7 days ahead), and `archive()` neither voids future-period bills nor blocks regeneration — moved-out tenants keep seeing new bills. `bills/rent-bills.cron.ts:76-96`, `tenancies/tenancies.service.ts:181-199`
-- [ ] **[MED]** Occupancy semantics disagree: capacity *enforcement* counts tenancies + active guests, but every *read* (rooms list/detail, houses, vacancies) counts only tenancies — UI can show a free slot that create-tenancy then rejects. `common/room-occupancy.ts` vs `rooms/rooms.service.ts:55-101`
-- [ ] **[MED]** Payment accept/reject is check-then-write with no guard or transaction — concurrent accept+reject both succeed (last write wins), both notify. Use conditional `updateMany({ id, status: PENDING })` → 409 on count 0. `payments/payments.service.ts:130-185`
-- [ ] **[MED]** Capacity check races: two concurrent tenancy/guest creates can both read `occupants < capacity` and overbook (default-isolation transaction). `tenancies/tenancies.service.ts:42-71`, `guests/guests.service.ts:73-89`
-- [ ] **[MED]** Invite-registration race: `usedAt` checked outside the transaction, `inviteCode.update` unconditional — two concurrent registrations with one code both succeed and the second silently steals `tenancy.userId`; email-exists race surfaces as 500 not 409. `auth/auth.service.ts:31-88`
-- [ ] **[MED]** `PATCH /rooms/:id` allows lowering `capacity` below current occupancy. `rooms/rooms.service.ts:103-132`
-- [ ] **[LOW]** Arrears report shows `tenantName: null` for never-registered tenants — no fallback to `tenancy.tenantName`. `reports/reports.service.ts:90,126-128`
-- [ ] **[LOW]** `GET /bills/owner` excludes ARCHIVED tenancies, so moved-out debtors vanish from the owner-wide list; the compensating arrears report is PRO-gated — FREE/STANDARD owners are blind to move-out arrears. `bills/bills.service.ts:81-107`
-- [ ] **[LOW]** Owner-cancel of a CONFIRMED order runs `voidBill` and `order.update` in separate transactions — a failure in between leaves a voided bill on a still-CONFIRMED order. `ordering/orders.service.ts:205-243`
-- [ ] **[LOW]** Upload orphans: blobs written before DB rows; failed creates strand files, avatar replacement never deletes the old one, hard-deletes keep photos forever. No GC job. `payments/payments.service.ts:77`, `profiles/profiles.service.ts:42-45`
-- [ ] **[LOW]** Admins can't read notifications the system sends them (`NotificationsController` is `@Roles(OWNER, TENANT)`), and `requestUpgrade` writes raw `'UPGRADE_REQUESTED'` strings via `createMany`, bypassing the typed map and push/email delivery. `notifications/notifications.controller.ts:23`, `subscription/subscription.service.ts:338-353`
-- [ ] **[LOW]** `voidBill` pre-checks `voidedAt` outside its transaction — concurrent voids duplicate auto-reject notifications. `bills/bills.service.ts:143-188`
+- [x] **[MED]** ~~Move-out leaves ghost bills~~ ✅ 2026-07-05: cron skips post-`moveOut` periods; `archive()` voids future-dated unpaid RENT/GUEST bills ("Tenancy archived").
+- [x] **[MED]** ~~Occupancy semantics disagree~~ ✅ 2026-07-05: every read (rooms, houses, vacancies, tenancies/me, dashboard) now counts tenancies + active guests via the shared occupancy helper.
+- [x] **[MED]** ~~Payment accept/reject race~~ ✅ 2026-07-05: conditional `updateMany({ id, status: PENDING })` → 409 "already been decided"; notify only after the transition.
+- [x] **[MED]** ~~Capacity check races~~ ✅ 2026-07-05: tenancy/guest creates run SERIALIZABLE with one P2034 retry (`common/serializable-transaction.ts`).
+- [x] **[MED]** ~~Invite-registration race~~ ✅ 2026-07-06: invite consumed conditionally inside the transaction (409 on reuse); email P2002 → 409.
+- [x] **[MED]** ~~`PATCH /rooms/:id` capacity floor~~ ✅ 2026-07-05: 409 when lowering below current occupants.
+- [x] **[LOW]** ~~Arrears `tenantName: null`~~ ✅ 2026-07-05: falls back to `tenancy.tenantName`.
+- [x] **[LOW]** ~~`GET /bills/owner` hides moved-out debtors~~ ✅ 2026-07-05: ARCHIVED tenancies included; payload carries `tenancy.status` for labeling.
+- [x] **[LOW]** ~~Order owner-cancel non-atomic~~ ✅ 2026-07-05: `voidBill` joins the order-flip transaction (mirrors confirm).
+- [x] **[LOW]** ~~Upload orphans~~ ✅ 2026-07-05 (the actionable parts): storage `delete` primitive, old avatar reclaimed on replace, blobs reclaimed on failed payment/ticket creates. ◐ A periodic GC job for pre-existing orphans/hard-deletes is still open.
+- [x] **[LOW]** ~~Admin notifications + raw `UPGRADE_REQUESTED`~~ ✅ 2026-07-05: controller allows ADMIN; fan-out goes through the typed `NotificationsService.create` path.
+- [x] **[LOW]** ~~`voidBill` concurrent voids~~ ✅ 2026-07-05: transition is a conditional update inside the transaction — auto-reject notifications fire exactly once.
 - [x] **[LOW]** ~~`refresh()` delete-then-issue is non-atomic; concurrent reuse 500s (P2025)~~ ✅ Largely superseded 2026-07-05 by the grace-window rework: first use is transactional, in-grace concurrent reuse now succeeds by design. (Only an exotic past-grace concurrent-delete P2025 edge remains.) `auth/auth.service.ts`
-- [ ] **[LOW]** `CreateExtraBillDto.dueDate` accepts offset datetimes (`@IsDateString`) — `2026-07-06T02:00+08:00` stores July 5. Require plain `YYYY-MM-DD`. `bills/dto/bills.dto.ts:24-26`
+- [x] **[LOW]** ~~`CreateExtraBillDto.dueDate` accepts offset datetimes~~ ✅ 2026-07-05: strict plain `YYYY-MM-DD` regex + impossible-date rejection.
 
 ### Security
 
-- [ ] **[MED]** No helmet/security headers on API or Caddy (no `nosniff`, HSTS…). Compounding: uploads validated only by client-declared Content-Type (no magic-byte sniff) and served `inline` — polyglot-image XSS is plausible in browser contexts. `main.ts`, `Caddyfile`, `uploads/uploads.service.ts:42-52`
-- [ ] **[MED]** Suspension doesn't touch live access tokens — `JwtAuthGuard` never checks `active`, so a deactivated user keeps full API access up to 15 min. `common/guards/jwt-auth.guard.ts:34-42`
-- [ ] **[MED]** No config validation at boot — a placeholder `JWT_ACCESS_SECRET` (`"change-me-access"` in `.env.example`) boots cleanly; `JWT_REFRESH_SECRET` is documented/required by compose but never read by code (dead config that misleads operators). `app.module.ts:32`
-- [ ] **[MED]** Swagger `/docs` is publicly enabled on the documented PM2 deploy path (Option B's `.env` template omits `NODE_ENV`). `main.ts:48-62`, `DEPLOY.md` §4/§7
-- [ ] **[MED]** Rate limiting is IP-keyed only (no per-account lockout/backoff) — weak under PH carrier CGNAT (one IP = many users; legit 429 storms, distributed attackers barely slowed). `auth/auth.controller.ts:16-38`
+- [x] **[MED]** ~~No helmet/security headers; uploads trust client Content-Type~~ ✅ 2026-07-06: helmet wired (CSP off for dev Swagger), Caddy sends HSTS/nosniff/Referrer-Policy, uploads validated by JPEG/PNG/WEBP magic bytes.
+- [x] **[MED]** ~~Suspension doesn't touch live access tokens~~ ✅ 2026-07-06: `JwtAuthGuard` checks `active` per request → 401 for suspended/deleted users.
+- [x] **[MED]** ~~No config validation at boot~~ ✅ 2026-07-06: `env.validation.ts` requires `DATABASE_URL` + `JWT_ACCESS_SECRET`, rejects `change-me` placeholders in production; dead `JWT_REFRESH_SECRET` removed from every operator template.
+- [x] **[MED]** ~~Swagger public on the PM2 path~~ ✅ 2026-07-06: `/docs` only when non-production or `SWAGGER_ENABLED=true`; DEPLOY.md Option B template + §7 verification updated.
+- [x] **[MED]** ~~Rate limiting IP-keyed only~~ ✅ 2026-07-06: `AppThrottlerGuard` keys login/forgot/reset by normalized email (IP fallback), 5/min kept — CGNAT-safe.
 - [ ] **[LOW]** Government ID numbers + permanent addresses stored plaintext and readable by any owner the user *ever* rented from (per-tenancy scoping, not current-tenancy). Consider encryption-at-rest and active-tenancy-only. `prisma/schema.prisma:77-79`, `tenancies/tenancies.service.ts:127-140`
-- [ ] **[LOW]** CSV formula injection: tenant-editable names flow unescaped into arrears CSV (`=`/`+`/`@` prefixes) opened in Excel. `reports/reports-csv.ts:19-38`
-- [ ] **[LOW]** Login timing oracle (bcrypt skipped for unknown emails) — add a dummy-hash compare. `auth/auth.service.ts:90-101`
+- [x] **[LOW]** ~~CSV formula injection~~ ✅ 2026-07-05: `csvSafe()` prefixes `=`/`+`/`-`/`@` cells (house + tenant names).
+- [x] **[LOW]** ~~Login timing oracle~~ ✅ 2026-07-06: dummy bcrypt compare for unknown emails; identical error.
 - [ ] **[LOW]** `POST /notifications/devices` re-points any known FCM token to the caller — hijack/DoS of push routing if a token leaks. `notifications/notifications.service.ts:45-52`
-- [ ] **[LOW]** `prisma/seed.ts` ships fixed credentials with no production guard — enforce `NODE_ENV !== 'production'` in code, not just DEPLOY.md prose. `prisma/seed.ts`
-- [ ] **[LOW]** Most free-text fields lack `@MaxLength` (register name/phone, ticket description, comments, reject/void reasons…) — multi-KB strings land in rows and notification bodies. `auth/dto/auth.dto.ts`, `tickets/dto/tickets.dto.ts:27`
-- [ ] **[LOW]** Public `POST /waitlist` upserts by email — anyone can overwrite an existing lead's name/message. `waitlist/waitlist.service.ts:15-37`
+- [x] **[LOW]** ~~`prisma/seed.ts` no production guard~~ ✅ 2026-07-06: throws when `NODE_ENV === 'production'`.
+- [x] **[LOW]** ~~Free-text fields lack `@MaxLength`~~ ✅ 2026-07-05/06: caps swept across bills/payments/tickets/tenancies/rooms/houses/guests (wave 1) and auth DTOs (wave 2).
+- [x] **[LOW]** ~~Waitlist upsert overwrites leads~~ ✅ 2026-07-06: create-if-absent; existing email → success without modifying the stored lead.
 
 ### Add — missing features
 
@@ -70,7 +70,7 @@
 - [ ] **[MED]** Pagination on the unpaginated lists: owner-wide bills, tenant bills, tickets (both), tenancies, orders, catalog; notifications hard-cap 100 with no cursor. (Payments + admin lists already paginate — copy that pattern.) `bills/bills.service.ts:53-107`, `tickets/tickets.service.ts:107-125`
 - [ ] **[MED]** Recurring non-rent billing (utility templates / meter readings) — utilities are manual one-off EXTRA bills every month. `bills/bills.service.ts:29-51`
 - [ ] **[MED]** Deposit/advance settlement at move-out (apply to arrears / record refund) — today just a free-text note; `depositHeld`/`advanceHeld` never touch the ledger. `tenancies/tenancies.service.ts:181-199`
-- [ ] **[MED]** Broaden audit logging: `createOwner` itself isn't audited, and no money-path action (payment accept/reject, void, rent edit, archive) leaves a trail despite disputes being the obvious use case. `admin/admin.service.ts:46-51`
+- [ ] **[MED]** Broaden audit logging — ◐ partial 2026-07-06: `CREATE_OWNER`/`UPDATE_OWNER` are now audited and audit rows carry the actor. Money-path actions (payment accept/reject, void, rent edit, archive) still leave no trail. `admin/admin.service.ts`
 - [ ] **[LOW]** Search/filter beyond status enums (tenant-name search, bill date ranges, per-house filter). `*/dto/*`
 - [ ] **[LOW]** Per-payment receipt artifact (accepted payments produce only a notification; SOA is PRO-gated). `payments/*`
 - [ ] **[LOW]** Invite-code lifecycle: list/revoke endpoints, configurable TTL, cleanup of used/expired codes. `tenancies/tenancies.service.ts:75-94`
@@ -79,18 +79,18 @@
 
 ### Improve — quality / perf / ops
 
-- [ ] **[MED]** No graceful shutdown — `app.enableShutdownHooks()` never called; SIGTERM kills in-flight requests and skips Prisma disconnect. `main.ts`
+- [x] **[MED]** ~~No graceful shutdown~~ ✅ 2026-07-06: `app.enableShutdownHooks()` wired; Prisma disconnect confirmed.
 - [ ] **[MED]** Reminder cron is O(all live bills) daily with a per-bill dedup `findFirst` on an unindexed JSON path — add a `(billId, type)` dedup table or JSONB GIN index. `bills/due-date-reminders.cron.ts:44-92`
 - [ ] **[MED]** "Exactly one API instance" cron constraint is comment-only — add leader election / advisory lock before ever scaling replicas. `docker-compose.prod.yml:66-67`
 - [ ] **[LOW]** Retention jobs for unbounded tables: expired RefreshTokens, used InviteCodes, read Notifications, dead DeviceTokens. `prisma/schema.prisma`
-- [ ] **[LOW]** Missing FK indexes: `InviteCode.tenancyId`, `TicketPhoto.ticketId`. `prisma/schema.prisma:187-196,263-270`
+- [x] **[LOW]** ~~Missing FK indexes~~ ✅ 2026-07-06: `InviteCode.tenancyId` + `TicketPhoto.ticketId` indexed (migration `20260705020000`, apply with `migrate deploy`).
 - [ ] **[LOW]** Whole-table in-memory aggregation (owner bills + payments, dashboard ~6 sequential queries, admin owner-detail) — move to SQL aggregation as volume grows. `dashboard/dashboard.service.ts:84-109`
-- [ ] **[LOW]** Map Prisma race errors (P2002/P2025) to 409/404 in the exception filter instead of generic 500s. `common/all-exceptions.filter.ts`
+- [x] **[LOW]** ~~Prisma race errors → generic 500s~~ ✅ 2026-07-06: escaped P2002 → 409, P2025 → 404 in the exception filter (envelope unchanged).
 - [ ] **[LOW]** Enable TS strict flags (`noImplicitAny` is off — in money code). `backend/tsconfig.json:21-23`
-- [ ] **[LOW]** Raise coverage gates (pinned 41–46%); add e2e for auth refresh races, `/files` ACL matrix, ordering lifecycle, admin endpoints; wire or retire the manual `smoke-*.mjs` scripts. `backend/package.json:95-102`
+- [ ] **[LOW]** Raise coverage gates (floors still pinned at 41–46% while actual coverage is now ~55–59% — ratchet them up); add e2e for auth refresh races, `/files` ACL matrix, ordering lifecycle, admin endpoints; wire or retire the manual `smoke-*.mjs` scripts. `backend/package.json`
 - [ ] **[LOW]** API versioning (`/v1`) before mobile clients are widely installed. `main.ts`
 - [ ] **[LOW]** Notification fan-out is fire-and-forget (no retry/queue) — transient FCM/SMTP failures drop delivery permanently. `notifications/notification-delivery.service.ts:25-68`
-- [ ] **[LOW]** Compose logging has no rotation (`max-size`); DB RPO is 24 h (nightly dump) — consider WAL archiving when money volume justifies. `docker-compose.prod.yml`
+- [x] **[LOW]** ~~Compose logging has no rotation~~ ✅ 2026-07-06: json-file 10m×3 on db/api/caddy. ◐ WAL archiving (24 h RPO) remains a future call when money volume justifies.
 
 ---
 
@@ -98,60 +98,60 @@
 
 ### Fix — bugs & correctness
 
-- [ ] **[HIGH]** Non-null `state.extra` casts crash on cold deep links / notification taps: `/t/home/order`, `/t/home/orders`, `/profile/edit`, `tenancy/:id/identity`. Fetch-by-id fallbacks needed (also a prerequisite for push). `app_router.dart:181,211,220,469`
-- [ ] **[MED]** `refreshDioProvider` has no timeouts — one hung `/auth/refresh` blocks every queued 401 retry indefinitely (QueuedInterceptor). `core/api/api_client.dart:59-61`
-- [ ] **[MED]** Accept/reject payment invalidates only payment providers — bills, bill detail, and dashboard stay stale (tabs stay alive under `StatefulShellRoute`). Mirror `_voidBill`/AddCharge invalidation. `payment_review_screen.dart:72-91`
-- [ ] **[MED]** Same invalidation gap for order confirm/cancel (creates/voids a bill) and move-out/archive (frees occupancy, dashboard/subscription stale). `owner_orders_screen.dart:89-102`, `room_detail_screen.dart:373-378`
-- [ ] **[MED]** Failed `loadMore` wipes the payment-history tab (missing `skipError: true`, contradicting the in-code comment) and loses scroll position; no tail retry. `payments_providers.dart:79-84`, `payments_screen.dart:133`
-- [ ] **[MED]** `ImagePicker.pickImage` un-caught at all 4 call sites — permission-denied `PlatformException` gives zero feedback. `edit_profile_screen.dart:66`, `submit_payment_screen.dart:71`, `new_ticket_screen.dart:66`, `guest_form_screen.dart:82`
-- [ ] **[MED]** Clearing deposit/advance on tenancy edit silently keeps the old value (empty → key omitted from PATCH; only "0" works). `tenant_form_screen.dart:87-88,107-108`
-- [ ] **[LOW]** `receiveTimeout`/`sendTimeout` fall through to the generic error message instead of the connection hint. `api_client.dart:201-204`
-- [ ] **[LOW]** Amount validators reject comma input ("1,500") — strip commas for PH users. `submit_payment_screen.dart:142-146`, `add_charge_screen.dart:118-125`
-- [ ] **[LOW]** Submit payment doesn't warn when amount exceeds `bill.remaining`. `submit_payment_screen.dart:142`
-- [ ] **[LOW]** Ticket thread never refreshes passively (no pull-to-refresh/polling on the thread). `ticket_detail_screen.dart:148`
-- [ ] **[LOW]** Register screen omits the error haptic + banner treatment login has. `register_screen.dart:52-56`
-- [ ] **[LOW]** Dead cart plumbing: `CartState.note`/`setNote` unused (sheet uses a local controller). `ordering_providers.dart:31-73`
+- [x] **[HIGH]** ~~`state.extra` casts crash on cold deep links~~ ✅ 2026-07-05: orders/profile-edit/identity resolve by id when `extra` is null (payment review already had a fallback); fast path kept.
+- [x] **[MED]** ~~`refreshDioProvider` has no timeouts~~ ✅ 2026-07-05: main Dio's connect/receive timeouts applied.
+- [x] **[MED]** ~~Payment decision invalidation gap~~ ✅ 2026-07-05: accept/reject also invalidates bill detail, tenancy/owner bills, dashboard.
+- [x] **[MED]** ~~Order + move-out invalidation gaps~~ ✅ 2026-07-05: order actions invalidate bill/dashboard providers; move-out/archive invalidates dashboard + subscription.
+- [x] **[MED]** ~~Failed `loadMore` wipes the tab~~ ✅ 2026-07-05: `skipError: true`, items retained, tail retry — plus a second real bug fixed (riverpod state merge kept `loadingMore` stuck true).
+- [x] **[MED]** ~~`ImagePicker` un-caught ×4~~ ✅ 2026-07-05: shared `pickImageSafely` with permission-aware messages at all call sites.
+- [x] **[MED]** ~~Deposit/advance can't be cleared~~ ✅ 2026-07-05: emptied fields send explicit `0` when a value existed; "Leave 0 if none" helper text.
+- [x] **[LOW]** ~~`receiveTimeout`/`sendTimeout` generic message~~ ✅ 2026-07-05: mapped to the connection hint.
+- [x] **[LOW]** ~~Amount validators reject commas~~ ✅ 2026-07-05: centralized comma/space-tolerant parsing in `core/utils/validators.dart`.
+- [x] **[LOW]** ~~No overpay warning~~ ✅ 2026-07-05: non-blocking inline warning when the amount exceeds `bill.remaining`.
+- [x] **[LOW]** ~~Ticket thread never refreshes~~ ✅ 2026-07-05: pull-to-refresh on the thread.
+- [x] **[LOW]** ~~Register error parity~~ ✅ 2026-07-05: shared `ErrorBanner` + warning haptic, matching login.
+- [x] **[LOW]** ~~Dead cart plumbing~~ ✅ 2026-07-05: `CartState.note`/`setNote` removed.
 
 ### Add — missing features
 
-- [ ] **[HIGH]** House editing is unreachable dead UI — `HouseFormScreen` supports edit and the repository method exists, but nothing pushes it with `extra`; owners can never fix a house name/address (and there's no house archive). `rooms_screen.dart:40,80`, `house_detail_screen.dart`
-- [ ] **[HIGH]** Onboarding (coach marks + FAQ) — designed in the onboarding plan, nothing built; no first-run guidance or help surface at all.
-- [ ] **[MED]** FCM push integration — backend delivery layer already exists (firebase-admin, device-token registry, email fallback, env-gated); the app never registers tokens. Add `firebase_messaging`, permission prompt, token registration, and tap→deep-link handling (needs the `state.extra` fixes above). In-app 60 s poll remains the stopgap.
-- [ ] **[MED]** Search/filter/sort where lists stop scaling at ~50 items: rooms tab, owner tickets, owner bills (status chips only), notifications, pending payments.
-- [ ] **[MED]** Pagination for `myBills` (grows monthly forever), `ownerBills`, both ticket lists, notifications — copy the payment-history cursor implementation.
-- [ ] **[MED]** Empty states aren't scrollable → no pull-to-refresh on empty lists (violates MASTER.md); affects bills, my-room, tickets, rooms, notifications, payments, orders, catalog.
+- [x] **[HIGH]** ~~House editing unreachable~~ ✅ 2026-07-05: HouseDetail shows name/address + Edit action pushing `house/:id/edit`. ◐ House archive still absent (no backend endpoint).
+- [ ] **[HIGH]** Onboarding (coach marks + FAQ) — designed in the onboarding plan, nothing built; no first-run guidance or help surface at all. *(Deliberately deferred — its own build phase.)*
+- [ ] **[MED]** FCM push integration — backend delivery layer already exists (firebase-admin, device-token registry, email fallback, env-gated); the app never registers tokens. Add `firebase_messaging`, permission prompt, token registration, and tap→deep-link handling (the `state.extra` fixes are now in). In-app 60 s poll remains the stopgap. *(Deferred — needs a Firebase project.)*
+- [ ] **[MED]** Search/filter/sort — ◐ partial 2026-07-05: client-side search shipped on the rooms tab and owner bills (`core/widgets/search_field.dart`). Owner tickets, notifications, pending payments still have none.
+- [ ] **[MED]** Pagination for `myBills` (grows monthly forever), `ownerBills`, both ticket lists, notifications — copy the payment-history cursor implementation. *(Deferred — coordinated backend+app pass.)*
+- [x] **[MED]** ~~Empty states aren't scrollable~~ ✅ 2026-07-06: shared `RefreshableEmpty` applied to 14 screens (incl. arrears + owner bills, beyond the original list).
 - [ ] **[MED]** Localization groundwork: zero l10n infra, hand-rolled plurals, hardcoded English everywhere — at minimum centralize strings for a future Filipino pass. `formats.dart`
-- [ ] **[LOW]** Profile screen: app-version/about row, help/support, terms & privacy links (store requirement), and account deletion (Google Play requirement for account-based apps). `profile_screen.dart`
+- [x] **[LOW]** ~~Profile screen gaps~~ ✅ 2026-07-06: About (name+version), Help & support (mailto), Terms + Privacy links added. ◐ **Account deletion still open** (Google Play requirement — needs a backend endpoint + policy).
 - [ ] **[LOW]** App-update prompt / minimum-version gate.
-- [ ] **[LOW]** Portrait lock (iOS allows landscape; layouts are portrait-designed). `ios/Runner/Info.plist`
+- [x] **[LOW]** ~~Portrait lock~~ ✅ 2026-07-05: `SystemChrome` lock + iPhone plist orientations reduced (iPad untouched).
 
 ### Improve — UX & polish
 
-- [ ] **[MED]** Brand hygiene: `MaterialApp(title: 'Boarding House')`, pubspec description "A new Flutter project." `main.dart:41`, `pubspec.yaml`
-- [ ] **[MED]** Splash: white flash + bare spinner on every cold start (stock `launch_background.xml`, white even in dark mode) — add branded native splash. `app_router.dart:152-155`
-- [ ] **[MED]** Error-surface consistency (banner vs red text vs snackbar); `arrears_aging_screen.dart:102` leaks the raw exception string.
-- [ ] **[MED]** Notification swipe-dismiss permanently DELETEs with no confirm and no Undo — the only unconfirmed destructive swipe in the app, contrary to DESIGN.md's swipe contract. `notifications_screen.dart:42-58`
-- [ ] **[LOW]** Revenue chart is decoration: touch disabled, no y-axis labels — values unreadable. `revenue_chart.dart:52,66-67`
-- [ ] **[LOW]** Ad-hoc `TextStyle`s crept into newer screens against MASTER.md. `arrears_aging_screen.dart:125`, `owner_orders_screen.dart:172`, `tenant_catalog_screen.dart:174-176`
-- [ ] **[LOW]** Success feedback missing on move-out / archive-room / remove-guest (errors snackbar, success silent). `room_detail_screen.dart:373-388`
-- [ ] **[LOW]** Logout blocks up to 10 s offline with no progress feedback. `profile_screen.dart:90-93`
-- [ ] **[LOW]** `formatPeso` renders "₱1,500.5" — money should always show 0 or 2 decimals. `formats.dart:3,10`
-- [ ] **[LOW]** Forms validate on submit only (MASTER.md prescribes validate-on-blur + focus first invalid).
-- [ ] **[LOW]** `Image.memory` without `cacheWidth` decodes 1600 px proofs into 44 dp tiles. `auth_image.dart:54`
-- [ ] **[LOW]** Alerts badge wired by string match `tab.label == 'Alerts'`. `role_shell.dart:55`
-- [ ] **[LOW]** No GoRouter `errorBuilder` — unknown routes show the stock error page. `app_router.dart:120`
+- [x] **[MED]** ~~Brand hygiene~~ ✅ 2026-07-05: `title: 'StayNa'`, real pubspec description (package name intentionally unchanged).
+- [x] **[MED]** ~~Unbranded splash flash~~ ✅ 2026-07-06: `flutter_native_splash` — light/dark backgrounds + centered logo, Android 12 section, iOS LaunchImage.
+- [x] **[MED]** ~~Error-surface inconsistency~~ ✅ 2026-07-06: 11 form screens migrated to the shared `ErrorBanner`; the arrears raw-`$e` leak now uses `apiErrorMessage`.
+- [x] **[MED]** ~~Notification dismiss unconfirmed~~ ✅ 2026-07-06: standard destructive confirm dialog (Cancel / danger Dismiss + haptic) before the DELETE.
+- [x] **[LOW]** ~~Revenue chart is decoration~~ ✅ 2026-07-06: touch tooltips (month + ₱) and a compact labeled y-axis ("₱10k" style).
+- [x] **[LOW]** ~~Ad-hoc `TextStyle`s~~ ✅ 2026-07-06: arrears/orders/catalog (+ tenant orders) moved to theme styles + tokens.
+- [x] **[LOW]** ~~Silent success on move-out/archive/remove-guest~~ ✅ 2026-07-06: success snackbars added (archive's messenger captured pre-pop).
+- [x] **[LOW]** ~~Blocking logout~~ ✅ 2026-07-06: session cleared instantly; server logout fires best-effort in the background; purge behavior kept.
+- [x] **[LOW]** ~~`formatPeso` "₱1,500.5"~~ ✅ 2026-07-06: always 0 or exactly 2 decimals; format test suite added.
+- [x] **[LOW]** ~~Submit-only validation~~ ✅ 2026-07-06: `AutovalidateMode.onUserInteraction` on all 15 forms (focus-first-invalid not built — acceptable trade).
+- [x] **[LOW]** ~~Full-res decode into tiles~~ ✅ 2026-07-06: `AuthImage` gained `cacheWidth`/`cacheHeight`, set at 8 thumbnail sites; viewer unbounded.
+- [x] **[LOW]** ~~Alerts badge string match~~ ✅ 2026-07-05: structural `ShellTab.showsUnreadBadge` flag.
+- [x] **[LOW]** ~~No GoRouter `errorBuilder`~~ ✅ 2026-07-05: branded unknown-route screen with role-aware "Go home".
 
 ### Code quality & release readiness
 
 - [ ] **[MED]** Launcher icon master is visibly upscaled (soft edges at 1024 px) — regenerate from a clean vector before store submission, *after* the blue-vs-teal decision (icon, `colors.xml`, launcher config all bake in blue). `app/assets/logo/icon_master.png`
-- [ ] **[MED]** Set `minSdk = 23` explicitly (resolves to 21; flutter_secure_storage needs 23+ per the file's own comment). `android/app/build.gradle.kts:28-29`
-- [ ] **[MED]** Version still `1.0.0+1`; no dev/prod flavors; default `API_BASE_URL` is emulator-only cleartext `http://10.0.2.2:3001` — a release built without dart-defines silently targets an unreachable host. Fail fast in release mode or bake a prod default. `api_client.dart:9-12`
-- [ ] **[MED]** `riverpod_lint`/`custom_lint` installed but the analyzer plugin is never enabled — all Riverpod lints dormant. `analysis_options.yaml`
-- [ ] **[MED]** Test gaps: router redirects/guards, `PaymentHistory.loadMore` (would have caught the skipError bug), `BrandController`, lifecycle refresher, form validation; no goldens. (95 tests exist and are good — but the suite is currently unrunnable; see §0 toolchain.)
-- [ ] **[LOW]** Dead code: unused `cached_network_image` dep, duplicate `updateTenantProfile` (profiles vs rooms repo), `AppTheme.light()/dark()` only used by a test.
-- [ ] **[LOW]** `DashboardScreen` lives in `features/subscription/presentation/` while its widgets live in `features/dashboard/`.
-- [ ] **[LOW]** `_SectionError`/`_Hint`/`_DetailRow` copy-pasted across 4 screens — extract to `core/widgets/`.
-- [ ] **[LOW]** `PaymentsRepository.findById` walks every page to resolve one payment — add backend `GET /payments/:id`. `payments_repository.dart:37-47`
+- [x] **[MED]** ~~`minSdk` implicit 21~~ ✅ 2026-07-05: pinned to 23 explicitly.
+- [x] **[MED]** ~~Release silently targets the emulator URL~~ ✅ 2026-07-05: release builds fail fast with rebuild instructions when `API_BASE_URL` is the emulator default. ◐ Version still `1.0.0+1` and no dev/prod flavors — bump/flavor when cutting a release.
+- [x] **[MED]** ~~riverpod_lint dormant~~ ✅ 2026-07-06: `custom_lint` plugin enabled in `analysis_options.yaml`. ⚠️ The CLI is currently inoperable on this toolchain (riverpod_lint 2.x analyzer cap vs Dart 3.12 AST in sentry_flutter) — zero findings ≠ clean; revisit with Riverpod 3.
+- [ ] **[MED]** Test gaps — ◐ much improved (95 → **139 tests**, suite runnable again; router-redirect table, loadMore, splash, repositories covered): `BrandController`, lifecycle refresher, form-validation flows, and goldens still untested.
+- [x] **[LOW]** ~~Dead code~~ ✅ 2026-07-06: `cached_network_image` dep removed, dead `ProfilesRepository.updateTenantProfile` deleted, `AppTheme.light()/dark()` replaced by test helpers.
+- [x] **[LOW]** ~~`DashboardScreen` misplaced~~ ✅ 2026-07-06: moved to `features/dashboard/presentation/`.
+- [x] **[LOW]** ~~Copy-pasted section widgets~~ ✅ 2026-07-06: `SectionHint`/`SectionError`/`DetailRow` extracted to `core/widgets/section_widgets.dart`; four screens deduped.
+- [x] **[LOW]** ~~`findById` walks every page~~ ✅ 2026-07-06: uses the new `GET /payments/:id` first, page-walk only as a 404 fallback.
 
 ---
 
@@ -160,30 +160,30 @@
 ### Fix — bugs & correctness
 
 - [x] **[MED]** ~~Transient backend failure during refresh permanently kills the session~~ ✅ Fixed 2026-07-05 alongside the §0 refresh-race fix: `tryRefresh()` clears only on 401/403; 5xx/network keeps the cookies. `admin/lib/api.ts`
-- [ ] **[MED]** `tierPaidThru` is a full ISO timestamp where the UI assumes `YYYY-MM-DD`: raw ISO renders in the detail header, and the manage-subscription date input renders *empty* (admin can't see the current paid-thru). `slice(0,10)` on receipt or serialize date-only. `owner-detail.tsx:151-153`, `manage-subscription-dialog.tsx:33,41`
-- [ ] **[MED]** Status/tier filters and column sorts operate only on the loaded 20-row page (search/pagination are server-side; refine is client-side) — counts read wrong, sort is per-page. Push params down to `listOwners`. `owners-dashboard.tsx:160-189`, `backend/src/admin/admin.service.ts:112-138`
-- [ ] **[MED]** Inconsistent 401 handling: list views redirect to `/login`, but every mutation dialog just toasts "Unauthorized" noise. `owner-actions.tsx:36-45`, `create-owner-dialog.tsx`, etc.
-- [ ] **[LOW]** Stale logged-out tab renders "Unexpected token '<'" — middleware 307s `/api/*` to `/login` HTML; exclude `/api` from the matcher. `admin/middleware.ts:25`
-- [ ] **[LOW]** Malformed JSON body crashes the login route (`await req.json()` unguarded → 500). `admin/app/api/auth/login/route.ts:5`
-- [ ] **[LOW]** StatCards skeleton forever on owners-request error; upgrade-request failures display as "0 pending". `stat-cards.tsx:70-81`, `use-upgrade-requests.ts:24-26`
-- [ ] **[LOW]** Overdue computed in the admin's local timezone vs Manila backend — disagreement near midnight for non-PH admins. `admin/lib/tiers.ts:25-40`
-- [ ] **[LOW]** "Activate" has no confirm and no in-flight guard (inconsistent with suspend/reset). `owner-actions.tsx:113-117`
+- [x] **[MED]** ~~`tierPaidThru` ISO vs date-input~~ ✅ 2026-07-05: normalized to `YYYY-MM-DD` at one fetch boundary (`normalizeOwner`); detail header uses `formatDate`; types comment fixed.
+- [x] **[MED]** ~~Filters/sort only refine the loaded page~~ ✅ 2026-07-05/06: UI sends `status`/`tier`/`sort`/`order` server-side (page resets on change; client refine removed) and the backend `listOwners` now supports them. "Houses" column is intentionally no longer sortable.
+- [x] **[MED]** ~~Inconsistent 401 handling~~ ✅ 2026-07-05: shared `clientFetch` helper (JSON + error extraction + 401 → `/login`) adopted across all dialogs and hooks.
+- [x] **[LOW]** ~~Stale tab "Unexpected token '<'"~~ ✅ 2026-07-05: `/api` and file-like paths excluded from the middleware matcher.
+- [x] **[LOW]** ~~Malformed JSON crashes login route~~ ✅ 2026-07-05: guarded → 400.
+- [x] **[LOW]** ~~StatCards eternal skeleton / errors as "0 pending"~~ ✅ 2026-07-05: explicit error cards with retry; upgrade-load errors distinguished from empty.
+- [x] **[LOW]** ~~Local-timezone overdue~~ ✅ 2026-07-05: Manila calendar date (UTC+8, no DST).
+- [x] **[LOW]** ~~"Activate" unconfirmed~~ ✅ 2026-07-05: same ConfirmDialog + in-flight guard as suspend/reset.
 
 ### Security
 
-- [ ] **[MED]** Next.js pinned at 14.2.15 — behind the middleware-authorization-bypass fix (CVE-2025-29927, patched in 14.2.25) and image/cache advisories. Bump (same for `web/`). `admin/package.json:19`
-- [ ] **[MED]** Logout doesn't revoke the server-side refresh token once the access cookie lapsed — the 30-day token stays valid after "logging out"; only browser cookies are cleared. `admin/lib/api.ts:65-75`
-- [ ] **[MED]** BFF sends no `X-Forwarded-For`, so the backend's 5/min per-IP throttle buckets all admin logins under Vercel egress IPs — an attacker spraying login locks out the real admin while never being throttled themselves. `admin/lib/api.ts:41-62`
-- [ ] **[LOW]** CSRF rests solely on `sameSite=lax` — add an Origin check or token as a second layer on mutating routes. `admin/lib/api.ts:19-24`
-- [ ] **[LOW]** No security headers (CSP, frame-ancestors, Referrer-Policy, nosniff). `admin/next.config.mjs`
-- [ ] **[LOW]** 30-day rolling refresh for a super-admin console — consider a shorter absolute/idle cap; `__Host-` cookie prefix; `noindex` on the login page. `admin/lib/constants.ts`, `admin/app/layout.tsx:6-9`
+- [x] **[MED]** ~~Next.js 14.2.15 (CVE-2025-29927)~~ ✅ 2026-07-05: bumped to 14.2.35 (web too). Remaining advisories require Next 15/16 — future major bump.
+- [x] **[MED]** ~~Logout leaves the server-side refresh token alive~~ ✅ 2026-07-05: refresh-then-logout when the access cookie lapsed; cookies always cleared.
+- [x] **[MED]** ~~No `X-Forwarded-For`~~ ✅ 2026-07-05: forwarded on every proxied request — and the backend now throttles login per-email anyway (the real lockout fix).
+- [x] **[LOW]** ~~CSRF only `sameSite=lax`~~ ✅ 2026-07-05: same-origin Origin check on all mutating BFF calls as a second layer.
+- [x] **[LOW]** ~~No security headers~~ ✅ 2026-07-05: nosniff, Referrer-Policy, X-Frame-Options DENY + CSP `frame-ancestors 'none'`.
+- [ ] **[LOW]** 30-day rolling refresh for a super-admin console — ◐ `noindex` done 2026-07-05; a shorter absolute/idle session cap and the `__Host-` cookie prefix are still open. `admin/lib/constants.ts`
 
 ### Add — missing features
 
-- [ ] **[MED]** Edit owner name/email/phone after creation (no endpoint, no UI — a typo'd email means recreating the account). `backend/src/admin/admin.controller.ts`
-- [ ] **[MED]** Audit log shows no actor — `actorId` is stored/returned but there's no Who column; meaningless the moment a second admin exists. Also add CREATE_OWNER to `AuditAction`. `audit-log-view.tsx:157-190`
-- [ ] **[MED]** Owner detail page is read-only — actions (reset/suspend/subscription) exist only in the list row's kebab menu. `owner-detail.tsx`
-- [ ] **[MED]** Admin account self-service: no password change for any role; admin management is CLI-only (`npm run create-admin`). `backend/src/create-admin.ts`
+- [x] **[MED]** ~~No owner editing~~ ✅ 2026-07-05/06: `PATCH /admin/owners/:id` (phone-clearable, 409 on email conflict, audited) + "Edit details" dialog in the console.
+- [x] **[MED]** ~~Audit log shows no actor~~ ✅ 2026-07-05/06: Who column (actor name/email, tolerant of nulls); `CREATE_OWNER` + `UPDATE_OWNER` actions recorded.
+- [x] **[MED]** ~~Owner detail read-only~~ ✅ 2026-07-05: the row actions (reset/suspend/subscription + edit) are mounted on the detail header too.
+- [ ] **[MED]** Admin account self-service — ◐ partial: `POST /auth/change-password` now works for every role (incl. ADMIN), but the console has no change-password UI and admin management is still CLI-only (`npm run create-admin`).
 - [ ] **[LOW]** Handled upgrade-requests history view (backend supports `?status=HANDLED|ALL`; hook only fetches PENDING). `use-upgrade-requests.ts:17`
 - [ ] **[LOW]** Platform-stats endpoint (houses/tenants/bills totals) — overdue KPI currently downloads every overdue row to `.length` it. `owners-dashboard.tsx:114-122`
 - [ ] **[LOW]** Invite-code lookup/void for support; document the suspend-only (no delete) owner lifecycle.
@@ -193,13 +193,13 @@
 - [ ] **[MED]** Teal rebrand targets (once §0 decision lands): `--primary`/`--ring` in both `:root` and `.dark` of `admin/app/globals.css` (lines 17, 31, 42, 57), warm neutrals, `admin/public/stayna-logo.png`. Amend `design-system/MASTER.md` first (it still documents `#0095F6` as THE accent).
 - [ ] **[MED]** No web font actually loads — `--font-inter` is referenced but never loaded (silently renders system-ui); load Plus Jakarta Sans via `next/font` when rebranding. `admin/app/globals.css:9-10`, `admin/app/layout.tsx`
 - [ ] **[MED]** No favicon/app icon at all (`public/` has only the logo PNG; metadata declares none). `admin/app/`
-- [ ] **[MED]** Extract a shared client fetch helper — fetch/JSON/error-extraction is copy-pasted (the `Array.isArray(m)` dance ×3), 401 handling diverges, responses are blind `as` casts. `admin/components/*`
-- [ ] **[LOW]** Audit table truncates target ids to 8 chars with no copy affordance while the filter needs the exact full id. `audit-log-view.tsx:181`
-- [ ] **[LOW]** Paid-thru formatted in the list but raw in the detail header; hardcoded `text-amber-600` bypasses tokens (add `--warning` per MASTER.md). `owner-detail.tsx:151,168`
-- [ ] **[LOW]** Owner rows aren't clickable (only the name link + small icon). `owners-dashboard.tsx:321-407`
-- [ ] **[LOW]** README stale (omits audit-logs/owner-detail/upgrade-requests/SOA routes; "never reads operational data" claim contradicted by the drill-down). `admin/README.md`
+- [x] **[MED]** ~~No shared client fetch helper~~ ✅ 2026-07-05: `admin/lib/client-fetch.ts` unifies fetch/JSON/error extraction + 401 redirect across all dialogs and hooks.
+- [x] **[LOW]** ~~Truncated audit ids~~ ✅ 2026-07-05: copy-full-id button (clipboard + toast, full id in title/aria).
+- [x] **[LOW]** ~~Paid-thru + amber hardcode~~ ✅ 2026-07-05: `formatDate` everywhere; `--warning` token added per MASTER.md and used.
+- [x] **[LOW]** ~~Rows not clickable~~ ✅ 2026-07-05: full-row navigation with propagation-stopped action cells.
+- [x] **[LOW]** ~~Stale README~~ ✅ 2026-07-05: documents the drill-down/SOA reality and all routes.
 - [ ] **[LOW]** Zero tests (the auth-critical `apiFetch` refresh logic and login role-gate are untested). `admin/package.json`
-- [ ] **[LOW]** `API_BASE_URL` silently falls back to localhost in prod (warn-only) — hard-fail the boot; middleware matcher hardcodes public filenames. `admin/lib/api.ts:4-11`, `admin/middleware.ts:25`
+- [x] **[LOW]** ~~`API_BASE_URL` silent localhost fallback + brittle matcher~~ ✅ 2026-07-05: hard-fails at first use in production (build phase exempt); matcher now pattern-based.
 
 ---
 
@@ -207,43 +207,43 @@
 
 ### Fix
 
-- [ ] **[MED]** Pricing bullet "Reporting & ordering (coming soon)" is stale — both are shipped and Pro-gated. `web/components/sections/Pricing.tsx:41`
-- [ ] **[MED]** FAQ claims "nothing to install" — false for a sideloaded APK with no store listing; reword honestly. `web/components/sections/Faq.tsx:29`
-- [ ] **[MED]** WCAG AA contrast failures: `ink-faint` #A8A8A8 on #FAFAFA (~2.3:1) for meaningful copy; white-on-`clay` buttons ~3.4:1; `text-clay` links ~3.4:1. (Note: teal #0D9488 also fails for text — the rebrand needs a darker text-accent shade.) `Hero.tsx:53`, `Button.tsx:11`, `WaitlistCta.tsx:190,250`, `Footer.tsx:34,54`
-- [ ] **[MED]** Old-blue hexes hardcoded outside tokens (survive a token-level rebrand): focus ring + selection in `globals.css:23,29`, two in `opengraph-image.tsx:25,40`, blue favicon `web/app/icon.png`.
-- [ ] **[LOW]** Dead code: `TicketThread.tsx` never imported (the only tickets visual — use or delete); `Reveal`'s `id` prop unused.
-- [ ] **[LOW]** "© 2026" hardcoded. `Footer.tsx:54`
-- [ ] **[LOW]** Next.js 14.2.15 (same bump as admin); `eslint.ignoreDuringBuilds` set (CI does lint, so low). `web/package.json`, `web/next.config.mjs:6`
+- [x] **[MED]** ~~Stale pricing bullet~~ ✅ 2026-07-05: Pro bullets now advertise the live arrears report/export + catalog ordering.
+- [x] **[MED]** ~~"Nothing to install" FAQ~~ ✅ 2026-07-05: honest sideload wording (we set up the account and send the app).
+- [x] **[MED]** ~~WCAG AA contrast failures~~ ✅ 2026-07-05: token-level fix — meaningful copy uses `ink-soft` #737373 (4.54:1), links/filled buttons use `clay-press` #1774C6 (4.63:1) with `clay-deep` hover; `ink-faint` demoted to decoration-only. (Teal text-shade note stands for the future rebrand.)
+- [x] **[MED]** ~~Stray brand hexes~~ ✅ 2026-07-05: centralized in `web/lib/brand.ts` → Tailwind config, OG image, and CSS vars for focus/selection (same values).
+- [x] **[LOW]** ~~Dead `TicketThread` / `Reveal.id`~~ ✅ 2026-07-05: TicketThread wired into a new "Maintenance tickets" FeatureRow; unused `id` prop dropped.
+- [x] **[LOW]** ~~"© 2026" hardcoded~~ ✅ 2026-07-05: dynamic year.
+- [x] **[LOW]** ~~Next 14.2.15 + lint skipped in builds~~ ✅ 2026-07-05: 14.2.35; `ignoreDuringBuilds` removed (builds lint again).
 
 ### Add — missing pages & features
 
-- [ ] **[HIGH]** `robots.ts` + `sitemap.ts` — no crawler affordances at all. `web/app/`
-- [ ] **[MED]** Analytics — zero measurement on a conversion-focused waitlist page (can't see traffic or drop-off). `web/app/layout.tsx`
-- [ ] **[MED]** JSON-LD structured data: `FAQPage` (data already sits in `Faq.tsx`), `Organization`/`SoftwareApplication`. `web/app/page.tsx`
-- [ ] **[MED]** Custom `not-found.tsx` (currently Next's unbranded default).
-- [ ] **[MED]** Download/install page for onboarded users — APK sideload instructions + current version, linkable (can be unlisted while invite-only). `web/app/download/`
-- [ ] **[MED]** Rate limiting + length caps on the waitlist API (honeypot only today) before forwarding to backend/webhook/email. `web/app/api/waitlist/route.ts`
+- [x] **[HIGH]** ~~No robots/sitemap~~ ✅ 2026-07-05: `robots.ts` (disallows `/api/`) + `sitemap.ts` (`/`, `/download`, `/privacy`, `/terms`), base URL env-overridable.
+- [x] **[MED]** ~~Zero analytics~~ ✅ 2026-07-05: `@vercel/analytics` in the root layout (cookie-free; disclosed in the privacy policy). **Operator: enable Web Analytics in the Vercel dashboard.**
+- [x] **[MED]** ~~No JSON-LD~~ ✅ 2026-07-05: one `@graph` with Organization, SoftwareApplication (real ₱ tiers), FAQPage built from the exported FAQ data (can't drift from visible copy).
+- [x] **[MED]** ~~Default 404~~ ✅ 2026-07-05: branded `not-found.tsx` ("Walang ganyang kwarto dito."), returns 404.
+- [x] **[MED]** ~~No download page~~ ✅ 2026-07-05: `/download` with sideload steps + request-the-app CTA (APK link slot marked for later), footer-linked.
+- [x] **[MED]** ~~Waitlist honeypot-only~~ ✅ 2026-07-05: per-IP sliding-window rate limit (per-instance limitation documented) + field length caps before any forwarding; friendly 429 surfaced client-side.
 - [ ] **[MED]** Social proof once real owner quotes exist (TrustStrip is a claim, not proof) — don't fabricate. `TrustStrip.tsx`
-- [ ] **[LOW]** `apple-icon`, web manifest, `themeColor`/viewport metadata; skip-to-content link; changelog page.
+- [x] **[LOW]** ~~Metadata gaps~~ ✅ 2026-07-05: apple-icon, web manifest, themeColor/viewport, skip-to-content link. ◐ Changelog page not built (defer until owners are onboarded).
 
 ### Improve — brand / content / SEO
 
 - [ ] **[HIGH]** Landing rebrand execution (post-§0): swap the `clay` token set in `web/tailwind.config.ts:14-31`, warm the neutrals, regenerate `icon.png` from the new logo. Good news: all five phone mockups are token-driven JSX (no PNG screenshots) — they flip automatically.
 - [ ] **[MED]** Typography decision: landing uses Fraunces + Inter while the brand font is (to become) Plus Jakarta Sans — adopt Jakarta for `font-sans` or accept a marketing-only serif. Either way, mockup phone screens should render sans (the real app never shows a serif). `web/app/layout.tsx:7-17`, `mockups/*`
-- [ ] **[MED]** Advertise shipped features the page omits: catalog ordering, arrears/aging report (Pro), and owner branding presets (genuinely differentiating). `Features.tsx`, `Pricing.tsx`
-- [ ] **[MED]** PH-market contact channel: only `mailto:hello@stayna.app` — add Messenger/Viber, and confirm that mailbox actually exists before launch. `Footer.tsx:55`
-- [ ] **[LOW]** Privacy page: add Data Privacy Act (RA 10173) / NPC framing when the real policy is written.
-- [ ] **[LOW]** `Reveal` animates on mount, not scroll-into-view — below-fold entrances finish unseen; a CSS/IO version would also drop the ~30 kB framer-motion dep. `Reveal.tsx:14-18`
-- [ ] **[LOW]** 85 KB PNG served as favicon — export proper sizes; OG image renders in Georgia, not the brand font; add `alternates.canonical`. `web/app/icon.png`, `opengraph-image.tsx:20`
-- [ ] **[LOW]** `/privacy`/`/terms` links are plain `<a>` (full reloads) — use `next/link`; mobile menu lacks scroll-lock/focus-trap. `Footer.tsx`, `Nav.tsx:67-85`
+- [x] **[MED]** ~~Shipped features not advertised~~ ✅ 2026-07-05: new cards for catalog ordering (Pro), arrears report (Pro), owner branding presets, plus the tickets FeatureRow.
+- [ ] **[MED]** PH-market contact channel: only `mailto:hello@stayna.app` — add Messenger/Viber (needs real accounts), and confirm that mailbox actually exists before launch. `Footer.tsx`
+- [x] **[LOW]** ~~RA 10173 framing~~ ✅ 2026-07-05: the rewritten privacy policy carries DPA rights + NPC complaint path.
+- [x] **[LOW]** ~~`Reveal` animates on mount~~ ✅ 2026-07-05: in-view animation with a hydration gate so SSR HTML never hides content. ◐ framer-motion kept (dropping it for CSS/IO remains optional).
+- [ ] **[LOW]** 85 KB PNG favicon + Georgia OG font — ◐ `alternates.canonical` and `apple-icon` done 2026-07-05; small favicon exports and loading the brand font in the OG `ImageResponse` are still open (fold into the rebrand's asset regeneration). `web/app/icon.png`, `opengraph-image.tsx`
+- [x] **[LOW]** ~~Plain `<a>` legal links + unlocked mobile menu~~ ✅ 2026-07-05: `next/link` everywhere; menu locks body scroll and closes on navigation.
 
 ---
 
 ## 5) Cross-cutting & process
 
-- [ ] **[MED]** Make CI blocking — `.github/workflows/ci.yml` already runs all four surfaces (Flutter analyze+test, admin lint+build, web lint+build, backend coverage) but is named/treated as "advisory"; failures don't gate merges or deploys.
-- [ ] **[MED]** Doc reconciliation: `DESIGN.md` §Toolchain pins are stale (see §0); `admin/README.md` and `web/README.md` drift; specs written before 2026-06-15 contradict shipped behavior in places.
-- [ ] **[LOW]** Automated Play internal-track builds (versioned, signed) once release signing exists.
+- [x] **[MED]** ~~CI advisory~~ ✅ 2026-07-05: `continue-on-error` removed on all four surface jobs — red now fails the check set. **Operator: add the checks to `main` branch protection on GitHub.**
+- [ ] **[MED]** Doc reconciliation — ◐ partial: `DESIGN.md` toolchain pins, `admin/README.md`, `app/README.md`, and `DEPLOY.md` (Swagger/NODE_ENV, JWT_REFRESH_SECRET) updated 2026-07-05/06. `web/README.md` and the pre-2026-06-15 spec docs still drift from shipped behavior.
+- [ ] **[LOW]** Automated Play internal-track builds (versioned, signed) — signing config now exists; needs the keystore + a CI job.
 - [ ] **[LOW]** Memory/runbook hygiene: `DR-RUNBOOK.md` restore drill should be exercised on a schedule (backup automation itself is done).
 
 ---

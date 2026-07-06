@@ -62,7 +62,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://stayna:stayna@localhost:5432/boarding_house_test?schema=public
       JWT_ACCESS_SECRET: ci-access-secret
-      JWT_REFRESH_SECRET: ci-refresh-secret
       JWT_ACCESS_TTL_SECONDS: '900'
       JWT_REFRESH_TTL_DAYS: '30'
       TZ: Asia/Manila

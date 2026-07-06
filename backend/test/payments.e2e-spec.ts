@@ -7,11 +7,18 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DueDateRemindersCron } from '../src/bills/due-date-reminders.cron';
 import { RentBillsCron } from '../src/bills/rent-bills.cron';
+import { AppThrottlerGuard } from '../src/common/guards/app-throttler.guard';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { resetDb } from './helpers/db';
 
 const PASSWORD = 'Password123!';
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+// Uploads are validated by magic bytes, not the declared mime — proofs must
+// open with a real JPEG signature (FF D8 FF) to be accepted.
+const JPEG_PROOF = Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  Buffer.from('e2e-proof-bytes'),
+]);
 
 describe('Money path (e2e)', () => {
   let app: INestApplication;
@@ -25,7 +32,11 @@ describe('Money path (e2e)', () => {
       imports: [AppModule],
     })
       // Money flow under test — keep rate-limiting and the boot-time crons out of it.
+      // (The app registers AppThrottlerGuard, a ThrottlerGuard subclass; override
+      // both tokens so the guard stays disabled regardless of registration form.)
       .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(AppThrottlerGuard)
       .useValue({ canActivate: () => true })
       .overrideProvider(RentBillsCron)
       .useValue({})
@@ -132,7 +143,7 @@ describe('Money path (e2e)', () => {
       .post(`/bills/${billId}/payments`)
       .set(auth(tenantToken))
       .field('amount', '400')
-      .attach('proof', Buffer.from('proof-bytes'), {
+      .attach('proof', JPEG_PROOF, {
         filename: 'proof.jpg',
         contentType: 'image/jpeg',
       })
@@ -197,7 +208,7 @@ describe('Money path (e2e)', () => {
       .post(`/bills/${billId}/payments`)
       .set(auth(tenantToken))
       .field('amount', '500')
-      .attach('proof', Buffer.from('x'), {
+      .attach('proof', JPEG_PROOF, {
         filename: 'p.jpg',
         contentType: 'image/jpeg',
       })

@@ -38,8 +38,31 @@ class NotificationsScreen extends ConsumerWidget {
   }
 
   /// Swipe-away: removes the notification (distinct from mark-read — this drops
-  /// the row entirely via DELETE /notifications/:id). A SnackBar confirms it.
+  /// the row entirely via DELETE /notifications/:id, with no undo), so it
+  /// confirms first like every other destructive swipe (DESIGN.md).
   Future<void> _dismiss(BuildContext context, WidgetRef ref, String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Dismiss this notification?'),
+        content: const Text('It is removed from the list permanently.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: dialogContext.colors.danger,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Dismiss'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    Haptics.warning();
     try {
       await ref.read(notificationsRepositoryProvider).dismiss(id);
       ref.invalidate(notificationsProvider);
@@ -90,11 +113,17 @@ class NotificationsScreen extends ConsumerWidget {
         ),
         data: (all) {
           if (all.isEmpty) {
-            return const EmptyStateView(
-              icon: Icons.notifications_none_outlined,
-              title: 'No notifications',
-              message: 'Reminders, payment updates and ticket activity '
-                  'will show up here.',
+            return RefreshableEmpty(
+              onRefresh: () {
+                ref.invalidate(unreadCountProvider);
+                return ref.refresh(notificationsProvider.future);
+              },
+              child: const EmptyStateView(
+                icon: Icons.notifications_none_outlined,
+                title: 'No notifications',
+                message: 'Reminders, payment updates and ticket activity '
+                    'will show up here.',
+              ),
             );
           }
           return RefreshIndicator(

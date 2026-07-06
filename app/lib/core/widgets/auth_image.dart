@@ -30,14 +30,28 @@ final authImageBytesProvider =
 
 /// An auth-protected image with a skeleton placeholder (reserves space —
 /// give it bounded size, e.g. via AspectRatio or a sized parent).
+///
+/// For small tiles (avatars, proof thumbnails) pass [cacheWidth]/[cacheHeight]
+/// (logical px — devicePixelRatio is applied here) so the bytes decode at tile
+/// size instead of full camera resolution. Leave both null for full-screen
+/// viewing.
 class AuthImage extends ConsumerWidget {
-  const AuthImage({super.key, required this.path, this.fit = BoxFit.cover});
+  const AuthImage({
+    super.key,
+    required this.path,
+    this.fit = BoxFit.cover,
+    this.cacheWidth,
+    this.cacheHeight,
+  });
 
   final String path;
   final BoxFit fit;
+  final int? cacheWidth;
+  final int? cacheHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return ref.watch(authImageBytesProvider(path)).when(
           loading: () => const SkeletonBox(
             width: double.infinity,
@@ -51,7 +65,15 @@ class AuthImage extends ConsumerWidget {
               color: context.colors.textSecondary,
             ),
           ),
-          data: (bytes) => Image.memory(bytes, fit: fit, gaplessPlayback: true),
+          data: (bytes) => Image.memory(
+            bytes,
+            fit: fit,
+            gaplessPlayback: true,
+            cacheWidth:
+                cacheWidth == null ? null : (cacheWidth! * dpr).round(),
+            cacheHeight:
+                cacheHeight == null ? null : (cacheHeight! * dpr).round(),
+          ),
         );
   }
 }

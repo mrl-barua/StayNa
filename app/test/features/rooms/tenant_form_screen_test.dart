@@ -1,4 +1,3 @@
-import 'package:boarding_house/core/theme/app_theme.dart';
 import 'package:boarding_house/features/rooms/data/rooms_repository.dart';
 import 'package:boarding_house/features/rooms/domain/models.dart';
 import 'package:boarding_house/features/rooms/presentation/tenant_form_screen.dart';
@@ -8,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../helpers/fake_adapter.dart';
+import '../../helpers/test_theme.dart';
 
 Tenancy _tenancy({double depositHeld = 500, double advanceHeld = 0}) =>
     Tenancy(
@@ -45,7 +45,7 @@ Widget _wrap(FakeAdapter adapter, Tenancy existing) {
           .overrideWithValue(RoomsRepository(dioWithAdapter(adapter))),
     ],
     child: MaterialApp.router(
-      theme: AppTheme.light(),
+      theme: testLightTheme(),
       routerConfig: router,
     ),
   );

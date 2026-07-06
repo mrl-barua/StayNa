@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/image_picking.dart';
 import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/rooms_providers.dart';
@@ -132,7 +133,6 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Scaffold(
       appBar: AppBar(title: Text(_isEdit ? 'Edit guest' : 'Add guest')),
       body: SafeArea(
@@ -141,6 +141,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
           padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -158,7 +159,10 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                       child: SizedBox(
                         width: 96,
                         height: 96,
-                        child: AuthImage(path: widget.existing!.photoPath!),
+                        child: AuthImage(
+                          path: widget.existing!.photoPath!,
+                          cacheWidth: 96,
+                        ),
                       ),
                     ),
                   ),
@@ -193,13 +197,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(color: colors.danger),
-                  ),
+                  ErrorBanner(message: _error!),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(

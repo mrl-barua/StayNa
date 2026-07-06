@@ -42,11 +42,14 @@ class BillsScreen extends ConsumerWidget {
         ),
         data: (all) {
           if (all.isEmpty) {
-            return const EmptyStateView(
-              icon: Icons.receipt_long_outlined,
-              title: 'No bills yet',
-              message:
-                  'Your rent bill appears here about a week before it is due.',
+            return RefreshableEmpty(
+              onRefresh: () => ref.refresh(myBillsProvider.future),
+              child: const EmptyStateView(
+                icon: Icons.receipt_long_outlined,
+                title: 'No bills yet',
+                message:
+                    'Your rent bill appears here about a week before it is due.',
+              ),
             );
           }
           final outstanding = [for (final b in all) if (!b.isSettled) b];

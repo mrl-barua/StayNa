@@ -50,10 +50,14 @@ class OwnerOrdersScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(ownerOrdersProvider(houseId)),
         ),
         data: (list) => list.isEmpty
-            ? const EmptyStateView(
-                icon: Icons.receipt_long_outlined,
-                title: 'No orders yet',
-                message: 'Orders from your tenants will appear here.')
+            ? RefreshableEmpty(
+                onRefresh: () =>
+                    ref.refresh(ownerOrdersProvider(houseId).future),
+                child: const EmptyStateView(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No orders yet',
+                    message: 'Orders from your tenants will appear here.'),
+              )
             : RefreshIndicator(
                 onRefresh: () =>
                     ref.refresh(ownerOrdersProvider(houseId).future),
@@ -166,7 +170,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
-    final colors = context.colors;
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -177,7 +181,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
             children: [
               orderStatusBadge(context, o.status),
               Text(formatRelativeDate(o.createdAt),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12)),
+                  style: theme.textTheme.bodySmall),
             ],
           ),
           const SizedBox(height: 8),
@@ -187,13 +191,13 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
           if (o.note != null && o.note!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text('Note: ${o.note}',
-                style: TextStyle(
-                    color: colors.textSecondary,
+                style: theme.textTheme.bodyMedium!.copyWith(
+                    color: context.colors.textSecondary,
                     fontStyle: FontStyle.italic)),
           ],
           const SizedBox(height: 8),
           Text('Total ${formatPeso(o.total)}',
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+              style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           _actions(o),
         ],
@@ -248,7 +252,10 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
         _ => [
             if (o.declineReason != null)
               Text('Reason: ${o.declineReason}',
-                  style: TextStyle(color: context.colors.textSecondary)),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium!
+                      .copyWith(color: context.colors.textSecondary)),
           ],
       },
     );

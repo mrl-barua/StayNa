@@ -112,13 +112,16 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
         ),
         data: (groups) {
           if (groups.isEmpty) {
-            return EmptyStateView(
-              icon: Icons.add_home_outlined,
-              title: 'No boarding house yet',
-              message:
-                  'Create your boarding house first, then add its rooms and tenants.',
-              actionLabel: 'Add boarding house',
-              onAction: () => context.push('/o/rooms/new-house'),
+            return RefreshableEmpty(
+              onRefresh: () => ref.refresh(roomsOverviewProvider.future),
+              child: EmptyStateView(
+                icon: Icons.add_home_outlined,
+                title: 'No boarding house yet',
+                message:
+                    'Create your boarding house first, then add its rooms and tenants.',
+                actionLabel: 'Add boarding house',
+                onAction: () => context.push('/o/rooms/new-house'),
+              ),
             );
           }
           final filtered = filterRoomsOverview(groups, _query);
@@ -131,11 +134,15 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
               ),
               Expanded(
                 child: filtered.isEmpty
-                    ? const EmptyStateView(
-                        icon: Icons.search_off_outlined,
-                        title: 'No matches',
-                        message:
-                            'No house or room matches your search.',
+                    ? RefreshableEmpty(
+                        onRefresh: () =>
+                            ref.refresh(roomsOverviewProvider.future),
+                        child: const EmptyStateView(
+                          icon: Icons.search_off_outlined,
+                          title: 'No matches',
+                          message:
+                              'No house or room matches your search.',
+                        ),
                       )
                     : RefreshIndicator(
                         onRefresh: () =>

@@ -92,6 +92,7 @@ class _CatalogItemFormScreenState
       appBar: AppBar(title: Text(editing ? 'Edit item' : 'Add item')),
       body: Form(
         key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

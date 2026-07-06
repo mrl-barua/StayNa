@@ -1,7 +1,8 @@
-import 'package:boarding_house/core/theme/app_theme.dart';
 import 'package:boarding_house/core/widgets/pill_nav_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers/test_theme.dart';
 
 const _tenantTabs = [
   PillNavItem(
@@ -50,7 +51,7 @@ const _ownerTabs = [
 // One shared instance: a fresh ThemeData per pump would make MaterialApp's
 // AnimatedTheme run a lerp between equal-but-not-identical themes, leaving
 // animations running in tests that assert none.
-final _theme = AppTheme.light();
+final _theme = testLightTheme();
 
 Widget _harness({
   required int selectedIndex,

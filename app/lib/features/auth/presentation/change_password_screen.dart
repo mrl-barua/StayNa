@@ -92,6 +92,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

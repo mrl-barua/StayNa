@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
@@ -10,8 +12,28 @@ import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 
+/// App name + version for the About row, resolved once per app run.
+final packageInfoProvider =
+    FutureProvider<PackageInfo>((_) => PackageInfo.fromPlatform());
+
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  /// Opens an external target (mail app, browser); failures surface as a
+  /// snackbar instead of a crash on devices with no handler.
+  Future<void> _openExternal(BuildContext context, Uri uri) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Exception {
+      ok = false;
+    }
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the link.')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,6 +82,53 @@ class ProfileScreen extends ConsumerWidget {
             title: const Text('Change password'),
             trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
             onTap: () => context.push('/profile/change-password'),
+          ),
+          Divider(height: 1, color: colors.divider),
+          const SizedBox(height: 24),
+          ListTile(
+            leading: Icon(Icons.mail_outline, color: colors.textPrimary),
+            title: const Text('Help & support'),
+            subtitle: const Text('hello@stayna.app'),
+            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+            onTap: () => _openExternal(
+              context,
+              Uri(scheme: 'mailto', path: 'hello@stayna.app'),
+            ),
+          ),
+          Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading:
+                Icon(Icons.description_outlined, color: colors.textPrimary),
+            title: const Text('Terms of service'),
+            trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
+            onTap: () => _openExternal(
+              context,
+              Uri.parse('https://stayna.app/terms'),
+            ),
+          ),
+          Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading:
+                Icon(Icons.privacy_tip_outlined, color: colors.textPrimary),
+            title: const Text('Privacy policy'),
+            trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
+            onTap: () => _openExternal(
+              context,
+              Uri.parse('https://stayna.app/privacy'),
+            ),
+          ),
+          Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading: Icon(Icons.info_outline, color: colors.textPrimary),
+            title: const Text('About'),
+            // Resolves to "StayNa 1.0.0 (1)" once PackageInfo loads.
+            subtitle: ref.watch(packageInfoProvider).when(
+                  loading: () => const Text('…'),
+                  error: (_, __) => const Text('StayNa'),
+                  data: (info) => Text(
+                    '${info.appName} ${info.version} (${info.buildNumber})',
+                  ),
+                ),
           ),
           Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)
@@ -122,7 +191,7 @@ class _ProfileHeader extends StatelessWidget {
               width: 80,
               height: 80,
               child: user.avatarPath != null
-                  ? AuthImage(path: user.avatarPath!)
+                  ? AuthImage(path: user.avatarPath!, cacheWidth: 80)
                   : ColoredBox(
                       color: colors.accent,
                       child: Center(

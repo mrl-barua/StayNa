@@ -71,11 +71,14 @@ class _PendingList extends ConsumerWidget {
       ),
       data: (rows) {
         if (rows.isEmpty) {
-          return const EmptyStateView(
-            icon: Icons.payments_outlined,
-            title: 'No pending payments',
-            message: 'Payment proofs submitted by tenants appear '
-                'here for your review.',
+          return RefreshableEmpty(
+            onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
+            child: const EmptyStateView(
+              icon: Icons.payments_outlined,
+              title: 'No pending payments',
+              message: 'Payment proofs submitted by tenants appear '
+                  'here for your review.',
+            ),
           );
         }
         return RefreshIndicator(
@@ -143,10 +146,13 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
       ),
       data: (state) {
         if (state.items.isEmpty) {
-          return const EmptyStateView(
-            icon: Icons.history,
-            title: 'No decided payments yet',
-            message: 'Accepted and rejected payments appear here.',
+          return RefreshableEmpty(
+            onRefresh: () => ref.refresh(paymentHistoryProvider.future),
+            child: const EmptyStateView(
+              icon: Icons.history,
+              title: 'No decided payments yet',
+              message: 'Accepted and rejected payments appear here.',
+            ),
           );
         }
         return RefreshIndicator(
@@ -273,7 +279,7 @@ class _PaymentRow extends StatelessWidget {
             child: SizedBox(
               width: 44,
               height: 44,
-              child: AuthImage(path: payment.proofPath),
+              child: AuthImage(path: payment.proofPath, cacheWidth: 44),
             ),
           ),
           title: Text(

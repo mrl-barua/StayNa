@@ -30,11 +30,21 @@ class PaymentsRepository {
     return PaymentPage.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// One payment by id, or null if it is not in the owner's queue. The API has
-  /// no single-payment endpoint, so this walks the owner's paginated
-  /// submissions — used when a notification/deep-link cold-starts the review
-  /// screen without the object in hand.
+  /// One payment by id, or null if it is not in the owner's queue — used when
+  /// a notification/deep-link cold-starts the review screen without the
+  /// object in hand.
+  ///
+  /// Prefers the direct `GET /payments/:id` endpoint (owner-scoped, same item
+  /// shape as the list). A 404 can also mean an older backend without the
+  /// route, so it falls back to walking the owner's paginated submissions —
+  /// which likewise resolves a genuinely missing id to null.
   Future<PaymentReview?> findById(String paymentId) async {
+    try {
+      final response = await _dio.get('/payments/$paymentId');
+      return PaymentReview.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+    }
     String? cursor;
     do {
       final page = await list(cursor: cursor, limit: 100);

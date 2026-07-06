@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../application/bills_providers.dart';
@@ -87,7 +87,6 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Scaffold(
       appBar: AppBar(title: const Text('Add charge')),
       body: SafeArea(
@@ -95,6 +94,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -151,13 +151,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(color: colors.danger),
-                  ),
+                  ErrorBanner(message: _error!),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(

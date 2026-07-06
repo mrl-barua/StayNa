@@ -32,12 +32,15 @@ class MyRoomScreen extends ConsumerWidget {
         ),
         data: (room) {
           if (room == null) {
-            return const EmptyStateView(
-              icon: Icons.night_shelter_outlined,
-              title: 'No active room',
-              message:
-                  'Your account is not linked to a room right now. '
-                  'Contact your boarding house owner.',
+            return RefreshableEmpty(
+              onRefresh: () => _refresh(ref),
+              child: const EmptyStateView(
+                icon: Icons.night_shelter_outlined,
+                title: 'No active room',
+                message:
+                    'Your account is not linked to a room right now. '
+                    'Contact your boarding house owner.',
+              ),
             );
           }
           return RefreshIndicator(

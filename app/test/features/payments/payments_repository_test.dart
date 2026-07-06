@@ -75,7 +75,32 @@ void main() {
   });
 
   group('findById', () {
-    test('walks pages by cursor and returns a match on a later page', () async {
+    test('uses GET /payments/:id when the backend has it', () async {
+      adapter.on('GET', '/payments/p9', json: _paymentJson('p9'));
+
+      final found = await repo.findById('p9');
+
+      expect(found, isNotNull);
+      expect(found!.id, 'p9');
+      // One direct hit — no page walking.
+      expect(adapter.callCount, 1);
+      expect(adapter.lastRequest.path, '/payments/p9');
+    });
+
+    test('non-404 errors from GET /payments/:id propagate (no silent walk)',
+        () async {
+      adapter.on('GET', '/payments/p9', statusCode: 500,
+          json: {'message': 'boom'});
+
+      await expectLater(repo.findById('p9'), throwsA(isA<Exception>()));
+      expect(adapter.callCount, 1);
+    });
+
+    test(
+        'falls back to walking pages by cursor when the endpoint 404s '
+        '(older backend) and returns a match on a later page', () async {
+      adapter.on('GET', '/payments/target',
+          statusCode: 404, json: {'message': 'Not found'});
       // Page 1 (no cursor) → has nextCursor 'c2'; page 2 (cursor=c2) holds the
       // target and is the last page.
       adapter.matcher((options) {
@@ -100,14 +125,18 @@ void main() {
 
       expect(found, isNotNull);
       expect(found!.id, 'target');
-      // Two page fetches: cursor=null then cursor=c2.
-      expect(adapter.callCount, 2);
-      expect(adapter.requests.first.queryParameters['cursor'], isNull);
-      expect(adapter.requests.first.queryParameters['limit'], 100);
-      expect(adapter.requests.last.queryParameters['cursor'], 'c2');
+      // Direct attempt (404) plus two page fetches: cursor=null then c2.
+      expect(adapter.callCount, 3);
+      final pageRequests =
+          adapter.requests.where((r) => r.path == '/payments').toList();
+      expect(pageRequests.first.queryParameters['cursor'], isNull);
+      expect(pageRequests.first.queryParameters['limit'], 100);
+      expect(pageRequests.last.queryParameters['cursor'], 'c2');
     });
 
     test('returns null and stops when nextCursor becomes null', () async {
+      adapter.on('GET', '/payments/missing',
+          statusCode: 404, json: {'message': 'Not found'});
       var calls = 0;
       adapter.matcher((options) {
         if (options.method != 'GET' || options.path != '/payments') return null;

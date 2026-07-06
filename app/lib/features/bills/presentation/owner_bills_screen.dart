@@ -75,23 +75,29 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
               ),
               data: (all) {
                 if (all.isEmpty) {
-                  return EmptyStateView(
-                    icon: Icons.receipt_long_outlined,
-                    title: _status == null
-                        ? 'No bills yet'
-                        : 'No ${_status!.label.toLowerCase()} bills',
-                    message: _status == null
-                        ? 'Rent and other charges across your tenancies '
-                            'appear here.'
-                        : 'Nothing matches this filter right now.',
+                  return RefreshableEmpty(
+                    onRefresh: () => ref.refresh(provider.future),
+                    child: EmptyStateView(
+                      icon: Icons.receipt_long_outlined,
+                      title: _status == null
+                          ? 'No bills yet'
+                          : 'No ${_status!.label.toLowerCase()} bills',
+                      message: _status == null
+                          ? 'Rent and other charges across your tenancies '
+                              'appear here.'
+                          : 'Nothing matches this filter right now.',
+                    ),
                   );
                 }
                 final filtered = filterOwnerBills(all, _query);
                 if (filtered.isEmpty) {
-                  return const EmptyStateView(
-                    icon: Icons.search_off_outlined,
-                    title: 'No matches',
-                    message: 'No bills match your search.',
+                  return RefreshableEmpty(
+                    onRefresh: () => ref.refresh(provider.future),
+                    child: const EmptyStateView(
+                      icon: Icons.search_off_outlined,
+                      title: 'No matches',
+                      message: 'No bills match your search.',
+                    ),
                   );
                 }
                 return RefreshIndicator(

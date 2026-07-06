@@ -7,6 +7,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -381,6 +382,17 @@ class _TenancyRow extends ConsumerWidget {
       // Freeing a slot moves the occupancy KPI and the plan's tenant count.
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(subscriptionProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isInvite
+                  ? 'Invitation cancelled'
+                  : '${tenancy.tenantName} moved out',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(
@@ -587,6 +599,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -628,12 +641,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium!.copyWith(color: context.colors.danger),
-              ),
+              ErrorBanner(message: _error!),
             ],
             const SizedBox(height: 24),
             FilledButton(

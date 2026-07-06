@@ -35,13 +35,16 @@ class TicketsScreen extends ConsumerWidget {
         ),
         data: (all) {
           if (all.isEmpty) {
-            return EmptyStateView(
-              icon: Icons.support_agent_outlined,
-              title: 'No tickets yet',
-              message: 'Report maintenance issues, noise complaints or '
-                  'billing questions here.',
-              actionLabel: 'New ticket',
-              onAction: () => context.push('/t/tickets/new'),
+            return RefreshableEmpty(
+              onRefresh: () => ref.refresh(myTicketsProvider.future),
+              child: EmptyStateView(
+                icon: Icons.support_agent_outlined,
+                title: 'No tickets yet',
+                message: 'Report maintenance issues, noise complaints or '
+                    'billing questions here.',
+                actionLabel: 'New ticket',
+                onAction: () => context.push('/t/tickets/new'),
+              ),
             );
           }
           final active = [for (final t in all) if (!t.isResolved) t];

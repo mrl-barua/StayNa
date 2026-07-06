@@ -7,13 +7,13 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
-import '../../dashboard/application/dashboard_providers.dart';
-import '../../dashboard/presentation/widgets/dashboard_analytics_section.dart';
+import '../application/dashboard_providers.dart';
+import 'widgets/dashboard_analytics_section.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../../../core/api/api_client.dart';
-import '../application/subscription_providers.dart';
-import '../data/subscription_repository.dart';
-import '../domain/models.dart';
+import '../../subscription/application/subscription_providers.dart';
+import '../../subscription/data/subscription_repository.dart';
+import '../../subscription/domain/models.dart';
 
 /// Owner Dashboard. Pro owners get an analytics overview (revenue, occupancy,
 /// what needs attention) above their plan; everyone sees their current plan,

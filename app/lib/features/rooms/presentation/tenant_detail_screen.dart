@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -59,7 +60,7 @@ class TenantDetailScreen extends ConsumerWidget {
                     : null,
               ),
               if (!data.isRegistered)
-                const _Hint(
+                const SectionHint(
                   'The tenant has not registered an account yet. '
                   'Address and ID can be added once they sign up.',
                 )
@@ -98,7 +99,7 @@ class _TenantHeader extends StatelessWidget {
               width: 72,
               height: 72,
               child: detail.avatarPath != null
-                  ? AuthImage(path: detail.avatarPath!)
+                  ? AuthImage(path: detail.avatarPath!, cacheWidth: 72)
                   : ColoredBox(
                       color: colors.background,
                       child: Center(
@@ -274,12 +275,12 @@ class _GuestsSection extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => _SectionError(
+          error: (error, _) => SectionError(
             error: error,
             onRetry: () => ref.invalidate(tenancyGuestsProvider(tenancyId)),
           ),
           data: (list) => list.isEmpty
-              ? const _Hint('No guests added to this tenancy.')
+              ? const SectionHint('No guests added to this tenancy.')
               : Column(
                   children: [
                     for (final guest in list)
@@ -337,6 +338,11 @@ class _GuestRow extends ConsumerWidget {
       await ref.read(roomsRepositoryProvider).removeGuest(guest.id);
       ref.invalidate(tenancyGuestsProvider(tenancyId));
       ref.invalidate(roomDetailProvider(roomId));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${guest.name} removed')),
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -357,7 +363,7 @@ class _GuestRow extends ConsumerWidget {
               width: 40,
               height: 40,
               child: guest.photoPath != null
-                  ? AuthImage(path: guest.photoPath!)
+                  ? AuthImage(path: guest.photoPath!, cacheWidth: 40)
                   : ColoredBox(
                       color: colors.background,
                       child: Icon(Icons.person_outline,
@@ -416,7 +422,7 @@ class _StatementSection extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => _SectionError(
+          error: (error, _) => SectionError(
             error: error,
             onRetry: () => ref.invalidate(subscriptionProvider),
           ),
@@ -486,58 +492,6 @@ class _StatementSection extends ConsumerWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Text(
-        text,
-        style: Theme.of(context)
-            .textTheme
-            .bodyMedium!
-            .copyWith(color: context.colors.textSecondary),
-      ),
-    );
-  }
-}
-
-/// Inline error for a nested async section (guests, statement): the message plus
-/// a Try-again, so a transient failure recovers without a full-screen refresh.
-class _SectionError extends StatelessWidget {
-  const _SectionError({required this.error, required this.onRetry});
-
-  final Object error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              apiErrorMessage(error),
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium!
-                  .copyWith(color: colors.textSecondary),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
     );
   }
 }

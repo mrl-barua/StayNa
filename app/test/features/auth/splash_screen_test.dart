@@ -1,4 +1,3 @@
-import 'package:boarding_house/core/theme/app_theme.dart';
 import 'package:boarding_house/features/auth/application/auth_controller.dart';
 import 'package:boarding_house/features/auth/data/auth_repository.dart';
 import 'package:boarding_house/features/auth/domain/auth_user.dart';
@@ -7,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/test_theme.dart';
 
 const _owner = AuthUser(
   id: 'u1',
@@ -88,7 +89,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.light(), home: const SplashScreen()),
+        child: MaterialApp(theme: testLightTheme(), home: const SplashScreen()),
       ),
     );
     // Let the restore future settle and the splash rebuild.

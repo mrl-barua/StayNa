@@ -79,17 +79,20 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                   return b.createdAt.compareTo(a.createdAt);
                 });
                 if (rows.isEmpty) {
-                  return _filter == _Filter.active
-                      ? const EmptyStateView(
-                          icon: Icons.support_agent_outlined,
-                          title: 'No active tickets',
-                          message: 'Issues your tenants report appear here.',
-                        )
-                      : const EmptyStateView(
-                          icon: Icons.task_alt,
-                          title: 'No resolved tickets yet',
-                          message: 'Tickets you resolve appear here.',
-                        );
+                  return RefreshableEmpty(
+                    onRefresh: () => ref.refresh(ownerTicketsProvider.future),
+                    child: _filter == _Filter.active
+                        ? const EmptyStateView(
+                            icon: Icons.support_agent_outlined,
+                            title: 'No active tickets',
+                            message: 'Issues your tenants report appear here.',
+                          )
+                        : const EmptyStateView(
+                            icon: Icons.task_alt,
+                            title: 'No resolved tickets yet',
+                            message: 'Tickets you resolve appear here.',
+                          ),
+                  );
                 }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(ownerTicketsProvider.future),

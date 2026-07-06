@@ -11,6 +11,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../core/utils/image_picking.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -152,7 +153,6 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Scaffold(
       appBar: AppBar(title: const Text('Edit profile')),
       body: SafeArea(
@@ -161,6 +161,7 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
           padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -193,13 +194,7 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(color: colors.danger),
-                  ),
+                  ErrorBanner(message: _error!),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(
@@ -243,7 +238,7 @@ class _AvatarPicker extends StatelessWidget {
     if (photo != null) {
       inner = Image.file(File(photo!.path), fit: BoxFit.cover);
     } else if (avatarPath != null) {
-      inner = AuthImage(path: avatarPath!);
+      inner = AuthImage(path: avatarPath!, cacheWidth: 96);
     } else {
       inner = ColoredBox(
         color: colors.accent,

@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../bills/application/bills_providers.dart';
 import '../../bills/domain/models.dart';
@@ -183,21 +184,21 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
               ),
             ),
           const SectionHeader(title: 'Details'),
-          _DetailRow(label: 'Tenant', value: payment.tenantName),
-          _DetailRow(
+          DetailRow(labelWidth: 96, label: 'Tenant', value: payment.tenantName),
+          DetailRow(labelWidth: 96,
               label: 'Room',
               value: '${payment.roomName}, ${payment.houseName}'),
-          _DetailRow(
+          DetailRow(labelWidth: 96,
             label: 'Bill',
             value: '${payment.billDescription} '
                 '(${formatPeso(payment.billAmount)})',
           ),
-          _DetailRow(
+          DetailRow(labelWidth: 96,
               label: 'Bill due', value: formatDate(payment.billDueDate)),
-          _DetailRow(
+          DetailRow(labelWidth: 96,
               label: 'Submitted', value: formatDate(payment.createdAt)),
           if (payment.decidedAt != null)
-            _DetailRow(
+            DetailRow(labelWidth: 96,
                 label: 'Decided', value: formatDate(payment.decidedAt!)),
           const SizedBox(height: 24),
         ],
@@ -237,35 +238,6 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
               ),
             )
           : null,
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 96,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium!
-                  .copyWith(color: context.colors.textSecondary),
-            ),
-          ),
-          Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
-        ],
-      ),
     );
   }
 }

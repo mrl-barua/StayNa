@@ -5,9 +5,6 @@ import 'app_colors.dart';
 /// Type scale 12/14/16/20/24/32, spacing 4/8 system, radius 8/12,
 /// no shadows beyond elevation 1.
 abstract final class AppTheme {
-  static ThemeData light() => build(AppColors.light, Brightness.light);
-  static ThemeData dark() => build(AppColors.dark, Brightness.dark);
-
   static ThemeData build(AppColors c, Brightness brightness) {
     final textTheme = _textTheme(c);
     final colorScheme = ColorScheme(

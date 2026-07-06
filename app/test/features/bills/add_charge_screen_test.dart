@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:boarding_house/core/theme/app_theme.dart';
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
 import 'package:boarding_house/features/bills/presentation/add_charge_screen.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../helpers/fake_bills_repository.dart';
+import '../../helpers/test_theme.dart';
 
 Widget _wrap(FakeBillsRepository fake) {
   final router = GoRouter(
@@ -29,7 +29,7 @@ Widget _wrap(FakeBillsRepository fake) {
   return ProviderScope(
     overrides: [billsRepositoryProvider.overrideWithValue(fake)],
     child: MaterialApp.router(
-      theme: AppTheme.light(),
+      theme: testLightTheme(),
       routerConfig: router,
     ),
   );

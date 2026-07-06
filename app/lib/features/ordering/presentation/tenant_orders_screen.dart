@@ -46,10 +46,15 @@ class _TenantOrdersBody extends ConsumerWidget {
           onRetry: () => ref.invalidate(tenantOrdersProvider(tenancyId)),
         ),
         data: (list) => list.isEmpty
-            ? const EmptyStateView(
-                icon: Icons.shopping_bag_outlined,
-                title: 'No orders yet',
-                message: 'Place an order from the catalog and track it here.')
+            ? RefreshableEmpty(
+                onRefresh: () =>
+                    ref.refresh(tenantOrdersProvider(tenancyId).future),
+                child: const EmptyStateView(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'No orders yet',
+                    message:
+                        'Place an order from the catalog and track it here.'),
+              )
             : RefreshIndicator(
                 onRefresh: () =>
                     ref.refresh(tenantOrdersProvider(tenancyId).future),
@@ -115,7 +120,7 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
-    final colors = context.colors;
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -126,7 +131,7 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
             children: [
               orderStatusBadge(context, o.status),
               Text(formatRelativeDate(o.createdAt),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12)),
+                  style: theme.textTheme.bodySmall),
             ],
           ),
           const SizedBox(height: 8),
@@ -134,12 +139,13 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
             Text('${l.quantity}× ${l.nameSnapshot}'),
           const SizedBox(height: 4),
           Text('Total ${formatPeso(o.total)}',
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+              style: theme.textTheme.titleMedium),
           if (o.status == OrderStatus.declined && o.declineReason != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text('Declined: ${o.declineReason}',
-                  style: TextStyle(color: colors.danger)),
+                  style: theme.textTheme.bodyMedium!
+                      .copyWith(color: context.colors.danger)),
             ),
           const SizedBox(height: 8),
           if (_busy)

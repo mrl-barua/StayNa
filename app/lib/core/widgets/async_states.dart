@@ -85,6 +85,36 @@ class EmptyStateView extends StatelessWidget {
   }
 }
 
+/// Keeps pull-to-refresh working on empty screens (MASTER.md: pull-to-refresh
+/// on all lists): a bare [EmptyStateView] outside a scrollable swallows the
+/// drag gesture, so wrap it in an always-scrollable list under a
+/// [RefreshIndicator].
+class RefreshableEmpty extends StatelessWidget {
+  const RefreshableEmpty({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: constraints.maxHeight, child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Section label above a group of rows.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({super.key, required this.title, this.trailing});

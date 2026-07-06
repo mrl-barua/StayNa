@@ -248,7 +248,7 @@ class _TicketBody extends StatelessWidget {
                         child: SizedBox(
                           width: 96,
                           height: 96,
-                          child: AuthImage(path: path),
+                          child: AuthImage(path: path, cacheWidth: 96),
                         ),
                       ),
                     ),

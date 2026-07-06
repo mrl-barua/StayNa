@@ -1,13 +1,19 @@
 import 'package:intl/intl.dart';
 
-final _peso = NumberFormat('#,##0.##');
+final _pesoWhole = NumberFormat('#,##0');
+final _pesoCents = NumberFormat('#,##0.00');
 final _date = DateFormat('MMM d, yyyy');
 
 /// API sends Prisma decimals as strings ("4500"); accept num or String.
 double parseDecimal(dynamic value) =>
     value is num ? value.toDouble() : double.parse(value as String);
 
-String formatPeso(num amount) => '₱${_peso.format(amount)}';
+/// Money renders with either no decimals (whole amounts, "₱1,500") or exactly
+/// two ("₱1,500.50") — never a dangling single decimal like "₱1,500.5".
+String formatPeso(num amount) {
+  final isWhole = amount % 1 == 0;
+  return '₱${(isWhole ? _pesoWhole : _pesoCents).format(amount)}';
+}
 
 String formatDate(DateTime date) => _date.format(date);
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -103,13 +105,25 @@ class AuthRepository {
     );
   }
 
+  /// Signs out instantly: the local session is wiped first (fast, works
+  /// offline) so navigation never waits on the network; server-side
+  /// revocation then fires in the background, best-effort. The access token
+  /// is captured before the wipe so the background call still authenticates.
   Future<void> logout() async {
-    try {
-      await _dio.post('/auth/logout');
-    } catch (_) {
-      // best effort: local sign-out must succeed even when offline
-    }
+    final token = await _tokens.accessToken;
     await _tokens.clear();
+    unawaited(
+      _dio
+          .post(
+            '/auth/logout',
+            options: Options(
+              headers: {if (token != null) 'Authorization': 'Bearer $token'},
+            ),
+          )
+          .then<void>((_) {})
+          // Best effort: offline or already-revoked sessions are fine.
+          .catchError((Object _) {}),
+    );
   }
 
   Future<AuthUser> _persistSession(Map<String, dynamic> data) async {

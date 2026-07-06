@@ -272,5 +272,23 @@ void main() {
       expect(await tokens.accessToken, isNull);
       expect(await tokens.refreshToken, isNull);
     });
+
+    test('background server logout carries the pre-wipe access token',
+        () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('POST', '/auth/logout', statusCode: 204, body: '');
+
+      // logout() returns as soon as local state is wiped; the POST is
+      // fire-and-forget, so give the event loop a beat to deliver it.
+      await repo.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final posts =
+          adapter.requests.where((r) => r.path == '/auth/logout').toList();
+      expect(posts, hasLength(1),
+          reason: 'server-side revocation still fires after the local wipe');
+      expect(posts.single.headers['Authorization'], 'Bearer a',
+          reason: 'the call must authenticate with the captured token');
+    });
   });
 }

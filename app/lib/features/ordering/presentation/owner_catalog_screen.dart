@@ -35,11 +35,15 @@ class OwnerCatalogScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(ownerCatalogProvider(houseId)),
         ),
         data: (items) => items.isEmpty
-            ? const EmptyStateView(
-                icon: Icons.menu_book_outlined,
-                title: 'No items yet',
-                message:
-                    'Add water, food, or load that tenants can order.',
+            ? RefreshableEmpty(
+                onRefresh: () =>
+                    ref.refresh(ownerCatalogProvider(houseId).future),
+                child: const EmptyStateView(
+                  icon: Icons.menu_book_outlined,
+                  title: 'No items yet',
+                  message:
+                      'Add water, food, or load that tenants can order.',
+                ),
               )
             : RefreshIndicator(
                 onRefresh: () =>

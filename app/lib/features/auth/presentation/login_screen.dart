@@ -69,6 +69,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: _Entrance(
                       child: Form(
                         key: _formKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: AutofillGroup(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

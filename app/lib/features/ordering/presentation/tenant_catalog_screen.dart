@@ -58,10 +58,14 @@ class _TenantCatalogBody extends ConsumerWidget {
           onRetry: () => ref.invalidate(tenantCatalogProvider(tenancyId)),
         ),
         data: (items) => items.isEmpty
-            ? const EmptyStateView(
-                icon: Icons.shopping_bag_outlined,
-                title: 'Nothing available',
-                message: "Your landlord hasn't listed any items yet.")
+            ? RefreshableEmpty(
+                onRefresh: () =>
+                    ref.refresh(tenantCatalogProvider(tenancyId).future),
+                child: const EmptyStateView(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Nothing available',
+                    message: "Your landlord hasn't listed any items yet."),
+              )
             : RefreshIndicator(
                 onRefresh: () =>
                     ref.refresh(tenantCatalogProvider(tenancyId).future),
@@ -99,7 +103,10 @@ class _CatalogRow extends ConsumerWidget {
       title: Text(item.name),
       subtitle: Text(
         formatPeso(item.price),
-        style: TextStyle(color: context.colors.textSecondary),
+        style: Theme.of(context)
+            .textTheme
+            .bodyMedium!
+            .copyWith(color: context.colors.textSecondary),
       ),
       trailing: qty == 0
           ? OutlinedButton(
@@ -189,9 +196,9 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Your order',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           for (final e in cart.items.entries)
@@ -211,7 +218,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             alignment: Alignment.centerRight,
             child: Text(
               'Total ${formatPeso(cart.total)}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           TextField(

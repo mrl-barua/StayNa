@@ -11,6 +11,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/image_picking.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/bills_providers.dart';
@@ -129,6 +130,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
           padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -199,13 +201,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(color: colors.danger),
-                  ),
+                  ErrorBanner(message: _error!),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(

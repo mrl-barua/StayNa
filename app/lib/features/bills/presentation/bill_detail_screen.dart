@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../payments/application/payments_providers.dart';
@@ -91,17 +92,17 @@ class BillDetailScreen extends ConsumerWidget {
                 child: _BillSummaryCard(bill: bill),
               ),
               const SectionHeader(title: 'Details'),
-              _DetailRow(
+              DetailRow(
                 label: 'Type',
                 value: bill.type.label,
               ),
-              _DetailRow(
+              DetailRow(
                 label: 'Billed amount',
                 value: formatPeso(bill.amount),
                 tabular: true,
               ),
-              _DetailRow(label: 'Due date', value: formatDate(bill.dueDate)),
-              _DetailRow(
+              DetailRow(label: 'Due date', value: formatDate(bill.dueDate)),
+              DetailRow(
                 label: 'Payments submitted',
                 value: '${bill.payments.length}',
                 tabular: true,
@@ -389,51 +390,6 @@ class _LegendRow extends StatelessWidget {
   }
 }
 
-/// Flat key-value row with hairline divider, IG settings-list style.
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    this.tabular = false,
-  });
-
-  final String label;
-  final String value;
-  final bool tabular;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: theme.textTheme.bodyMedium!
-                      .copyWith(color: context.colors.textSecondary),
-                ),
-              ),
-              Text(
-                value,
-                style: theme.textTheme.labelMedium!.copyWith(
-                  fontFeatures: tabular
-                      ? const [FontFeature.tabularFigures()]
-                      : null,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 0.5, indent: 16, color: context.colors.divider),
-      ],
-    );
-  }
-}
-
 class _NoPaymentsYet extends StatelessWidget {
   const _NoPaymentsYet();
 
@@ -480,7 +436,7 @@ class _PaymentRow extends StatelessWidget {
             child: SizedBox(
               width: 44,
               height: 44,
-              child: AuthImage(path: payment.proofPath),
+              child: AuthImage(path: payment.proofPath, cacheWidth: 44),
             ),
           ),
           title: Text(

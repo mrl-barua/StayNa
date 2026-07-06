@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
@@ -40,10 +41,13 @@ class ArrearsAgingScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(arrearsReportProvider),
         ),
         data: (r) => r.isEmpty
-            ? const EmptyStateView(
-                icon: Icons.verified_outlined,
-                title: 'No arrears',
-                message: "Everyone's paid up — no overdue balances.",
+            ? RefreshableEmpty(
+                onRefresh: () => ref.refresh(arrearsReportProvider.future),
+                child: const EmptyStateView(
+                  icon: Icons.verified_outlined,
+                  title: 'No arrears',
+                  message: "Everyone's paid up — no overdue balances.",
+                ),
               )
             : RefreshIndicator(
                 onRefresh: () => ref.refresh(arrearsReportProvider.future),
@@ -99,7 +103,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
         mimeType: fmt == _ExportFormat.pdf ? 'application/pdf' : 'text/csv',
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
     }
   }
 }
@@ -113,6 +117,7 @@ class _TotalsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = context.colors;
     final vals = _row(byBucket);
     return Padding(
@@ -122,7 +127,7 @@ class _TotalsHeader extends StatelessWidget {
         children: [
           Text(
             'Total overdue ${formatPeso(total)}',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+            style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
           Row(
@@ -131,18 +136,13 @@ class _TotalsHeader extends StatelessWidget {
                 Expanded(
                   child: Column(
                     children: [
-                      Text(
-                        _bucketLabels[i],
-                        style: TextStyle(
-                            color: colors.textSecondary, fontSize: 12),
-                      ),
+                      Text(_bucketLabels[i], style: theme.textTheme.bodySmall),
                       Text(
                         formatPeso(vals[i]),
-                        style: TextStyle(
+                        style: theme.textTheme.labelMedium!.copyWith(
                           color: i == 3 && vals[i] > 0
                               ? colors.danger
                               : colors.textPrimary,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -165,7 +165,7 @@ class _HouseTile extends StatelessWidget {
     return ExpansionTile(
       title: Text(
         house.houseName,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: Theme.of(context).textTheme.titleMedium,
       ),
       subtitle: Text('Overdue ${formatPeso(house.total)}'),
       children: [for (final t in house.tenants) _TenantTile(tenant: t)],
@@ -195,8 +195,10 @@ class _TenantTile extends StatelessWidget {
               ),
               child: Text(
                 'Moved out',
-                style:
-                    TextStyle(fontSize: 11, color: colors.textSecondary),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall!
+                    .copyWith(color: colors.textSecondary),
               ),
             ),
         ],
@@ -210,15 +212,15 @@ class _TenantTile extends StatelessWidget {
             title: Text('${b.type} · due ${formatDate(b.dueDate)}'),
             subtitle: Text(
               '${b.daysPastDue} days overdue${b.bucket == 'b90' ? ' · 90+' : ''}',
-              style: TextStyle(
-                color: b.bucket == 'b90'
-                    ? colors.danger
-                    : colors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                    color: b.bucket == 'b90'
+                        ? colors.danger
+                        : colors.textSecondary,
+                  ),
             ),
             trailing: Text(
               formatPeso(b.remaining),
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.labelMedium,
             ),
             onTap: () => context.push('/o/bills/bill/${b.billId}'),
           ),

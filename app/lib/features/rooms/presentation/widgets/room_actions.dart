@@ -40,11 +40,15 @@ Future<void> confirmArchiveRoom(
   );
   if (confirmed != true) return;
   Haptics.warning();
+  // Captured before the await: onArchived may pop the calling screen, and the
+  // root messenger outlives it, so the confirmation still shows.
+  final messenger = context.mounted ? ScaffoldMessenger.of(context) : null;
   try {
     await ref.read(roomsRepositoryProvider).archiveRoom(roomId);
     ref.invalidate(roomsOverviewProvider);
     ref.invalidate(roomDetailProvider(roomId));
     onArchived?.call();
+    messenger?.showSnackBar(const SnackBar(content: Text('Room archived')));
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(

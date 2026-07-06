@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/image_picking.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -78,8 +79,9 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
         ),
       ),
     );
-    if (source == null) return;
-    final picked = await ImagePicker().pickImage(
+    if (source == null || !mounted) return;
+    final picked = await pickImageSafely(
+      context,
       source: source,
       maxWidth: 1024,
       imageQuality: 85,

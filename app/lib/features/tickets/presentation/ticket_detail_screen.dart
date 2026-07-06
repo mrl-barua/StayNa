@@ -110,10 +110,16 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           onRetry: () =>
               ref.invalidate(ticketDetailProvider(widget.ticketId)),
         ),
-        data: (ticket) => _TicketBody(
-          ticket: ticket,
-          isOwner: isOwner,
-          scrollController: _scroll,
+        // Pull-to-refresh fetches the other party's new comments without
+        // leaving the thread.
+        data: (ticket) => RefreshIndicator(
+          onRefresh: () =>
+              ref.refresh(ticketDetailProvider(widget.ticketId).future),
+          child: _TicketBody(
+            ticket: ticket,
+            isOwner: isOwner,
+            scrollController: _scroll,
+          ),
         ),
       ),
       bottomNavigationBar: ticket.valueOrNull == null
@@ -147,6 +153,8 @@ class _TicketBody extends StatelessWidget {
     final colors = context.colors;
     return ListView(
       controller: scrollController,
+      // Short threads don't fill the viewport; keep the pull gesture working.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         Padding(

@@ -53,6 +53,7 @@ import '../observability/sentry.dart';
 import '../widgets/swipeable_shell_body.dart';
 import 'bubble_transition.dart';
 import 'role_shell.dart';
+import 'unknown_route_screen.dart';
 
 // One navigator key per branch, shared between each StatefulShellBranch and the
 // SwipeableShellBody so the pager can read a branch's `canPop` (root-only swipe
@@ -85,7 +86,8 @@ const _tenantTabs = [
   ShellTab(
       label: 'Alerts',
       icon: Icons.notifications_outlined,
-      selectedIcon: Icons.notifications),
+      selectedIcon: Icons.notifications,
+      showsUnreadBadge: true),
   ShellTab(
       label: 'Profile',
       icon: Icons.person_outline,
@@ -169,6 +171,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       auth: ref.read(authControllerProvider),
       location: state.matchedLocation,
     ),
+    // Stale/mistyped deep links land on a branded screen with a way home
+    // instead of the stock error page.
+    errorBuilder: (context, state) => const UnknownRouteScreen(),
     routes: [
       GoRoute(
         path: '/splash',
@@ -202,7 +207,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/profile/edit',
         pageBuilder: (context, state) => MaterialPage(
           fullscreenDialog: true,
-          child: EditProfileScreen(user: state.extra as AuthUser),
+          // `extra` is the fast path; a cold deep link (no extra) resolves the
+          // signed-in user inside the screen instead of crashing on the cast.
+          child: EditProfileScreen(user: state.extra as AuthUser?),
         ),
       ),
       // Neutral path so either role can change their own password.
@@ -235,12 +242,15 @@ final routerProvider = Provider<GoRouter>((ref) {
               pageBuilder: (context, state) =>
                   const NoTransitionPage(child: MyRoomScreen()),
               routes: [
+                // `extra` carries the tenant's own tenancy id (fast path);
+                // null on a cold deep link — the screens then resolve it via
+                // the my-room provider instead of crashing on the cast.
                 GoRoute(
                   path: 'order',
                   pageBuilder: (context, state) => bubbleRevealPage(
                     state: state,
                     child: TenantCatalogScreen(
-                      tenancyId: state.extra as String,
+                      tenancyId: state.extra as String?,
                     ),
                   ),
                 ),
@@ -249,7 +259,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   pageBuilder: (context, state) => bubbleRevealPage(
                     state: state,
                     child: TenantOrdersScreen(
-                      tenancyId: state.extra as String,
+                      tenancyId: state.extra as String?,
                     ),
                   ),
                 ),
@@ -416,6 +426,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   routes: [
                     GoRoute(
+                      path: 'edit',
+                      builder: (context, state) =>
+                          HouseFormScreen(existing: state.extra as House?),
+                    ),
+                    GoRoute(
                       path: 'catalog',
                       pageBuilder: (context, state) => bubbleRevealPage(
                         state: state,
@@ -497,8 +512,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                       routes: [
                         GoRoute(
                           path: 'identity',
+                          // `extra` is the fast path; a cold deep link fetches
+                          // the detail by the :tenancyId param instead.
                           builder: (context, state) => TenantIdentityScreen(
-                            detail: state.extra as TenancyDetail,
+                            tenancyId: state.pathParameters['tenancyId']!,
+                            detail: state.extra as TenancyDetail?,
                           ),
                         ),
                         GoRoute(

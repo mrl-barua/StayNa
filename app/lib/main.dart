@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/api/api_client.dart';
 import 'core/observability/sentry.dart';
 import 'core/router/app_router.dart';
 import 'core/router/bubble_transition.dart';
@@ -20,6 +22,12 @@ Future<void> main() async {
 
 Future<void> _bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A release build pointing at the emulator-only default API host is a
+  // misbuild — fail fast with an actionable error instead of shipping an app
+  // that times out on every request. No-op in dev/profile.
+  requireConfiguredApiBaseUrl();
+  // Phone-first layouts: lock to portrait (Info.plist mirrors this on iPhone).
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // Load prefs before first paint so the saved brand + theme mode apply with no
   // flash; provided synchronously to the app via an override.
   final prefs = await SharedPreferences.getInstance();
@@ -38,7 +46,7 @@ class BoardingHouseApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(resolvedColorsProvider);
     return MaterialApp.router(
-      title: 'Boarding House',
+      title: 'StayNa',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(colors.light, Brightness.light),
       darkTheme: AppTheme.build(colors.dark, Brightness.dark),

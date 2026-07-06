@@ -79,6 +79,13 @@ class PaymentHistory extends _$PaymentHistory {
     } catch (error, stack) {
       // Keep the already-loaded items; surface the failure so the tail loader
       // can offer a retry without wiping the list.
+      //
+      // Riverpod merges a published AsyncError with the element's CURRENT
+      // state (asyncTransition → copyWithPrevious), which here still carries
+      // loadingMore: true — left as-is that flag would stick and the
+      // `current.loadingMore` guard above would block every retry. Publish
+      // the flag reset first so the merged error retains loadingMore: false.
+      state = AsyncData(current.copyWith(loadingMore: false));
       state = AsyncError<PaymentHistoryState>(error, stack)
           .copyWithPrevious(AsyncData(current.copyWith(loadingMore: false)));
     }

@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../application/bills_providers.dart';
@@ -63,7 +64,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
       await ref.read(billsRepositoryProvider).createCharge(
             widget.tenancyId,
             description: _description.text.trim(),
-            amount: double.parse(_amount.text.trim()),
+            amount: parseAmount(_amount.text)!,
             dueDate: _dueDate,
           );
       ref.invalidate(tenancyBillsProvider(widget.tenancyId));
@@ -116,7 +117,9 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _save(),
                   validator: (v) {
-                    final text = v?.trim() ?? '';
+                    // Tolerate human formatting ("1,500.50") before the
+                    // backend's 2-decimal shape check.
+                    final text = normalizeAmountText(v ?? '');
                     final n = double.tryParse(text);
                     if (n == null || n <= 0 || !_amountPattern.hasMatch(text)) {
                       return 'Enter a valid amount';

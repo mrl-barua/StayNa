@@ -45,4 +45,35 @@ void main() {
       expect(emailValidator('not-an-email'), isNotNull);
     });
   });
+
+  group('parseAmount', () {
+    test('parses plain numbers', () {
+      expect(parseAmount('4500'), 4500);
+      expect(parseAmount('450.5'), 450.5);
+    });
+
+    test('tolerates human money formatting (commas, spaces)', () {
+      expect(parseAmount('1,500'), 1500);
+      expect(parseAmount('1,500.50'), 1500.50);
+      expect(parseAmount('12,345,678.9'), 12345678.9);
+      expect(parseAmount('1 500'), 1500);
+      expect(parseAmount(' 4500 '), 4500);
+    });
+
+    test('returns null for empty or junk input', () {
+      expect(parseAmount(null), isNull);
+      expect(parseAmount(''), isNull);
+      expect(parseAmount('   '), isNull);
+      expect(parseAmount('abc'), isNull);
+      expect(parseAmount('1..5'), isNull);
+    });
+  });
+
+  group('normalizeAmountText', () {
+    test('strips commas and spaces only', () {
+      expect(normalizeAmountText('1,500.50'), '1500.50');
+      expect(normalizeAmountText(' 1 500 '), '1500');
+      expect(normalizeAmountText('450'), '450');
+    });
+  });
 }

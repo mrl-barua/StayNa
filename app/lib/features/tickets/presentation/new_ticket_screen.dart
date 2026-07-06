@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/image_picking.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/tickets_providers.dart';
@@ -61,9 +62,10 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
         ),
       ),
     );
-    if (source == null) return;
+    if (source == null || !mounted) return;
     // Compressed client-side (DESIGN.md), same settings as payment proofs.
-    final picked = await ImagePicker().pickImage(
+    final picked = await pickImageSafely(
+      context,
       source: source,
       maxWidth: 1600,
       imageQuality: 80,

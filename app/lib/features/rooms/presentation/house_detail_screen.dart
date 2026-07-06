@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../application/rooms_providers.dart';
+import '../domain/models.dart';
 
 class HouseDetailScreen extends ConsumerWidget {
   const HouseDetailScreen({required this.houseId, super.key});
@@ -40,11 +41,24 @@ class HouseDetailScreen extends ConsumerWidget {
         }
         final house = group.house;
         return Scaffold(
-          appBar: AppBar(title: Text(house.name)),
+          appBar: AppBar(
+            title: Text(house.name),
+            actions: [
+              IconButton(
+                tooltip: 'Edit house',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => context.push(
+                  '/o/rooms/house/${house.id}/edit',
+                  extra: house,
+                ),
+              ),
+            ],
+          ),
           body: RefreshIndicator(
             onRefresh: () => ref.refresh(roomsOverviewProvider.future),
             child: ListView(
               children: [
+                _DetailsSection(house: house),
                 _OrderingSection(
                   houseId: house.id,
                   enabled: house.orderingEnabled,
@@ -55,6 +69,79 @@ class HouseDetailScreen extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Name/address card mirroring the tenant-detail info card, so the values
+/// being edited via the app-bar action are visible on the screen itself.
+class _DetailsSection extends StatelessWidget {
+  const _DetailsSection({required this.house});
+
+  final House house;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'Details'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Card(
+            child: Column(
+              children: [
+                _InfoTile(label: 'Name', value: house.name),
+                _InfoTile(label: 'Address', value: house.address, last: true),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({
+    required this.label,
+    required this.value,
+    this.last = false,
+  });
+
+  final String label;
+  final String value;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 120,
+                child: Text(
+                  label,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium!
+                      .copyWith(color: colors.textSecondary),
+                ),
+              ),
+              Expanded(
+                child:
+                    Text(value, style: Theme.of(context).textTheme.bodyMedium),
+              ),
+            ],
+          ),
+        ),
+        if (!last) Divider(height: 0.5, indent: 16, color: colors.divider),
+      ],
     );
   }
 }

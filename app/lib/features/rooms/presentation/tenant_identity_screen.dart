@@ -5,25 +5,63 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
 
 /// Owner-only editor for a tenant's private, owner-managed fields
 /// (permanent address + ID), collected on paper. PATCH /profiles/tenants/:id.
-class TenantIdentityScreen extends ConsumerStatefulWidget {
-  const TenantIdentityScreen({super.key, required this.detail});
+///
+/// [detail] is the fast path (pushed from the tenant detail screen); when
+/// null — a cold deep-link tap — the detail is fetched by [tenancyId] so the
+/// screen still resolves.
+class TenantIdentityScreen extends ConsumerWidget {
+  const TenantIdentityScreen({
+    super.key,
+    required this.tenancyId,
+    this.detail,
+  });
+
+  final String tenancyId;
+  final TenancyDetail? detail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final passed = detail;
+    if (passed != null) return _IdentityForm(detail: passed);
+
+    final async = ref.watch(tenancyDetailProvider(tenancyId));
+    return async.when(
+      loading: () => Scaffold(
+        appBar: AppBar(title: const Text('Address & ID')),
+        body: const SkeletonList(rows: 3),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(title: const Text('Address & ID')),
+        body: ErrorRetryView(
+          error: error,
+          onRetry: () => ref.invalidate(tenancyDetailProvider(tenancyId)),
+        ),
+      ),
+      data: (resolved) => _IdentityForm(detail: resolved),
+    );
+  }
+}
+
+class _IdentityForm extends ConsumerStatefulWidget {
+  const _IdentityForm({required this.detail});
 
   final TenancyDetail detail;
 
   @override
-  ConsumerState<TenantIdentityScreen> createState() =>
-      _TenantIdentityScreenState();
+  ConsumerState<_IdentityForm> createState() => _IdentityFormState();
 }
 
-class _TenantIdentityScreenState extends ConsumerState<TenantIdentityScreen> {
+class _IdentityFormState extends ConsumerState<_IdentityForm> {
   final _formKey = GlobalKey<FormState>();
   late final _address =
       TextEditingController(text: widget.detail.permanentAddress);

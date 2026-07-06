@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/rooms_providers.dart';
@@ -81,11 +82,11 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
         final tenancy = await repository.createTenancy(
           widget.roomId,
           tenantName: _name.text.trim(),
-          monthlyRent: double.parse(_rent.text.trim()),
+          monthlyRent: parseAmount(_rent.text)!,
           dueDay: int.parse(_dueDay.text.trim()),
           moveIn: _moveIn,
-          depositHeld: double.tryParse(_deposit.text.trim()),
-          advanceHeld: double.tryParse(_advance.text.trim()),
+          depositHeld: parseAmount(_deposit.text),
+          advanceHeld: parseAmount(_advance.text),
         );
         ref.invalidate(roomDetailProvider(widget.roomId));
         ref.invalidate(roomsOverviewProvider);
@@ -102,10 +103,12 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
         await repository.updateTenancy(
           widget.existing!.id,
           tenantName: _name.text.trim(),
-          monthlyRent: double.parse(_rent.text.trim()),
+          monthlyRent: parseAmount(_rent.text)!,
           dueDay: int.parse(_dueDay.text.trim()),
-          depositHeld: double.tryParse(_deposit.text.trim()),
-          advanceHeld: double.tryParse(_advance.text.trim()),
+          depositHeld:
+              _heldAmountForPatch(_deposit, widget.existing!.depositHeld),
+          advanceHeld:
+              _heldAmountForPatch(_advance, widget.existing!.advanceHeld),
         );
         ref.invalidate(roomDetailProvider(widget.roomId));
         if (mounted) context.pop();
@@ -121,12 +124,25 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
   }
 
   String? _validateAmount(String? v, {required bool allowEmpty}) {
-    final text = v?.trim() ?? '';
+    final text = normalizeAmountText(v ?? '');
     if (text.isEmpty) return allowEmpty ? null : 'Amount is required';
     final n = double.tryParse(text);
     if (n == null || n < 0) return 'Enter a valid amount';
     if (!allowEmpty && n <= 0) return 'Enter a valid amount';
     return null;
+  }
+
+  /// Deposit/advance value for the PATCH. The API keeps keys that are absent
+  /// from the body unchanged, so an emptied field must send an explicit 0 to
+  /// clear a previously held amount — returning null (omit) only when there
+  /// was nothing to clear.
+  static double? _heldAmountForPatch(
+    TextEditingController controller,
+    double previous,
+  ) {
+    final parsed = parseAmount(controller.text);
+    if (parsed != null) return parsed;
+    return previous != 0 ? 0 : null;
   }
 
   @override
@@ -201,6 +217,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
+                  helper: 'Leave 0 if none',
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),
                 const SizedBox(height: 16),
@@ -210,6 +227,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
+                  helper: 'Leave 0 if none',
                   onFieldSubmitted: (_) => _submit(),
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),

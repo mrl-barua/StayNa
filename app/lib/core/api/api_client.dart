@@ -1,15 +1,35 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/application/auth_controller.dart';
 
+/// Dev-only default: the Android emulator's host loopback. Unreachable from a
+/// physical device or a store build.
+const _devDefaultApiBaseUrl = 'http://10.0.2.2:3001';
+
 /// Override per environment: flutter run --dart-define=API_BASE_URL=http://...
 /// Default targets the Android emulator loopback.
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:3001',
+  defaultValue: _devDefaultApiBaseUrl,
 );
+
+/// Release builds must ship a real API host — the compiled-in default only
+/// resolves from an Android emulator, so a release that kept it would install
+/// fine and then time out on every request. Called at startup (before runApp)
+/// to fail fast with an actionable message instead. Dev/profile builds keep
+/// the emulator default as-is.
+void requireConfiguredApiBaseUrl() {
+  if (kReleaseMode && apiBaseUrl == _devDefaultApiBaseUrl) {
+    throw StateError(
+      'API_BASE_URL is not configured for this release build (still the '
+      'emulator-only default $_devDefaultApiBaseUrl). Rebuild with '
+      '--dart-define=API_BASE_URL=https://<your-api-host>.',
+    );
+  }
+}
 
 final secureStorageProvider = Provider<FlutterSecureStorage>(
   (ref) => const FlutterSecureStorage(),
@@ -56,8 +76,18 @@ final dioProvider = Provider<Dio>((ref) {
 /// have no [AuthInterceptor] of its own (else a 401 during refresh would
 /// recurse). Pulled from a provider so tests can override the transport (swap
 /// the adapter) and exercise the refresh happy-path / 4xx / 5xx branches.
+///
+/// Same timeouts as the main Dio: [AuthInterceptor] extends QueuedInterceptor,
+/// so one hung `/auth/refresh` would otherwise block every queued 401 retry
+/// indefinitely.
 final refreshDioProvider = Provider<Dio>(
-  (ref) => Dio(BaseOptions(baseUrl: apiBaseUrl)),
+  (ref) => Dio(
+    BaseOptions(
+      baseUrl: apiBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 20),
+    ),
+  ),
 );
 
 /// Attaches the access token and, on 401, attempts a single refresh-and-retry.
@@ -199,6 +229,8 @@ String apiErrorMessage(Object error) {
       return message is List ? message.join('\n') : message.toString();
     }
     if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.connectionError) {
       return 'Cannot reach the server. Check your connection and try again.';
     }

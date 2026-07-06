@@ -11,6 +11,8 @@ import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
+import '../../dashboard/application/dashboard_providers.dart';
+import '../../subscription/application/subscription_providers.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -376,6 +378,9 @@ class _TenancyRow extends ConsumerWidget {
           .archiveTenancy(tenancy.id, moveOutNote: noteController.text.trim());
       ref.invalidate(roomDetailProvider(roomId));
       ref.invalidate(roomsOverviewProvider);
+      // Freeing a slot moves the occupancy KPI and the plan's tenant count.
+      ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(subscriptionProvider);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(

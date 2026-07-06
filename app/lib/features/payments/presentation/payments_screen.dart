@@ -131,6 +131,11 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
   Widget build(BuildContext context) {
     final history = ref.watch(paymentHistoryProvider);
     return history.when(
+      // A failed loadMore keeps the already-loaded items (AsyncError
+      // .copyWithPrevious): without skipError the whole tab would flip to the
+      // error view and lose scroll position. The tail failure surfaces inline
+      // in the footer instead.
+      skipError: true,
       loading: () => const SkeletonList(),
       error: (error, _) => ErrorRetryView(
         error: error,
@@ -156,6 +161,7 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
               return _LoadMoreFooter(
                 hasMore: state.hasMore,
                 loading: state.loadingMore,
+                failed: history.hasError,
                 onLoadMore: () =>
                     ref.read(paymentHistoryProvider.notifier).loadMore(),
               );
@@ -168,16 +174,19 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
 }
 
 /// Tail of the history list: a spinner while a page is in flight, an explicit
-/// "Load more" button while pages remain, or a subtle end-of-list marker.
+/// "Load more" button while pages remain (a retry treatment when the last
+/// page fetch failed), or a subtle end-of-list marker.
 class _LoadMoreFooter extends StatelessWidget {
   const _LoadMoreFooter({
     required this.hasMore,
     required this.loading,
+    required this.failed,
     required this.onLoadMore,
   });
 
   final bool hasMore;
   final bool loading;
+  final bool failed;
   final VoidCallback onLoadMore;
 
   @override
@@ -198,12 +207,35 @@ class _LoadMoreFooter extends StatelessWidget {
     if (hasMore) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        child: Center(
-          child: TextButton.icon(
-            onPressed: onLoadMore,
-            icon: const Icon(Icons.expand_more),
-            label: const Text('Load more'),
-          ),
+        child: Column(
+          children: [
+            if (failed) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: colors.danger),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Couldn\'t load more payments',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall!
+                          .copyWith(color: colors.danger),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+            ],
+            Center(
+              child: TextButton.icon(
+                onPressed: onLoadMore,
+                icon: Icon(failed ? Icons.refresh : Icons.expand_more),
+                label: Text(failed ? 'Retry' : 'Load more'),
+              ),
+            ),
+          ],
         ),
       );
     }

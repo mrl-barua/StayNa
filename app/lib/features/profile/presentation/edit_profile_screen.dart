@@ -8,25 +8,71 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/image_picking.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../data/profiles_repository.dart';
 
 /// Full-screen self-service profile edit (owner or tenant): avatar, name,
-/// phone. Email and role are not editable here.
-class EditProfileScreen extends ConsumerStatefulWidget {
-  const EditProfileScreen({super.key, required this.user});
+/// phone. Email and role are not editable here. [user] is the fast path
+/// (pushed from the profile screen); when null — a cold deep-link tap — the
+/// signed-in user is resolved from the auth controller (which restores
+/// /auth/me on cold start) so the screen still opens.
+class EditProfileScreen extends ConsumerWidget {
+  const EditProfileScreen({super.key, this.user});
+
+  final AuthUser? user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final passed = user;
+    if (passed != null) return _EditProfileBody(user: passed);
+
+    final auth = ref.watch(authControllerProvider);
+    return auth.when(
+      loading: () => Scaffold(
+        appBar: AppBar(title: const Text('Edit profile')),
+        body: const SkeletonList(rows: 3),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(title: const Text('Edit profile')),
+        body: ErrorRetryView(
+          error: error,
+          onRetry: () =>
+              ref.read(authControllerProvider.notifier).retryRestore(),
+        ),
+      ),
+      // A signed-out user never reaches this route (auth redirect), but fail
+      // soft rather than crash if it ever happens.
+      data: (resolved) => resolved == null
+          ? Scaffold(
+              appBar: AppBar(title: const Text('Edit profile')),
+              body: const EmptyStateView(
+                icon: Icons.person_off_outlined,
+                title: 'Not signed in',
+                message: 'Log in to edit your profile.',
+              ),
+            )
+          : _EditProfileBody(user: resolved),
+    );
+  }
+}
+
+class _EditProfileBody extends ConsumerStatefulWidget {
+  const _EditProfileBody({required this.user});
 
   final AuthUser user;
 
   @override
-  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
+  ConsumerState<_EditProfileBody> createState() => _EditProfileBodyState();
 }
 
-class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
+class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.user.name);
   late final _phone = TextEditingController(text: widget.user.phone);
@@ -62,8 +108,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         ),
       ),
     );
-    if (source == null) return;
-    final picked = await ImagePicker().pickImage(
+    if (source == null || !mounted) return;
+    final picked = await pickImageSafely(
+      context,
       source: source,
       maxWidth: 1024,
       imageQuality: 85,

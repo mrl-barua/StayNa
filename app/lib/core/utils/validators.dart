@@ -34,3 +34,18 @@ String? newPasswordValidator(String? value) {
   }
   return null;
 }
+
+/// Normalizes user-typed money text so human formatting parses: strips
+/// thousands-separator commas and spaces ("1,500.50" → "1500.50") plus
+/// surrounding whitespace. Shared by every amount field's validator and
+/// submit parse so the two always agree.
+String normalizeAmountText(String value) =>
+    value.replaceAll(',', '').replaceAll(' ', '').trim();
+
+/// Parses user-typed money text, tolerant of commas and spaces. Returns null
+/// when the text is empty or not a number.
+double? parseAmount(String? value) {
+  if (value == null) return null;
+  final text = normalizeAmountText(value);
+  return text.isEmpty ? null : double.tryParse(text);
+}

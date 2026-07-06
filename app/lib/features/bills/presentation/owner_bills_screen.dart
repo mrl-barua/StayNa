@@ -5,11 +5,23 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import '../domain/owner_bill.dart';
 import 'widgets/badges.dart';
+
+/// Client-side tenant-name filter over the loaded owner bills. Combines with
+/// the status chips (which filter server-side via the provider parameter).
+List<OwnerBill> filterOwnerBills(List<OwnerBill> bills, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return bills;
+  return [
+    for (final item in bills)
+      if (item.tenantName.toLowerCase().contains(q)) item,
+  ];
+}
 
 /// Owner-wide bills: every bill across the owner's tenancies, filterable by
 /// derived status. Reached from the dashboard's "Overdue bills" attention row
@@ -27,6 +39,14 @@ class OwnerBillsScreen extends ConsumerStatefulWidget {
 
 class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
   late BillStatus? _status = widget.initialStatus;
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +57,11 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
       appBar: AppBar(title: const Text('All bills')),
       body: Column(
         children: [
+          SearchField(
+            controller: _search,
+            hint: 'Search by tenant name',
+            onChanged: (value) => setState(() => _query = value),
+          ),
           _StatusFilter(
             selected: _status,
             onChanged: (status) => setState(() => _status = status),
@@ -61,13 +86,21 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                         : 'Nothing matches this filter right now.',
                   );
                 }
+                final filtered = filterOwnerBills(all, _query);
+                if (filtered.isEmpty) {
+                  return const EmptyStateView(
+                    icon: Icons.search_off_outlined,
+                    title: 'No matches',
+                    message: 'No bills match your search.',
+                  );
+                }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(provider.future),
                   child: ListView.builder(
-                    itemCount: all.length + 1,
-                    itemBuilder: (context, i) => i == all.length
+                    itemCount: filtered.length + 1,
+                    itemBuilder: (context, i) => i == filtered.length
                         ? const SizedBox(height: 24)
-                        : _OwnerBillRow(item: all[i]),
+                        : _OwnerBillRow(item: filtered[i]),
                   ),
                 );
               },

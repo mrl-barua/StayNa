@@ -6,6 +6,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../bills/application/bills_providers.dart';
+import '../../dashboard/application/dashboard_providers.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -91,6 +93,12 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
     try {
       await action(ref.read(orderingRepositoryProvider));
       ref.invalidate(ownerOrdersProvider(widget.houseId));
+      // Confirm creates a bill and cancel voids one — refresh the bill lists,
+      // any open bill detail, and the dashboard KPIs alongside the orders.
+      ref.invalidate(ownerBillsProvider);
+      ref.invalidate(tenancyBillsProvider);
+      ref.invalidate(billDetailProvider);
+      ref.invalidate(dashboardSummaryProvider);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)

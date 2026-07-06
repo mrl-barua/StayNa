@@ -10,9 +10,27 @@ import '../../../core/widgets/skeleton.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
+import 'widgets/resolve_my_tenancy.dart';
 
-class TenantCatalogScreen extends ConsumerWidget {
-  const TenantCatalogScreen({required this.tenancyId, super.key});
+/// [tenancyId] is the fast path (pushed with the id as `extra`); when null —
+/// a cold deep link — the tenant's own tenancy is resolved first.
+class TenantCatalogScreen extends StatelessWidget {
+  const TenantCatalogScreen({this.tenancyId, super.key});
+  final String? tenancyId;
+
+  @override
+  Widget build(BuildContext context) {
+    final passed = tenancyId;
+    if (passed != null) return _TenantCatalogBody(tenancyId: passed);
+    return ResolveMyTenancy(
+      title: 'Order',
+      builder: (resolved) => _TenantCatalogBody(tenancyId: resolved),
+    );
+  }
+}
+
+class _TenantCatalogBody extends ConsumerWidget {
+  const _TenantCatalogBody({required this.tenancyId});
   final String tenancyId;
 
   @override

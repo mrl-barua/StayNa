@@ -9,8 +9,10 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../bills/application/bills_providers.dart';
 import '../../bills/domain/models.dart';
 import '../../bills/presentation/widgets/badges.dart';
+import '../../dashboard/application/dashboard_providers.dart';
 import '../application/payments_providers.dart';
 import '../data/payments_repository.dart';
 import '../domain/models.dart';
@@ -76,6 +78,13 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
       // A decision moves a row out of Pending and into History — refresh both.
       ref.invalidate(pendingPaymentsProvider);
       ref.invalidate(paymentHistoryProvider);
+      // An accepted payment changes the bill's paid state everywhere it shows
+      // (tab caches stay alive under the StatefulShellRoute) — mirror the
+      // void-bill invalidation set.
+      ref.invalidate(billDetailProvider(widget.payment.billId));
+      ref.invalidate(tenancyBillsProvider);
+      ref.invalidate(ownerBillsProvider);
+      ref.invalidate(dashboardSummaryProvider);
       if (mounted) {
         context.pop();
         ScaffoldMessenger.of(context)

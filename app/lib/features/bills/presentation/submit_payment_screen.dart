@@ -9,6 +9,8 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/image_picking.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../application/bills_providers.dart';
@@ -66,9 +68,10 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
         ),
       ),
     );
-    if (source == null) return;
+    if (source == null || !mounted) return;
     // Compressed client-side (DESIGN.md) — receipts stay readable at 1600px.
-    final picked = await ImagePicker().pickImage(
+    final picked = await pickImageSafely(
+      context,
       source: source,
       maxWidth: 1600,
       imageQuality: 80,
@@ -91,7 +94,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     try {
       await ref.read(billsRepositoryProvider).submitPayment(
             widget.billId,
-            amount: double.parse(_amount.text.trim()),
+            amount: parseAmount(_amount.text)!,
             proof: _proof!,
           );
       ref.invalidate(myBillsProvider);
@@ -140,11 +143,45 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                       : 'Remaining balance: ${formatPeso(remaining)} — '
                           'partial payments are allowed',
                   validator: (v) {
-                    final n = double.tryParse(v?.trim() ?? '');
+                    final n = parseAmount(v);
                     if (n == null || n <= 0) return 'Enter a valid amount';
                     return null;
                   },
                 ),
+                // Non-blocking overpay warning: partial-payment model lets the
+                // owner judge the extra, but the tenant should know upfront.
+                if (remaining != null)
+                  ListenableBuilder(
+                    listenable: _amount,
+                    builder: (context, _) {
+                      final entered = parseAmount(_amount.text);
+                      if (entered == null || entered <= remaining) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.error_outline,
+                                size: 16, color: colors.warning),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'More than the remaining '
+                                '${formatPeso(remaining)} — the extra will '
+                                'still need owner approval',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall!
+                                    .copyWith(color: colors.warning),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 const SizedBox(height: 24),
                 Text('Proof of payment',
                     style: Theme.of(context).textTheme.labelMedium),

@@ -10,11 +10,16 @@ class ShellTab {
     required this.label,
     required this.icon,
     required this.selectedIcon,
+    this.showsUnreadBadge = false,
   });
 
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+
+  /// Whether this tab carries the unread-notifications badge — a stable flag
+  /// on the definition rather than a fragile `label == 'Alerts'` string match.
+  final bool showsUnreadBadge;
 }
 
 /// Bottom-tab shell (MASTER.md navigation rules: max 5 tabs, floating pill
@@ -34,8 +39,9 @@ class RoleShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The unread badge rides on the 'Alerts' tab (tenant shell only — the
-    // owner shell has no Alerts tab and surfaces unread via the bell instead).
+    // The unread badge rides on the tab flagged [ShellTab.showsUnreadBadge]
+    // (tenant shell's Alerts tab only — the owner shell has no Alerts tab and
+    // surfaces unread via the bell instead).
     final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
     return Scaffold(
       extendBody: true,
@@ -52,7 +58,7 @@ class RoleShell extends ConsumerWidget {
               label: tab.label,
               icon: tab.icon,
               selectedIcon: tab.selectedIcon,
-              badgeCount: tab.label == 'Alerts' ? unread : null,
+              badgeCount: tab.showsUnreadBadge ? unread : null,
             ),
         ],
       ),

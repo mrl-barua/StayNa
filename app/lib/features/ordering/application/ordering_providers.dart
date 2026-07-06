@@ -26,11 +26,12 @@ Future<List<Order>> tenantOrders(Ref ref, String tenancyId) {
   return ref.watch(orderingRepositoryProvider).tenantOrders(tenancyId);
 }
 
-/// Immutable cart state for one tenancy.
+/// Immutable cart state for one tenancy. The order note is NOT part of this
+/// state — the cart sheet keeps it in a local controller and passes it
+/// straight to `placeOrder`.
 class CartState {
-  const CartState({this.items = const {}, this.note = ''});
+  const CartState({this.items = const {}});
   final Map<CatalogItem, int> items; // item -> quantity
-  final String note;
 
   double get total =>
       items.entries.fold(0, (sum, e) => sum + e.key.price * e.value);
@@ -42,8 +43,8 @@ class CartState {
           (catalogItemId: e.key.id, quantity: e.value),
       ];
 
-  CartState copyWith({Map<CatalogItem, int>? items, String? note}) =>
-      CartState(items: items ?? this.items, note: note ?? this.note);
+  CartState copyWith({Map<CatalogItem, int>? items}) =>
+      CartState(items: items ?? this.items);
 }
 
 @riverpod
@@ -67,8 +68,6 @@ class OrderCart extends _$OrderCart {
     }
     state = state.copyWith(items: next);
   }
-
-  void setNote(String note) => state = state.copyWith(note: note);
 
   void clear() => state = const CartState();
 }

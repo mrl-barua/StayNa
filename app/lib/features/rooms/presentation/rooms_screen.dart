@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
@@ -13,8 +14,48 @@ import '../application/rooms_providers.dart';
 import '../domain/models.dart';
 import 'widgets/room_actions.dart';
 
-class RoomsScreen extends ConsumerWidget {
+/// Client-side search over the loaded overview: a house whose name or address
+/// matches keeps all its rooms; otherwise only its matching rooms are kept and
+/// houses with no hits drop out. Tenant names are not searchable here — the
+/// overview payload does not carry tenancies.
+List<HouseWithRooms> filterRoomsOverview(
+  List<HouseWithRooms> groups,
+  String query,
+) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return groups;
+  return [
+    for (final group in groups)
+      if (group.house.name.toLowerCase().contains(q) ||
+          group.house.address.toLowerCase().contains(q))
+        group
+      else if (group.rooms.any((r) => r.name.toLowerCase().contains(q)))
+        HouseWithRooms(
+          house: group.house,
+          rooms: [
+            for (final room in group.rooms)
+              if (room.name.toLowerCase().contains(q)) room,
+          ],
+        ),
+  ];
+}
+
+class RoomsScreen extends ConsumerStatefulWidget {
   const RoomsScreen({super.key});
+
+  @override
+  ConsumerState<RoomsScreen> createState() => _RoomsScreenState();
+}
+
+class _RoomsScreenState extends ConsumerState<RoomsScreen> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   void _openAddSheet(BuildContext context, List<HouseWithRooms> groups) {
     showModalBottomSheet<void>(
@@ -47,7 +88,7 @@ class RoomsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final overview = ref.watch(roomsOverviewProvider);
 
     return Scaffold(
@@ -80,31 +121,57 @@ class RoomsScreen extends ConsumerWidget {
               onAction: () => context.push('/o/rooms/new-house'),
             );
           }
-          return RefreshIndicator(
-            onRefresh: () => ref.refresh(roomsOverviewProvider.future),
-            child: SwipeActionsGroup(
-              child: ListView(
-                children: [
-                  for (final group in groups) ...[
-                    _HouseHeader(group: group),
-                    if (group.rooms.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Text(
-                          'No rooms yet — add the first one.',
-                          style: Theme.of(context).textTheme.bodyMedium!
-                              .copyWith(color: context.colors.textSecondary),
+          final filtered = filterRoomsOverview(groups, _query);
+          return Column(
+            children: [
+              SearchField(
+                controller: _search,
+                hint: 'Search houses and rooms',
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const EmptyStateView(
+                        icon: Icons.search_off_outlined,
+                        title: 'No matches',
+                        message:
+                            'No house or room matches your search.',
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () =>
+                            ref.refresh(roomsOverviewProvider.future),
+                        child: SwipeActionsGroup(
+                          child: ListView(
+                            children: [
+                              for (final group in filtered) ...[
+                                _HouseHeader(group: group),
+                                if (group.rooms.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 12,
+                                    ),
+                                    child: Text(
+                                      'No rooms yet — add the first one.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium!
+                                          .copyWith(
+                                            color:
+                                                context.colors.textSecondary,
+                                          ),
+                                    ),
+                                  ),
+                                for (final room in group.rooms)
+                                  _RoomRow(room: room),
+                              ],
+                              const SizedBox(height: 24),
+                            ],
+                          ),
                         ),
                       ),
-                    for (final room in group.rooms) _RoomRow(room: room),
-                  ],
-                  const SizedBox(height: 24),
-                ],
               ),
-            ),
+            ],
           );
         },
       ),
@@ -121,30 +188,37 @@ class _HouseHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final house = group.house;
     final colors = context.colors;
-    return InkWell(
-      onTap: () => context.push('/o/rooms/house/${house.id}'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                house.name.toUpperCase(),
+    // Right-swipe = Edit only; there is no house archive endpoint backend-side,
+    // so no destructive pane (DESIGN.md: swipes mirror real actions).
+    return SwipeActions(
+      id: house.id,
+      onEdit: () =>
+          context.push('/o/rooms/house/${house.id}/edit', extra: house),
+      child: InkWell(
+        onTap: () => context.push('/o/rooms/house/${house.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  house.name.toUpperCase(),
+                  style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                        color: colors.textSecondary,
+                        letterSpacing: 0.8,
+                      ),
+                ),
+              ),
+              Text(
+                '${house.occupiedSlots}/${house.totalCapacity} occupied',
                 style: Theme.of(context).textTheme.labelSmall!.copyWith(
                       color: colors.textSecondary,
-                      letterSpacing: 0.8,
                     ),
               ),
-            ),
-            Text(
-              '${house.occupiedSlots}/${house.totalCapacity} occupied',
-              style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                    color: colors.textSecondary,
-                  ),
-            ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 16, color: colors.textSecondary),
-          ],
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, size: 16, color: colors.textSecondary),
+            ],
+          ),
         ),
       ),
     );

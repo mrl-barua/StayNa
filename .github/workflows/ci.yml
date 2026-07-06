@@ -1,29 +1,29 @@
-# Advisory CI for the non-backend surfaces (app / admin / web) plus an
-# advisory backend coverage report. This workflow is intentionally SEPARATE
-# from deploy.yml and is purely informational:
-#   - It does NOT gate, modify, or get depended on by the deploy job.
-#   - Each surface is an independent, path-filtered job; one failing surface
-#     does not fail the others and never blocks a deploy.
+# Blocking CI for all four surfaces (app / admin / web / backend coverage).
+# Promoted from advisory on 2026-07-05: jobs now FAIL the check set when red.
+# This workflow stays SEPARATE from deploy.yml — deploy.yml keeps its own
+# authoritative backend build/test/e2e gate before deploying. To make these
+# checks required for merges, add them to branch protection for `main`
+# (GitHub → Settings → Branches → require status checks).
 #
 # Per-surface path filtering uses a single cheap `changes` detector
 # (dorny/paths-filter) whose boolean outputs gate each surface via `if`. No
-# surface job depends on another, so a red surface never fails its siblings.
+# surface job depends on another, so a red surface fails only itself (and the
+# overall check set) — siblings still run and report.
 #
 # Conventions mirror deploy.yml: actions/checkout@v4, actions/setup-node@v4
 # with the npm cache, Node 20. No secrets are used and no signing/publishing
 # is performed (app-store signing is deferred).
 
-name: CI (advisory)
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
 
-# Independent runs may overlap across branches/PRs; cancel superseded runs of
-# the same ref to save minutes. This is advisory CI, so cancellation is safe.
+# Cancel superseded runs of the same ref to save minutes.
 concurrency:
-  group: ci-advisory-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -71,8 +71,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    # Advisory: never let a red app job fail the overall check set.
-    continue-on-error: true
     defaults:
       run:
         working-directory: app
@@ -82,11 +80,9 @@ jobs:
 
       # Pinned to the Flutter the team develops on (3.44.0; satisfies
       # app/pubspec.yaml's `environment: sdk: ^3.8.1`) so CI validates the real
-      # toolchain rather than the constraint floor. `flutter analyze` currently
-      # reports 2 pre-existing `containsSemantics` deprecation infos in
-      # test/pill_nav_bar_test.dart — tracked for the Phase 2.3 app-hardening
-      # cleanup. This job is advisory (continue-on-error), so it never blocks.
-      # No emulator is ever launched — analyze + test only.
+      # toolchain rather than the constraint floor. Keep the local SDK and this
+      # pin in sync (DESIGN.md §Toolchain). No emulator is ever launched —
+      # analyze + test only.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -108,7 +104,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: admin
@@ -137,7 +132,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: web
@@ -162,13 +156,12 @@ jobs:
         run: npm run build
 
   backend-coverage:
-    name: backend coverage (advisory)
+    name: backend coverage
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # Advisory report only. The authoritative backend build/test/e2e gate that
-    # deploy.yml depends on lives in deploy.yml; this never gates deploy.
-    continue-on-error: true
+    # Enforces the coverageThreshold floor. deploy.yml separately runs the
+    # authoritative backend build/test/e2e gate before deploying.
     defaults:
       run:
         working-directory: backend
@@ -214,7 +207,6 @@ jobs:
         run: npx prisma migrate deploy
 
       # Enforces the non-regressive coverageThreshold.global pinned in
-      # backend/package.json. Advisory: continue-on-error keeps this from
-      # blocking anything.
+      # backend/package.json.
       - name: Coverage
         run: npm run test:cov

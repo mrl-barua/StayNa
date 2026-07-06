@@ -40,9 +40,15 @@ describe('ProfilesService.updateOwnProfile', () => {
 
   it('saves the photo to "avatars" and sets avatarPath when a photo is given', async () => {
     const update = jest.fn().mockResolvedValue({ id: USER_ID });
-    const prisma = { user: { update } };
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ avatarPath: null }),
+        update,
+      },
+    };
     const uploads = {
       saveImage: jest.fn().mockResolvedValue('avatars/pic.jpg'),
+      deleteImage: jest.fn().mockResolvedValue(undefined),
     };
     const svc = await buildService(prisma, uploads);
 
@@ -51,6 +57,72 @@ describe('ProfilesService.updateOwnProfile', () => {
 
     expect(uploads.saveImage).toHaveBeenCalledWith(photo, 'avatars');
     expect(update.mock.calls[0][0].data.avatarPath).toBe('avatars/pic.jpg');
+    // First avatar ever — there is no old blob to reclaim.
+    expect(uploads.deleteImage).not.toHaveBeenCalled();
+  });
+
+  it('replacing an avatar deletes the old blob AFTER the DB update succeeds', async () => {
+    const callOrder: string[] = [];
+    const update = jest.fn().mockImplementation(() => {
+      callOrder.push('db-update');
+      return Promise.resolve({ id: USER_ID });
+    });
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ avatarPath: 'avatars/old.jpg' }),
+        update,
+      },
+    };
+    const uploads = {
+      saveImage: jest.fn().mockResolvedValue('avatars/new.jpg'),
+      deleteImage: jest.fn().mockImplementation(() => {
+        callOrder.push('delete-old');
+        return Promise.resolve();
+      }),
+    };
+    const svc = await buildService(prisma, uploads);
+
+    const photo = { mimetype: 'image/jpeg' } as Express.Multer.File;
+    await svc.updateOwnProfile(USER_ID, {}, photo);
+
+    expect(uploads.deleteImage).toHaveBeenCalledWith('avatars/old.jpg');
+    // The old blob must only go once the DB points at the new one.
+    expect(callOrder).toEqual(['db-update', 'delete-old']);
+  });
+
+  it('reclaims the NEW blob (not the old one) when the DB update fails', async () => {
+    const dbError = new Error('db down');
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ avatarPath: 'avatars/old.jpg' }),
+        update: jest.fn().mockRejectedValue(dbError),
+      },
+    };
+    const uploads = {
+      saveImage: jest.fn().mockResolvedValue('avatars/new.jpg'),
+      deleteImage: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildService(prisma, uploads);
+
+    const photo = { mimetype: 'image/jpeg' } as Express.Multer.File;
+    await expect(svc.updateOwnProfile(USER_ID, {}, photo)).rejects.toThrow(
+      dbError,
+    );
+    expect(uploads.deleteImage).toHaveBeenCalledWith('avatars/new.jpg');
+    expect(uploads.deleteImage).not.toHaveBeenCalledWith('avatars/old.jpg');
+  });
+
+  it('no photo → no avatar lookup and no blob deletion', async () => {
+    const findUnique = jest.fn();
+    const update = jest.fn().mockResolvedValue({ id: USER_ID });
+    const prisma = { user: { findUnique, update } };
+    const uploads = { saveImage: jest.fn(), deleteImage: jest.fn() };
+    const svc = await buildService(prisma, uploads);
+
+    await svc.updateOwnProfile(USER_ID, { name: 'Maria' });
+
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(uploads.deleteImage).not.toHaveBeenCalled();
   });
 
   it('never includes email in the prisma update payload', async () => {

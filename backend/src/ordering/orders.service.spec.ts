@@ -399,11 +399,13 @@ describe('OrdersService.cancel', () => {
     );
   });
 
-  it('lets the owner cancel a CONFIRMED order and voids the linked bill', async () => {
-    const update = jest
+  it('lets the owner cancel a CONFIRMED order — void + status flip share ONE transaction', async () => {
+    const txUpdate = jest
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+    const tx = { order: { update: txUpdate } };
     const voidBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const outsideUpdate = jest.fn();
     const prisma = {
       order: {
         findFirst: jest.fn().mockResolvedValue({
@@ -415,16 +417,53 @@ describe('OrdersService.cancel', () => {
           },
           bill: { id: 'bill-1' },
         }),
-        update,
+        update: outsideUpdate,
       },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
     };
     const svc = build(prisma, { voidBill });
     await svc.cancel(OWNER, 'order-1');
+
+    // voidBill receives the SAME transaction client the order update uses
+    // (mirrors confirm + createOrderBill) — atomic or not at all.
     expect(voidBill).toHaveBeenCalledWith(
       'owner-1',
       'bill-1',
       expect.objectContaining({ reason: expect.any(String) }),
+      tx,
     );
+    expect(txUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    );
+    expect(outsideUpdate).not.toHaveBeenCalled();
+  });
+
+  it('owner-cancel: a voidBill failure aborts the transaction — the order is never flipped', async () => {
+    const txUpdate = jest.fn();
+    const tx = { order: { update: txUpdate } };
+    const voidBill = jest.fn().mockRejectedValue(new Error('void failed'));
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.CONFIRMED,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: { id: 'bill-1' },
+        }),
+        update: jest.fn(),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill });
+    await expect(svc.cancel(OWNER, 'order-1')).rejects.toThrow('void failed');
+    expect(txUpdate).not.toHaveBeenCalled();
   });
 
   it('lets the owner cancel their own PENDING order — status CANCELLED, voidBill NOT called', async () => {

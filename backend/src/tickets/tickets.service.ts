@@ -81,16 +81,23 @@ export class TicketsService {
       paths.push(await this.uploads.saveImage(photo, 'tickets'));
     }
 
-    const ticket = await this.prisma.ticket.create({
-      data: {
-        tenancyId: tenancy.id,
-        category: dto.category,
-        title: dto.title,
-        description: dto.description,
-        photos: { create: paths.map((path) => ({ path })) },
-      },
-      include: DETAIL_INCLUDE,
-    });
+    let ticket;
+    try {
+      ticket = await this.prisma.ticket.create({
+        data: {
+          tenancyId: tenancy.id,
+          category: dto.category,
+          title: dto.title,
+          description: dto.description,
+          photos: { create: paths.map((path) => ({ path })) },
+        },
+        include: DETAIL_INCLUDE,
+      });
+    } catch (e) {
+      // No ticket row references the blobs — reclaim them (best-effort).
+      await Promise.all(paths.map((path) => this.uploads.deleteImage(path)));
+      throw e;
+    }
 
     await this.notifications.create({
       userId: tenancy.room.house.ownerId,

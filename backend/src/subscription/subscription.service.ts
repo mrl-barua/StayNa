@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Role, Tier, TenancyStatus, UpgradeRequestStatus } from '@prisma/client';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUpgradeDto } from './dto/subscription.dto';
 import { canAddWithinCap, isOverCap, tierCaps } from './tier-config';
@@ -13,7 +15,10 @@ import { isUpgrade } from './tier-sizing';
 
 @Injectable()
 export class SubscriptionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async ownerTier(ownerId: string): Promise<Tier> {
     const owner = await this.prisma.user.findUniqueOrThrow({
@@ -335,20 +340,24 @@ export class SubscriptionService {
     return request;
   }
 
-  /** Fan an upgrade-request notification out to every admin. */
+  /**
+   * Fan an upgrade-request notification out to every admin — through
+   * NotificationsService.create so the type is checked against the
+   * NotificationType map and each admin gets the push/email delivery path,
+   * not just a silent DB row.
+   */
   private async notifyAdmins(ownerName: string, requestedTier: Tier) {
     const admins = await this.prisma.user.findMany({
       where: { role: Role.ADMIN },
       select: { id: true },
     });
-    if (admins.length === 0) return;
-    await this.prisma.notification.createMany({
-      data: admins.map((a) => ({
-        userId: a.id,
-        type: 'UPGRADE_REQUESTED',
+    for (const admin of admins) {
+      await this.notifications.create({
+        userId: admin.id,
+        type: NotificationType.UPGRADE_REQUESTED,
         title: 'Tier upgrade requested',
         body: `${ownerName} requested an upgrade to ${requestedTier}.`,
-      })),
-    });
+      });
+    }
   }
 }

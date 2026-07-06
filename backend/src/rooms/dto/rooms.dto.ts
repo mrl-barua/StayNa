@@ -7,6 +7,7 @@ import {
   IsPositive,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -14,6 +15,7 @@ export class CreateRoomDto {
   @ApiProperty({ example: 'Room 2A' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name: string;
 
   @ApiProperty({ minimum: 1, maximum: 20, example: 2 })
@@ -33,6 +35,7 @@ export class CreateRoomDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   notes?: string;
 }
 
@@ -41,6 +44,7 @@ export class UpdateRoomDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name?: string;
 
   @ApiProperty({ required: false, minimum: 1, maximum: 20 })
@@ -69,6 +73,7 @@ export class UpdateRoomDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   notes?: string;
 }
 
@@ -76,6 +81,7 @@ export class CreateRoomItemDto {
   @ApiProperty({ example: 'Bed frame' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name: string;
 
   @ApiProperty({ minimum: 1, example: 1 })
@@ -86,6 +92,7 @@ export class CreateRoomItemDto {
   @ApiProperty({ required: false, example: 'Slight scratch on headboard' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   conditionNote?: string;
 }
 
@@ -94,6 +101,7 @@ export class UpdateRoomItemDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name?: string;
 
   @ApiProperty({ required: false, minimum: 1 })
@@ -105,5 +113,6 @@ export class UpdateRoomItemDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   conditionNote?: string;
 }

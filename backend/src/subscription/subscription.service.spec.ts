@@ -6,11 +6,17 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Tier, TenancyStatus } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from './subscription.service';
 
 const OWNER_ID = 'owner-uuid';
 const HOUSE_ID = 'house-uuid';
+
+// Admin fan-out now routes through NotificationsService.create (typed +
+// push/email delivery); a shared mock, reset per test, catches the emits.
+const notifications = { create: jest.fn() };
+beforeEach(() => notifications.create.mockReset());
 
 function buildPrismaMock(tier: Tier, houseCount: number, roomCount: number) {
   return {
@@ -31,6 +37,7 @@ async function buildService(prismaMock: object): Promise<SubscriptionService> {
     providers: [
       SubscriptionService,
       { provide: PrismaService, useValue: prismaMock },
+      { provide: NotificationsService, useValue: notifications },
     ],
   }).compile();
   return module.get<SubscriptionService>(SubscriptionService);
@@ -583,18 +590,18 @@ describe('SubscriptionService.requestUpgrade()', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('creates a request and notifies every admin when none is open', async () => {
+  it('creates a request and notifies every admin through the typed delivery path', async () => {
     const create = jest.fn().mockResolvedValue({ id: 'req1' });
-    const createMany = jest.fn().mockResolvedValue({ count: 1 });
     const prisma = {
       user: {
         findUniqueOrThrow: jest
           .fn()
           .mockResolvedValue({ tier: Tier.FREE, name: 'Maria' }),
-        findMany: jest.fn().mockResolvedValue([{ id: 'admin1' }]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'admin1' }, { id: 'admin2' }]),
       },
       upgradeRequest: { findFirst: jest.fn().mockResolvedValue(null), create },
-      notification: { createMany },
     };
     const svc = await buildService(prisma);
     await svc.requestUpgrade(OWNER_ID, {
@@ -607,9 +614,19 @@ describe('SubscriptionService.requestUpgrade()', () => {
       requestedTier: Tier.STANDARD,
       note: 'pls',
     });
-    expect(createMany.mock.calls[0][0].data).toEqual([
-      expect.objectContaining({ userId: 'admin1', type: 'UPGRADE_REQUESTED' }),
-    ]);
+    // One NotificationsService.create per admin — typed UPGRADE_REQUESTED,
+    // riding the standard push/email fan-out (not a silent createMany).
+    expect(notifications.create).toHaveBeenCalledTimes(2);
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'admin1',
+        type: 'UPGRADE_REQUESTED',
+        title: 'Tier upgrade requested',
+      }),
+    );
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'admin2', type: 'UPGRADE_REQUESTED' }),
+    );
   });
 
   it('reuses the open request instead of creating a duplicate', async () => {
@@ -627,7 +644,6 @@ describe('SubscriptionService.requestUpgrade()', () => {
         update,
         create,
       },
-      notification: { createMany: jest.fn() },
     };
     const svc = await buildService(prisma);
     await svc.requestUpgrade(OWNER_ID, { requestedTier: Tier.PRO });
@@ -638,5 +654,6 @@ describe('SubscriptionService.requestUpgrade()', () => {
       requestedTier: Tier.PRO,
       note: null,
     });
+    expect(notifications.create).not.toHaveBeenCalled(); // no admins
   });
 });

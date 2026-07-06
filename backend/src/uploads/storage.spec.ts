@@ -1,10 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
+import { existsSync } from 'fs';
 import { mkdtemp, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -41,6 +43,22 @@ describe('LocalDiskStorageDriver', () => {
 
   it('refuses path traversal outside the root', async () => {
     await expect(driver.getStream('../../etc/passwd')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('delete() removes a stored blob', async () => {
+    await driver.put('avatars/a.jpg', Buffer.from('x'), 'image/jpeg');
+    await driver.delete('avatars/a.jpg');
+    expect(existsSync(join(root, 'avatars', 'a.jpg'))).toBe(false);
+  });
+
+  it('delete() of a missing key is a silent no-op (idempotent)', async () => {
+    await expect(driver.delete('avatars/missing.jpg')).resolves.toBeUndefined();
+  });
+
+  it('delete() refuses path traversal outside the root', async () => {
+    await expect(driver.delete('../../etc/passwd')).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -82,5 +100,15 @@ describe('S3StorageDriver', () => {
     await expect(driver.getStream('proofs/x.jpg')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('delete() sends a DeleteObject for the key', async () => {
+    s3Mock.on(DeleteObjectCommand).resolves({});
+    await driver.delete('proofs/a.jpg');
+    const call = s3Mock.commandCalls(DeleteObjectCommand)[0];
+    expect(call.args[0].input).toMatchObject({
+      Bucket: 'stayna-uploads',
+      Key: 'proofs/a.jpg',
+    });
   });
 });

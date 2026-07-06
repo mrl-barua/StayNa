@@ -1,4 +1,8 @@
-import { Injectable, UnsupportedMediaTypeException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { resolve } from 'path';
@@ -26,6 +30,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 @Injectable()
 export class UploadsService {
+  private readonly logger = new Logger(UploadsService.name);
   private readonly driver: StorageDriver;
 
   constructor(config: ConfigService) {
@@ -54,6 +59,21 @@ export class UploadsService {
   /** Opens a stored image for streaming back to an authorized client. */
   getStream(key: string): Promise<Readable> {
     return this.driver.getStream(key);
+  }
+
+  /**
+   * Best-effort delete of a stored blob (replaced avatars, blobs orphaned by
+   * a failed DB write). Failures are logged, never thrown — an undeleted blob
+   * must not fail the caller's request.
+   */
+  async deleteImage(key: string): Promise<void> {
+    try {
+      await this.driver.delete(key);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to delete stored image "${key}": ${(error as Error).message}`,
+      );
+    }
   }
 
   contentType(path: string): string {

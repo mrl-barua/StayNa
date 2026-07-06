@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  OCCUPANT_TENANCIES,
+  occupantsFromTenancies,
+} from '../common/room-occupancy';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { CreateHouseDto, UpdateHouseDto } from './dto/houses.dto';
@@ -27,9 +31,9 @@ export class HousesService {
           where: { archivedAt: null },
           select: {
             capacity: true,
-            _count: {
-              select: { tenancies: { where: { status: { not: 'ARCHIVED' } } } },
-            },
+            // Occupied slots count active guests too (same definition as the
+            // create-tenancy capacity guard).
+            tenancies: OCCUPANT_TENANCIES,
           },
         },
       },
@@ -39,7 +43,10 @@ export class HousesService {
       ...house,
       roomCount: rooms.length,
       totalCapacity: rooms.reduce((sum, r) => sum + r.capacity, 0),
-      occupiedSlots: rooms.reduce((sum, r) => sum + r._count.tenancies, 0),
+      occupiedSlots: rooms.reduce(
+        (sum, r) => sum + occupantsFromTenancies(r.tenancies),
+        0,
+      ),
     }));
   }
 
@@ -60,11 +67,8 @@ export class HousesService {
         rooms: {
           where: { archivedAt: null, lockedAt: null },
           orderBy: { name: 'asc' },
-          include: {
-            _count: {
-              select: { tenancies: { where: { status: { not: 'ARCHIVED' } } } },
-            },
-          },
+          // Guests count toward occupancy — same definition everywhere.
+          include: { tenancies: OCCUPANT_TENANCIES },
         },
       },
     });
@@ -73,10 +77,13 @@ export class HousesService {
       ...house,
       roomCount: rooms.length,
       totalCapacity: rooms.reduce((sum, r) => sum + r.capacity, 0),
-      occupiedSlots: rooms.reduce((sum, r) => sum + r._count.tenancies, 0),
-      rooms: rooms.map(({ _count, ...room }) => ({
+      occupiedSlots: rooms.reduce(
+        (sum, r) => sum + occupantsFromTenancies(r.tenancies),
+        0,
+      ),
+      rooms: rooms.map(({ tenancies, ...room }) => ({
         ...room,
-        occupied: _count.tenancies,
+        occupied: occupantsFromTenancies(tenancies),
       })),
     }));
   }

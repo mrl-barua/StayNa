@@ -3,9 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PaymentStatus, Prisma } from '@prisma/client';
+import { PaymentStatus, Prisma, Role } from '@prisma/client';
 import { withDerivedStatus } from '../bills/bill-status';
 import { manilaToday } from '../bills/manila-date';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -75,13 +76,20 @@ export class PaymentsService {
     }
 
     const proofPath = await this.uploads.saveImage(proof, 'proofs');
-    const submission = await this.prisma.paymentSubmission.create({
-      data: {
-        billId,
-        amount: new Prisma.Decimal(dto.amount),
-        proofPath,
-      },
-    });
+    let submission;
+    try {
+      submission = await this.prisma.paymentSubmission.create({
+        data: {
+          billId,
+          amount: new Prisma.Decimal(dto.amount),
+          proofPath,
+        },
+      });
+    } catch (e) {
+      // The DB row never landed — reclaim the stored proof (best-effort).
+      await this.uploads.deleteImage(proofPath);
+      throw e;
+    }
 
     await this.notifications.create({
       userId: bill.tenancy.room.house.ownerId,
@@ -129,9 +137,14 @@ export class PaymentsService {
 
   async accept(ownerId: string, paymentId: string) {
     const payment = await this.assertPendingAndOwned(ownerId, paymentId);
-    const updated = await this.prisma.paymentSubmission.update({
+    await this.decide(paymentId, {
+      status: PaymentStatus.ACCEPTED,
+      decidedAt: new Date(),
+    });
+    // Notify only after the transition actually happened (decide() 409s the
+    // loser of a concurrent accept/reject race).
+    const updated = await this.prisma.paymentSubmission.findUniqueOrThrow({
       where: { id: paymentId },
-      data: { status: PaymentStatus.ACCEPTED, decidedAt: new Date() },
       include: REVIEW_INCLUDE,
     });
     await this.notifyTenant(
@@ -144,13 +157,13 @@ export class PaymentsService {
 
   async reject(ownerId: string, paymentId: string, dto: RejectPaymentDto) {
     const payment = await this.assertPendingAndOwned(ownerId, paymentId);
-    const updated = await this.prisma.paymentSubmission.update({
+    await this.decide(paymentId, {
+      status: PaymentStatus.REJECTED,
+      rejectReason: dto.reason,
+      decidedAt: new Date(),
+    });
+    const updated = await this.prisma.paymentSubmission.findUniqueOrThrow({
       where: { id: paymentId },
-      data: {
-        status: PaymentStatus.REJECTED,
-        rejectReason: dto.reason,
-        decidedAt: new Date(),
-      },
       include: REVIEW_INCLUDE,
     });
     await this.notifyTenant(
@@ -159,6 +172,47 @@ export class PaymentsService {
       `Your ₱${payment.amount.toString()} payment for "${payment.bill.description}" was rejected: ${dto.reason}`,
     );
     return updated;
+  }
+
+  /**
+   * One payment submission by id, in the same shape as the owner list items —
+   * resolves notification deep-links. Owner-scoped through
+   * bill→tenancy→room→house; admins see any (the statements pattern).
+   */
+  async detail(user: AuthUser, paymentId: string) {
+    const payment = await this.prisma.paymentSubmission.findFirst({
+      where: {
+        id: paymentId,
+        bill: {
+          voidedAt: null,
+          ...(user.role === Role.ADMIN
+            ? {}
+            : { tenancy: { room: { house: { ownerId: user.id } } } }),
+        },
+      },
+      include: REVIEW_INCLUDE,
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    return payment;
+  }
+
+  /**
+   * Conditional PENDING → decided transition. `updateMany` filtered on the
+   * current status makes the check-and-write atomic: of two concurrent
+   * decisions exactly one matches a still-PENDING row; the other gets 0 rows
+   * and a 409, so double decisions (and double notifications) cannot happen.
+   */
+  private async decide(
+    paymentId: string,
+    data: Prisma.PaymentSubmissionUpdateManyMutationInput,
+  ) {
+    const { count } = await this.prisma.paymentSubmission.updateMany({
+      where: { id: paymentId, status: PaymentStatus.PENDING },
+      data,
+    });
+    if (count === 0) {
+      throw new ConflictException('This payment has already been decided');
+    }
   }
 
   private async assertPendingAndOwned(ownerId: string, paymentId: string) {

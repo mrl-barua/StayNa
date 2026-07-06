@@ -5,6 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  countRoomOccupants,
+  OCCUPANT_TENANCIES,
+  occupantsFromTenancies,
+} from '../common/room-occupancy';
 import { HousesService } from '../houses/houses.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -57,13 +62,12 @@ export class RoomsService {
     const rooms = await this.prisma.room.findMany({
       where: { houseId, archivedAt: null },
       orderBy: { name: 'asc' },
-      include: {
-        _count: { select: { tenancies: { where: OCCUPYING } } },
-      },
+      // Same occupant definition as the create-tenancy guard: guests included.
+      include: { tenancies: OCCUPANT_TENANCIES },
     });
-    return rooms.map(({ _count, ...room }) => ({
+    return rooms.map(({ tenancies, ...room }) => ({
       ...room,
-      occupied: _count.tenancies,
+      occupied: occupantsFromTenancies(tenancies),
     }));
   }
 
@@ -83,6 +87,8 @@ export class RoomsService {
               orderBy: { createdAt: 'desc' },
               take: 1,
             },
+            // Active guests take a slot — same definition as create-tenancy.
+            _count: { select: { guests: { where: { removedAt: null } } } },
           },
         },
       },
@@ -92,8 +98,8 @@ export class RoomsService {
     const { tenancies, ...rest } = room;
     return {
       ...rest,
-      occupied: tenancies.length,
-      tenancies: tenancies.map(({ invites, ...t }) => ({
+      occupied: occupantsFromTenancies(tenancies),
+      tenancies: tenancies.map(({ invites, _count, ...t }) => ({
         ...t,
         activeInvite: invites[0] ?? null,
       })),
@@ -103,6 +109,16 @@ export class RoomsService {
   async update(ownerId: string, roomId: string, dto: UpdateRoomDto) {
     await this.assertOwned(ownerId, roomId);
     await this.subscription.assertRoomUnlocked(roomId);
+    if (dto.capacity !== undefined) {
+      // Capacity floor: never below the people already in the room
+      // (tenancies + active guests — the same count create-tenancy enforces).
+      const occupants = await countRoomOccupants(this.prisma, roomId);
+      if (dto.capacity < occupants) {
+        throw new ConflictException(
+          `Capacity cannot be lower than the room's current ${occupants} occupant(s). Move tenants or guests out first.`,
+        );
+      }
+    }
     try {
       return await this.prisma.room.update({
         where: { id: roomId },
@@ -208,19 +224,22 @@ export class RoomsService {
       orderBy: { name: 'asc' },
       include: {
         house: { select: { name: true } },
-        _count: { select: { tenancies: { where: OCCUPYING } } },
+        // Free-slot math counts guests too — otherwise the list advertises
+        // slots that create-tenancy's capacity guard would reject.
+        tenancies: OCCUPANT_TENANCIES,
       },
     });
 
     return rooms
-      .filter((r) => r._count.tenancies < r.capacity)
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        houseName: r.house.name,
-        capacity: r.capacity,
-        freeSlots: r.capacity - r._count.tenancies,
-        monthlyRate: r.monthlyRate,
+      .map((r) => ({ room: r, occupants: occupantsFromTenancies(r.tenancies) }))
+      .filter(({ room, occupants }) => occupants < room.capacity)
+      .map(({ room, occupants }) => ({
+        id: room.id,
+        name: room.name,
+        houseName: room.house.name,
+        capacity: room.capacity,
+        freeSlots: room.capacity - occupants,
+        monthlyRate: room.monthlyRate,
       }));
   }
 

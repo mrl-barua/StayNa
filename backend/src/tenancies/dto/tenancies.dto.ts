@@ -9,6 +9,7 @@ import {
   IsPositive,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { TenancyStatus } from '@prisma/client';
@@ -17,6 +18,7 @@ export class CreateTenancyDto {
   @ApiProperty({ example: 'Juan Dela Cruz' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   tenantName: string;
 
   @ApiProperty({ example: 4500 })
@@ -55,6 +57,7 @@ export class UpdateTenancyDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   tenantName?: string;
 
   @ApiProperty({ required: false })
@@ -95,6 +98,7 @@ export class ArchiveTenancyDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   moveOutNote?: string;
 }
 

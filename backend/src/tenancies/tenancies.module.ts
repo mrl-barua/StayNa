@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BillsModule } from '../bills/bills.module';
 import { BrandingModule } from '../branding/branding.module';
 import { RoomsModule } from '../rooms/rooms.module';
 import { SubscriptionModule } from '../subscription/subscription.module';
@@ -6,7 +7,7 @@ import { TenanciesController } from './tenancies.controller';
 import { TenanciesService } from './tenancies.service';
 
 @Module({
-  imports: [BrandingModule, RoomsModule, SubscriptionModule],
+  imports: [BillsModule, BrandingModule, RoomsModule, SubscriptionModule],
   controllers: [TenanciesController],
   providers: [TenanciesService],
 })

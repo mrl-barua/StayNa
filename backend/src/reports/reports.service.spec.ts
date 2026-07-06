@@ -111,9 +111,27 @@ describe('ReportsService.arrears', () => {
     expect(t.totals.total).toBe('2000.00');
   });
 
-  it('tolerates a null tenant name (unclaimed tenancy)', async () => {
+  it('falls back to tenancy.tenantName for an unregistered tenant (no user row)', async () => {
     const { service } = makeService([
-      bill({ tenancy: { id: 't0', status: 'ACTIVE', user: null,
+      bill({ tenancy: { id: 't0', status: 'ACTIVE', user: null, tenantName: 'Paper-Only Pedro',
+        room: { house: { id: 'h1', name: 'Sunrise House' } } } }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses[0].tenants[0].tenantName).toBe('Paper-Only Pedro');
+  });
+
+  it('prefers the registered user name over the owner-entered tenantName', async () => {
+    const { service } = makeService([
+      bill({ tenancy: { id: 't1', status: 'ACTIVE', user: { name: 'Tina Tenant' }, tenantName: 'Old Paper Name',
+        room: { house: { id: 'h1', name: 'Sunrise House' } } } }),
+    ]);
+    const r = await service.arrears('o1');
+    expect(r.houses[0].tenants[0].tenantName).toBe('Tina Tenant');
+  });
+
+  it('tolerates a null tenant name (no user, no tenantName)', async () => {
+    const { service } = makeService([
+      bill({ tenancy: { id: 't0', status: 'ACTIVE', user: null, tenantName: null,
         room: { house: { id: 'h1', name: 'Sunrise House' } } } }),
     ]);
     const r = await service.arrears('o1');

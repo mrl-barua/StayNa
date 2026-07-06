@@ -7,6 +7,8 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Matches,
+  MaxLength,
 } from 'class-validator';
 import type { BillStatus } from '../bill-status';
 
@@ -14,6 +16,7 @@ export class CreateExtraBillDto {
   @ApiProperty({ example: 'Electricity — May 2026' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   description: string;
 
   @ApiProperty({ example: 450 })
@@ -21,8 +24,20 @@ export class CreateExtraBillDto {
   @IsPositive()
   amount: number;
 
-  @ApiProperty({ example: '2026-07-05', description: 'Due date (ISO date)' })
-  @IsDateString()
+  // Plain calendar date only (matches statements' parseDate): an offset
+  // datetime like "2026-07-05T22:00:00+02:00" would silently shift the Manila
+  // due date when stored into the @db.Date column.
+  @ApiProperty({
+    example: '2026-07-05',
+    description: 'Due date — plain YYYY-MM-DD (Manila calendar date)',
+  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'dueDate must be a plain YYYY-MM-DD date (no time or timezone)',
+  })
+  @IsDateString(
+    { strict: true },
+    { message: 'dueDate must be a valid calendar date' },
+  )
   dueDate: string;
 }
 
@@ -33,6 +48,7 @@ export class VoidBillDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(500)
   reason: string;
 }
 

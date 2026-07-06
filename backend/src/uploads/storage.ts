@@ -1,11 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { createReadStream, existsSync } from 'fs';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, rm, writeFile } from 'fs/promises';
 import { dirname, resolve, sep } from 'path';
 import { Readable } from 'stream';
 
@@ -17,6 +18,8 @@ import { Readable } from 'stream';
 export interface StorageDriver {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   getStream(key: string): Promise<Readable>;
+  /** Removes a stored blob; deleting a missing key is a no-op (idempotent). */
+  delete(key: string): Promise<void>;
 }
 
 /** Local-disk storage — the default for dev, CI and e2e (no S3 required). */
@@ -33,6 +36,11 @@ export class LocalDiskStorageDriver implements StorageDriver {
     const absolute = this.resolve(key);
     if (!existsSync(absolute)) throw new NotFoundException('File not found');
     return createReadStream(absolute);
+  }
+
+  async delete(key: string): Promise<void> {
+    // force: a missing file is not an error (idempotent delete).
+    await rm(this.resolve(key), { force: true });
   }
 
   /** Resolve a key under the root, refusing anything that escapes it. */
@@ -87,5 +95,12 @@ export class S3StorageDriver implements StorageDriver {
       }
       throw error;
     }
+  }
+
+  async delete(key: string): Promise<void> {
+    // S3 DeleteObject succeeds for missing keys, so this is idempotent too.
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
   }
 }

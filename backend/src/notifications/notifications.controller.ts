@@ -20,7 +20,9 @@ import { NotificationsService } from './notifications.service';
 
 @ApiTags('notifications')
 @ApiBearerAuth()
-@Roles(Role.OWNER, Role.TENANT)
+// ADMIN included: admins receive notifications too (e.g. UPGRADE_REQUESTED)
+// and must be able to read/clear their own feed.
+@Roles(Role.OWNER, Role.TENANT, Role.ADMIN)
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}

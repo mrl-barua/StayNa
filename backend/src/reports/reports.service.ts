@@ -87,6 +87,7 @@ export class ReportsService {
           select: {
             id: true,
             status: true,
+            tenantName: true,
             user: { select: { name: true } },
             room: { select: { house: { select: { id: true, name: true } } } },
           },
@@ -123,7 +124,9 @@ export class ReportsService {
       if (!tenantAcc) {
         tenantAcc = {
           tenancyId: tn.id,
-          tenantName: tn.user?.name ?? null,
+          // Unregistered tenants have no user row — fall back to the name the
+          // owner entered on the tenancy so the worklist never shows a blank.
+          tenantName: tn.user?.name ?? tn.tenantName ?? null,
           movedOut: tn.status === TenancyStatus.ARCHIVED,
           buckets: new Buckets(),
           bills: [],

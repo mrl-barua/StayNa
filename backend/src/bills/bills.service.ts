@@ -73,19 +73,18 @@ export class BillsService {
   }
 
   /**
-   * Every bill across the owner's non-archived tenancies, newest first, with
-   * derived status and tenancy/room context. The optional status filter is
-   * computed (status is never stored); powers the owner-wide bills screen and
-   * the dashboard's overdue drill-down.
+   * Every bill across the owner's tenancies — ARCHIVED ones included, since a
+   * moved-out tenant's unpaid bills are collections targets — newest first,
+   * with derived status and tenancy/room context (tenancy.status lets the app
+   * label moved-out debtors). The optional status filter is computed (status
+   * is never stored); powers the owner-wide bills screen and the dashboard's
+   * overdue drill-down.
    */
   async listForOwner(ownerId: string, status?: BillStatus) {
     const bills = await this.prisma.bill.findMany({
       where: {
         voidedAt: null,
-        tenancy: {
-          status: { not: TenancyStatus.ARCHIVED },
-          room: { house: { ownerId } },
-        },
+        tenancy: { room: { house: { ownerId } } },
       },
       orderBy: { dueDate: 'desc' },
       include: {
@@ -94,6 +93,7 @@ export class BillsService {
           select: {
             id: true,
             tenantName: true,
+            status: true,
             room: { select: { name: true, house: { select: { name: true } } } },
           },
         },
@@ -138,33 +138,53 @@ export class BillsService {
    * Void (cancel) a bill — the correction path. The bill and its payments drop
    * out of every ledger/list read (filtered on `voidedAt`); the rows and proofs
    * are retained for audit. Any PENDING submissions are auto-rejected so the
-   * owner's queue and the tenant's view clear. Idempotent guard: re-voiding 409s.
+   * owner's queue and the tenant's view clear. Idempotent guard: re-voiding
+   * 409s — the transition is a conditional `updateMany` INSIDE the transaction,
+   * so of two concurrent voids exactly one wins and the auto-reject
+   * notifications fire exactly once.
+   *
+   * Accepts an optional `tx` so callers (e.g. an owner cancelling a CONFIRMED
+   * order) can void the bill atomically with their own writes; defaults to a
+   * transaction of its own.
    */
-  async voidBill(ownerId: string, billId: string, dto: VoidBillDto) {
+  async voidBill(
+    ownerId: string,
+    billId: string,
+    dto: VoidBillDto,
+    tx?: Prisma.TransactionClient,
+  ) {
     const bill = await this.prisma.bill.findFirst({
       where: { id: billId, tenancy: { room: { house: { ownerId } } } },
-      include: {
+      select: {
+        id: true,
+        description: true,
+        voidedAt: true,
         tenancy: { select: { userId: true } },
-        payments: {
-          where: { status: PaymentStatus.PENDING },
-          select: { id: true, amount: true },
-        },
       },
     });
     if (!bill) throw new NotFoundException('Bill not found');
     if (bill.voidedAt) {
+      // Fast path; the conditional update below is the authoritative guard.
       throw new ConflictException('This bill is already voided');
     }
 
     const now = new Date();
     const tenantUserId = bill.tenancy.userId;
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.bill.update({
-        where: { id: billId },
+    const run = async (txc: Prisma.TransactionClient) => {
+      // Conditional transition: count 0 means another void won the race.
+      const { count } = await txc.bill.updateMany({
+        where: { id: billId, voidedAt: null },
         data: { voidedAt: now, voidReason: dto.reason },
       });
-      if (bill.payments.length > 0) {
-        await tx.paymentSubmission.updateMany({
+      if (count === 0) {
+        throw new ConflictException('This bill is already voided');
+      }
+      const pending = await txc.paymentSubmission.findMany({
+        where: { billId, status: PaymentStatus.PENDING },
+        select: { id: true, amount: true },
+      });
+      if (pending.length > 0) {
+        await txc.paymentSubmission.updateMany({
           where: { billId, status: PaymentStatus.PENDING },
           data: {
             status: PaymentStatus.REJECTED,
@@ -173,8 +193,8 @@ export class BillsService {
           },
         });
         if (tenantUserId) {
-          await tx.notification.createMany({
-            data: bill.payments.map((p) => ({
+          await txc.notification.createMany({
+            data: pending.map((p) => ({
               userId: tenantUserId,
               type: NotificationType.PAYMENT_DECIDED,
               title: 'Payment rejected',
@@ -184,8 +204,9 @@ export class BillsService {
           });
         }
       }
-      return updated;
-    });
+      return txc.bill.findUniqueOrThrow({ where: { id: billId } });
+    };
+    return tx ? run(tx) : this.prisma.$transaction(run);
   }
 
   /**

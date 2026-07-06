@@ -29,11 +29,13 @@ function makeP2002(): Prisma.PrismaClientKnownRequestError {
 function makeTenancy(overrides: {
   guests: Array<{ name: string; feeAmount: Prisma.Decimal }>;
   userId?: string;
+  moveOut?: Date;
 }) {
   return {
     id: 'tenancy-1',
     dueDay: 15,
     moveIn: new Date(Date.UTC(2026, 0, 1)), // 2026-01-01
+    moveOut: null,
     monthlyRent: new Prisma.Decimal(5000),
     status: TenancyStatus.ACTIVE,
     ...overrides,
@@ -215,6 +217,43 @@ describe('RentBillsCron.generateRentBills()', () => {
       { data: Prisma.BillUncheckedCreateInput },
     ][];
     expect(onlyCall[0].data.type).toBe(BillType.RENT);
+  });
+
+  it('moveOut before the due date → NO bill for that period (ghost-bill guard)', async () => {
+    // Tenant moves out 2026-06-12; the June bill is due 2026-06-15 and would
+    // otherwise still be generated inside the 7-day lead window.
+    const billCreate = jest.fn().mockResolvedValue({});
+    const { cron, prisma, notifications } = buildCron(billCreate);
+
+    prisma.tenancy.findMany.mockResolvedValue([
+      makeTenancy({
+        userId: 'tenant-user-1',
+        guests: [{ name: 'Hank', feeAmount: new Prisma.Decimal(100) }],
+        moveOut: new Date(Date.UTC(2026, 5, 12)), // 2026-06-12
+      }),
+    ]);
+
+    await cron.generateRentBills();
+
+    // Neither RENT nor GUEST — the whole period is after the move-out.
+    expect(billCreate).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('moveOut on/after the due date → the period still bills normally', async () => {
+    const billCreate = jest.fn().mockResolvedValue({});
+    const { cron, prisma } = buildCron(billCreate);
+
+    prisma.tenancy.findMany.mockResolvedValue([
+      makeTenancy({
+        guests: [],
+        moveOut: new Date(Date.UTC(2026, 5, 15)), // due date itself
+      }),
+    ]);
+
+    await cron.generateRentBills();
+
+    expect(billCreate).toHaveBeenCalledTimes(1); // June RENT bill
   });
 
   it('all-free guests (total fee = 0) → no GUEST bill created', async () => {

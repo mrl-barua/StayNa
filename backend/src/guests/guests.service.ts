@@ -12,6 +12,7 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { CreateGuestDto, UpdateGuestDto } from './dto/guests.dto';
 import { countRoomOccupants } from '../common/room-occupancy';
+import { runSerializable } from '../common/serializable-transaction';
 
 @Injectable()
 export class GuestsService {
@@ -70,23 +71,29 @@ export class GuestsService {
       ? await this.uploads.saveImage(photo, 'guests')
       : null;
 
-    const guest = await this.prisma.$transaction(async (tx) => {
-      const occupants = await countRoomOccupants(tx, tenancy.roomId);
-      if (occupants >= tenancy.room.capacity) {
-        throw new ConflictException(
-          `Room is full (${occupants}/${tenancy.room.capacity} slots taken)`,
-        );
-      }
+    // SERIALIZABLE so two concurrent adds can't both pass the capacity check;
+    // the losing transaction retries once, then 409s.
+    const guest = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        const occupants = await countRoomOccupants(tx, tenancy.roomId);
+        if (occupants >= tenancy.room.capacity) {
+          throw new ConflictException(
+            `Room is full (${occupants}/${tenancy.room.capacity} slots taken)`,
+          );
+        }
 
-      return tx.guest.create({
-        data: {
-          tenancyId,
-          name: dto.name,
-          feeAmount: new Prisma.Decimal(resolvedFee),
-          photoPath,
-        },
-      });
-    });
+        return tx.guest.create({
+          data: {
+            tenancyId,
+            name: dto.name,
+            feeAmount: new Prisma.Decimal(resolvedFee),
+            photoPath,
+          },
+        });
+      },
+      'Another update filled this room at the same time — please try again.',
+    );
 
     if (tenancy.userId) {
       await this.notifications.create({

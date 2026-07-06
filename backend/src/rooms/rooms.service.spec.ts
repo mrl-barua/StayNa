@@ -168,10 +168,12 @@ describe('RoomsService.vacancies()', () => {
     room: { house: { ownerId: MY_OWNER } },
   });
 
+  /** Room row as returned with the OCCUPANT_TENANCIES include: one entry per
+   *  occupying tenancy carrying its active-guest count. */
   function vacancyRoom(overrides: {
     id: string;
     capacity: number;
-    occupied: number;
+    tenancies: number[]; // guests per occupying tenancy
   }) {
     return {
       id: overrides.id,
@@ -179,7 +181,9 @@ describe('RoomsService.vacancies()', () => {
       capacity: overrides.capacity,
       monthlyRate: '4500',
       house: { name: 'My House' },
-      _count: { tenancies: overrides.occupied },
+      tenancies: overrides.tenancies.map((guests) => ({
+        _count: { guests },
+      })),
     };
   }
 
@@ -248,8 +252,8 @@ describe('RoomsService.vacancies()', () => {
         findMany: jest
           .fn()
           .mockResolvedValue([
-            vacancyRoom({ id: 'free', capacity: 2, occupied: 1 }),
-            vacancyRoom({ id: 'full', capacity: 1, occupied: 1 }),
+            vacancyRoom({ id: 'free', capacity: 2, tenancies: [0] }),
+            vacancyRoom({ id: 'full', capacity: 1, tenancies: [0] }),
           ]),
       },
     };
@@ -267,6 +271,126 @@ describe('RoomsService.vacancies()', () => {
         monthlyRate: '4500',
       },
     ]);
+  });
+
+  it('counts active guests toward the free-slot math (read matches the write guard)', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(myTenancy()) },
+      room: {
+        findMany: jest.fn().mockResolvedValue([
+          // capacity 3: 1 tenancy + 1 guest → 1 free slot, not 2
+          vacancyRoom({ id: 'partly', capacity: 3, tenancies: [1] }),
+          // capacity 2: 1 tenancy + 1 guest → full; create-tenancy would 409
+          vacancyRoom({ id: 'guest-full', capacity: 2, tenancies: [1] }),
+        ]),
+      },
+    };
+    const svc = await buildService(prisma, {});
+
+    const result = await svc.vacancies(TENANT_ID);
+
+    expect(result).toEqual([
+      expect.objectContaining({ id: 'partly', freeSlots: 1 }),
+    ]);
+  });
+});
+
+describe('RoomsService.listByHouse() / detail() occupancy', () => {
+  it('listByHouse() counts tenancies + active guests as occupied', async () => {
+    const prisma = {
+      room: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: ROOM_ID,
+            name: 'A1',
+            capacity: 4,
+            // 2 tenancies, one hosting 1 guest → 3 occupants
+            tenancies: [{ _count: { guests: 1 } }, { _count: { guests: 0 } }],
+          },
+        ]),
+      },
+    };
+    const svc = await buildService(prisma, {});
+
+    const [room] = await svc.listByHouse(OWNER_ID, HOUSE_ID);
+
+    expect(room.occupied).toBe(3);
+    expect(room).not.toHaveProperty('tenancies'); // raw rows are folded away
+  });
+
+  it('detail() counts guests in occupied and keeps the tenancy shape', async () => {
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: ROOM_ID,
+          name: 'A1',
+          capacity: 4,
+          house: { id: HOUSE_ID, name: 'H' },
+          items: [],
+          tenancies: [
+            {
+              id: 'ten-1',
+              user: null,
+              invites: [],
+              _count: { guests: 2 },
+            },
+          ],
+        }),
+      },
+    };
+    const svc = await buildService(prisma, {});
+
+    const room = await svc.detail(OWNER_ID, ROOM_ID);
+
+    expect(room.occupied).toBe(3); // 1 tenancy + 2 active guests
+    expect(room.tenancies[0]).toMatchObject({ id: 'ten-1', activeInvite: null });
+    expect(room.tenancies[0]).not.toHaveProperty('_count');
+  });
+});
+
+describe('RoomsService.update() capacity floor', () => {
+  function capacityPrisma(opts: { tenancies: number; guests: number }) {
+    return {
+      room: {
+        findFirst: jest.fn().mockResolvedValue(buildRoom(null)),
+        update: jest.fn().mockResolvedValue(buildRoom(null)),
+      },
+      tenancy: { count: jest.fn().mockResolvedValue(opts.tenancies) },
+      guest: { count: jest.fn().mockResolvedValue(opts.guests) },
+    };
+  }
+  const subscription = {
+    assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
+  };
+
+  it('409s when lowering capacity below tenancies + active guests', async () => {
+    const prisma = capacityPrisma({ tenancies: 2, guests: 1 }); // 3 occupants
+    const svc = await buildService(prisma, subscription);
+
+    await expect(
+      svc.update(OWNER_ID, ROOM_ID, { capacity: 2 }),
+    ).rejects.toThrow(/current 3 occupant/);
+    expect(prisma.room.update).not.toHaveBeenCalled();
+  });
+
+  it('allows capacity equal to the current occupant count', async () => {
+    const prisma = capacityPrisma({ tenancies: 1, guests: 1 }); // 2 occupants
+    const svc = await buildService(prisma, subscription);
+
+    await svc.update(OWNER_ID, ROOM_ID, { capacity: 2 });
+
+    expect(prisma.room.update).toHaveBeenCalled();
+  });
+
+  it('skips the occupant count entirely when capacity is not being changed', async () => {
+    const prisma = capacityPrisma({ tenancies: 0, guests: 0 });
+    const svc = await buildService(prisma, subscription);
+
+    await svc.update(OWNER_ID, ROOM_ID, { name: 'Renamed' });
+
+    expect(prisma.tenancy.count).not.toHaveBeenCalled();
+    expect(prisma.guest.count).not.toHaveBeenCalled();
+    expect(prisma.room.update).toHaveBeenCalled();
   });
 });
 

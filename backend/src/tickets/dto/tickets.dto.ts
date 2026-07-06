@@ -24,6 +24,7 @@ export class CreateTicketDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(2000)
   description: string;
 }
 
@@ -37,6 +38,7 @@ export class AddCommentDto {
   @ApiProperty({ example: 'Plumber is scheduled for Saturday morning.' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(2000)
   body: string;
 }
 

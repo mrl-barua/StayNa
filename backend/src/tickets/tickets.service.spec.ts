@@ -13,11 +13,12 @@ const TENANCY_ID = 'tenancy-uuid';
 const TICKET_ID = 'ticket-uuid';
 
 const notifications = { create: jest.fn() };
-const uploads = { saveImage: jest.fn() };
+const uploads = { saveImage: jest.fn(), deleteImage: jest.fn() };
 
 beforeEach(() => {
   notifications.create.mockReset();
   uploads.saveImage.mockReset();
+  uploads.deleteImage.mockReset();
 });
 
 async function buildService(prismaMock: object): Promise<TicketsService> {
@@ -102,6 +103,28 @@ describe('TicketsService.create()', () => {
       }),
     );
     expect(result).toEqual({ id: TICKET_ID });
+  });
+
+  it('best-effort deletes the stored photos when the DB write fails, then rethrows', async () => {
+    uploads.saveImage
+      .mockResolvedValueOnce('tickets/a.jpg')
+      .mockResolvedValueOnce('tickets/b.jpg');
+    uploads.deleteImage.mockResolvedValue(undefined);
+    const dbError = new Error('insert failed');
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(activeTenancy()) },
+      ticket: { create: jest.fn().mockRejectedValue(dbError) },
+    };
+    const svc = await buildService(prisma);
+
+    await expect(
+      svc.create(TENANT_ID, createDto(), [file('one'), file('two')]),
+    ).rejects.toThrow(dbError);
+
+    // No ticket row references the blobs — both must be reclaimed.
+    expect(uploads.deleteImage).toHaveBeenCalledWith('tickets/a.jpg');
+    expect(uploads.deleteImage).toHaveBeenCalledWith('tickets/b.jpg');
+    expect(notifications.create).not.toHaveBeenCalled();
   });
 });
 

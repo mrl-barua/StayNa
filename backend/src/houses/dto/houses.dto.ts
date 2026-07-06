@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -11,11 +12,13 @@ export class CreateHouseDto {
   @ApiProperty({ example: 'Mabini Street House' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name: string;
 
   @ApiProperty({ example: '123 Mabini St, Quezon City' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   address: string;
 }
 
@@ -24,12 +27,14 @@ export class UpdateHouseDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   name?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   address?: string;
 
   @ApiProperty({

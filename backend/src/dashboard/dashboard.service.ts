@@ -8,6 +8,10 @@ import {
 } from '@prisma/client';
 import { withDerivedStatus } from '../bills/bill-status';
 import { manilaToday } from '../bills/manila-date';
+import {
+  OCCUPANT_TENANCIES,
+  occupantsFromTenancies,
+} from '../common/room-occupancy';
 import { PrismaService } from '../prisma/prisma.service';
 import { DashboardSummary } from './dto/dashboard.dto';
 
@@ -114,20 +118,20 @@ export class DashboardService {
       select: { amount: true },
     });
 
-    // --- Occupancy (mirrors houses.service.list): non-archived rooms ---
+    // --- Occupancy (mirrors houses.service.list): non-archived rooms,
+    // occupants = tenancies + active guests (the create-tenancy definition) ---
     const rooms = await this.prisma.room.findMany({
       where: { archivedAt: null, house: { ownerId } },
       select: {
         capacity: true,
-        _count: {
-          select: {
-            tenancies: { where: { status: { not: TenancyStatus.ARCHIVED } } },
-          },
-        },
+        tenancies: OCCUPANT_TENANCIES,
       },
     });
     const capacity = rooms.reduce((s, r) => s + r.capacity, 0);
-    const occupied = rooms.reduce((s, r) => s + r._count.tenancies, 0);
+    const occupied = rooms.reduce(
+      (s, r) => s + occupantsFromTenancies(r.tenancies),
+      0,
+    );
     const rate = capacity > 0 ? Number((occupied / capacity).toFixed(4)) : 0;
 
     // --- Active tenants & open tickets ---

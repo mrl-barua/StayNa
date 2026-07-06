@@ -39,20 +39,44 @@ export class ProfilesService {
     dto: UpdateOwnProfileDto,
     photo?: Express.Multer.File,
   ) {
+    // When replacing the avatar, remember the old blob so it can be reclaimed
+    // once the DB points at the new one (otherwise it is orphaned forever).
+    let previousAvatarPath: string | null = null;
+    if (photo) {
+      const existing = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { avatarPath: true },
+      });
+      previousAvatarPath = existing?.avatarPath ?? null;
+    }
+
     const avatarPath = photo
       ? await this.uploads.saveImage(photo, 'avatars')
       : undefined;
 
-    // Prisma ignores `undefined`, so omitted fields are left untouched.
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        name: dto.name,
-        phone: dto.phone,
-        avatarPath,
-      },
-      select: PROFILE_SELECT,
-    });
+    let updated;
+    try {
+      // Prisma ignores `undefined`, so omitted fields are left untouched.
+      updated = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: dto.name,
+          phone: dto.phone,
+          avatarPath,
+        },
+        select: PROFILE_SELECT,
+      });
+    } catch (e) {
+      // The DB never pointed at the new blob — reclaim it (best-effort).
+      if (avatarPath) await this.uploads.deleteImage(avatarPath);
+      throw e;
+    }
+
+    // New avatar is live — drop the replaced blob (best-effort, logged only).
+    if (avatarPath && previousAvatarPath && previousAvatarPath !== avatarPath) {
+      await this.uploads.deleteImage(previousAvatarPath);
+    }
+    return updated;
   }
 
   /**

@@ -224,23 +224,33 @@ export class OrdersService {
 
     if (order.status === OrderStatus.PENDING) {
       // Either party may cancel a still-pending order; no bill exists yet.
-    } else if (order.status === OrderStatus.CONFIRMED && isOwner) {
-      // Owner cancels after confirmation → void the linked bill.
-      if (order.bill) {
-        const voidDto: VoidBillDto = { reason: 'Order cancelled by owner' };
-        await this.bills.voidBill(user.id, order.bill.id, voidDto);
-      }
-    } else {
-      throw new ConflictException(
-        `This order cannot be cancelled in its current state (${order.status}).`,
-      );
+      return this.prisma.order.update({
+        where: { id: orderId },
+        data: { status: OrderStatus.CANCELLED },
+        include: { lines: true },
+      });
     }
 
-    return this.prisma.order.update({
-      where: { id: orderId },
-      data: { status: OrderStatus.CANCELLED },
-      include: { lines: true },
-    });
+    if (order.status === OrderStatus.CONFIRMED && isOwner) {
+      // Owner cancels after confirmation → void the linked bill and flip the
+      // order in ONE transaction (mirrors confirm + createOrderBill): a crash
+      // between the two must not leave a voided bill on a live order.
+      return this.prisma.$transaction(async (tx) => {
+        if (order.bill) {
+          const voidDto: VoidBillDto = { reason: 'Order cancelled by owner' };
+          await this.bills.voidBill(user.id, order.bill.id, voidDto, tx);
+        }
+        return tx.order.update({
+          where: { id: orderId },
+          data: { status: OrderStatus.CANCELLED },
+          include: { lines: true },
+        });
+      });
+    }
+
+    throw new ConflictException(
+      `This order cannot be cancelled in its current state (${order.status}).`,
+    );
   }
 
   /** Owner: orders for one of their houses, newest first, with lines + bill status. */

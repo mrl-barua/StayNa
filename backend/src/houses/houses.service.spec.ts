@@ -28,8 +28,8 @@ async function buildService(
 
 describe('HousesService.overview()', () => {
   // A house row as Prisma returns it from the `overview` include: each room
-  // carries a `_count.tenancies` (occupying tenancies) that the service folds
-  // into `occupied` / `occupiedSlots`.
+  // carries its occupying tenancies (with active-guest counts) that the
+  // service folds into `occupied` / `occupiedSlots` — guests take a slot.
   function houseWithRooms() {
     return {
       id: HOUSE_ID,
@@ -38,8 +38,9 @@ describe('HousesService.overview()', () => {
       address: '123 Mabini St',
       lockedAt: null,
       rooms: [
-        { id: 'r1', name: 'A1', capacity: 2, _count: { tenancies: 1 } },
-        { id: 'r2', name: 'A2', capacity: 3, _count: { tenancies: 0 } },
+        // 1 tenancy hosting 1 active guest → 2 occupied slots
+        { id: 'r1', name: 'A1', capacity: 2, tenancies: [{ _count: { guests: 1 } }] },
+        { id: 'r2', name: 'A2', capacity: 3, tenancies: [] },
       ],
     };
   }
@@ -62,7 +63,7 @@ describe('HousesService.overview()', () => {
     });
   });
 
-  it('nests rooms and derives occupancy counts from active tenancies', async () => {
+  it('nests rooms and derives occupancy counts from tenancies + active guests', async () => {
     const findMany = jest.fn().mockResolvedValue([houseWithRooms()]);
     const prisma = { boardingHouse: { findMany } };
     const svc = await buildService(prisma, {});
@@ -72,16 +73,38 @@ describe('HousesService.overview()', () => {
     expect(house.id).toBe(HOUSE_ID);
     expect(house.roomCount).toBe(2);
     expect(house.totalCapacity).toBe(5); // 2 + 3
-    expect(house.occupiedSlots).toBe(1); // 1 + 0
+    expect(house.occupiedSlots).toBe(2); // (1 tenancy + 1 guest) + 0
     expect(house.rooms).toHaveLength(2);
-    // Each room keeps its fields, gains `occupied`, and drops the raw `_count`.
+    // Each room keeps its fields, gains `occupied`, and drops the raw rows.
     expect(house.rooms[0]).toMatchObject({
       id: 'r1',
       name: 'A1',
       capacity: 2,
-      occupied: 1,
+      occupied: 2,
     });
-    expect(house.rooms[0]).not.toHaveProperty('_count');
+    expect(house.rooms[0]).not.toHaveProperty('tenancies');
+  });
+
+  it('list() sums occupiedSlots with guests included (same definition as overview)', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: HOUSE_ID,
+        ownerId: OWNER_ID,
+        name: 'Sunrise',
+        rooms: [
+          { capacity: 2, tenancies: [{ _count: { guests: 1 } }] },
+          { capacity: 3, tenancies: [{ _count: { guests: 0 } }] },
+        ],
+      },
+    ]);
+    const prisma = { boardingHouse: { findMany } };
+    const svc = await buildService(prisma, {});
+
+    const [house] = await svc.list(OWNER_ID);
+
+    expect(house.roomCount).toBe(2);
+    expect(house.totalCapacity).toBe(5);
+    expect(house.occupiedSlots).toBe(3); // (1+1) + (1+0)
   });
 
   it('returns an empty list when the owner has no houses', async () => {

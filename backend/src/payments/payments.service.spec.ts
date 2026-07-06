@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { PaymentStatus, Prisma } from '@prisma/client';
+import { PaymentStatus, Prisma, Role } from '@prisma/client';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
@@ -10,6 +11,9 @@ const OWNER_ID = 'owner-uuid';
 const TENANT_ID = 'tenant-uuid';
 const PAYMENT_ID = 'payment-uuid';
 const BILL_ID = 'bill-uuid';
+
+const OWNER: AuthUser = { id: OWNER_ID, role: Role.OWNER };
+const ADMIN: AuthUser = { id: 'admin-uuid', role: Role.ADMIN };
 
 const pendingPayment = () => ({
   id: PAYMENT_ID,
@@ -44,8 +48,10 @@ async function buildService(
 
 // First call's first argument of a mocked Prisma write, typed so `.where`/
 // `.data` assertions stay safe (the raw mock-call tuple is `any`).
-const updateArgOf = (fn: jest.Mock): Prisma.PaymentSubmissionUpdateArgs => {
-  const calls = fn.mock.calls as Prisma.PaymentSubmissionUpdateArgs[][];
+const updateManyArgOf = (
+  fn: jest.Mock,
+): Prisma.PaymentSubmissionUpdateManyArgs => {
+  const calls = fn.mock.calls as Prisma.PaymentSubmissionUpdateManyArgs[][];
   return calls[0][0];
 };
 const createArgOf = (fn: jest.Mock): Prisma.PaymentSubmissionCreateArgs => {
@@ -150,25 +156,43 @@ describe('PaymentsService.listForOwner()', () => {
 });
 
 describe('PaymentsService.accept()', () => {
-  it('accepts a pending, owned payment → ACCEPTED + decidedAt + notifies tenant', async () => {
-    const prisma = {
+  // Prisma mock for a decision flow: ownership pre-check (findFirst), the
+  // conditional PENDING → decided transition (updateMany), and the re-read of
+  // the decided row (findUniqueOrThrow).
+  function decisionPrisma(opts: { found?: unknown; updatedCount?: number }) {
+    return {
       paymentSubmission: {
-        findFirst: jest.fn().mockResolvedValue(pendingPayment()),
-        update: jest.fn().mockResolvedValue({
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(
+            opts.found === undefined ? pendingPayment() : opts.found,
+          ),
+        updateMany: jest
+          .fn()
+          .mockResolvedValue({ count: opts.updatedCount ?? 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
           id: PAYMENT_ID,
           status: PaymentStatus.ACCEPTED,
         }),
       },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };
+  }
+
+  it('accepts a pending, owned payment → conditional PENDING transition + notifies tenant', async () => {
+    const prisma = decisionPrisma({});
     const svc = await buildService(prisma, { saveImage: jest.fn() });
 
     await svc.accept(OWNER_ID, PAYMENT_ID);
 
-    const updateArg = updateArgOf(prisma.paymentSubmission.update);
-    expect(updateArg.where).toEqual({ id: PAYMENT_ID });
-    expect(updateArg.data.status).toBe(PaymentStatus.ACCEPTED);
-    expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
+    const arg = updateManyArgOf(prisma.paymentSubmission.updateMany);
+    // The write itself is conditional on status still being PENDING.
+    expect(arg.where).toEqual({
+      id: PAYMENT_ID,
+      status: PaymentStatus.PENDING,
+    });
+    expect(arg.data.status).toBe(PaymentStatus.ACCEPTED);
+    expect(arg.data.decidedAt).toBeInstanceOf(Date);
     expect(notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: TENANT_ID,
@@ -178,47 +202,47 @@ describe('PaymentsService.accept()', () => {
   });
 
   it('throws NotFound for a missing / not-owned payment and never updates', async () => {
-    const prisma = {
-      paymentSubmission: {
-        findFirst: jest.fn().mockResolvedValue(null),
-        update: jest.fn(),
-      },
-      notification: { create: jest.fn() },
-    };
+    const prisma = decisionPrisma({ found: null });
     const svc = await buildService(prisma, { saveImage: jest.fn() });
 
     await expect(svc.accept(OWNER_ID, PAYMENT_ID)).rejects.toThrow(
       NotFoundException,
     );
-    expect(prisma.paymentSubmission.update).not.toHaveBeenCalled();
+    expect(prisma.paymentSubmission.updateMany).not.toHaveBeenCalled();
   });
 
-  it('throws Conflict for an already-decided payment', async () => {
-    const prisma = {
-      paymentSubmission: {
-        findFirst: jest.fn().mockResolvedValue({
-          ...pendingPayment(),
-          status: PaymentStatus.ACCEPTED,
-        }),
-        update: jest.fn(),
-      },
-      notification: { create: jest.fn() },
-    };
+  it('throws Conflict for an already-decided payment (pre-check)', async () => {
+    const prisma = decisionPrisma({
+      found: { ...pendingPayment(), status: PaymentStatus.ACCEPTED },
+    });
     const svc = await buildService(prisma, { saveImage: jest.fn() });
 
     await expect(svc.accept(OWNER_ID, PAYMENT_ID)).rejects.toThrow(
       ConflictException,
     );
-    expect(prisma.paymentSubmission.update).not.toHaveBeenCalled();
+    expect(prisma.paymentSubmission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('race: a concurrent decision that wins the write → 409 and NO notification', async () => {
+    // The pre-check still saw PENDING, but the conditional updateMany matched
+    // 0 rows because the other decision landed first.
+    const prisma = decisionPrisma({ updatedCount: 0 });
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await expect(svc.accept(OWNER_ID, PAYMENT_ID)).rejects.toThrow(
+      'This payment has already been decided',
+    );
+    expect(notifications.create).not.toHaveBeenCalled();
   });
 });
 
 describe('PaymentsService.reject()', () => {
-  it('rejects a pending payment → REJECTED + reason + decidedAt + notifies', async () => {
+  it('rejects a pending payment → conditional transition + reason + notifies', async () => {
     const prisma = {
       paymentSubmission: {
         findFirst: jest.fn().mockResolvedValue(pendingPayment()),
-        update: jest.fn().mockResolvedValue({
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
           id: PAYMENT_ID,
           status: PaymentStatus.REJECTED,
         }),
@@ -231,11 +255,85 @@ describe('PaymentsService.reject()', () => {
       reason: 'Reference does not match',
     });
 
-    const updateArg = updateArgOf(prisma.paymentSubmission.update);
-    expect(updateArg.data.status).toBe(PaymentStatus.REJECTED);
-    expect(updateArg.data.rejectReason).toBe('Reference does not match');
-    expect(updateArg.data.decidedAt).toBeInstanceOf(Date);
+    const arg = updateManyArgOf(prisma.paymentSubmission.updateMany);
+    expect(arg.where).toEqual({
+      id: PAYMENT_ID,
+      status: PaymentStatus.PENDING,
+    });
+    expect(arg.data.status).toBe(PaymentStatus.REJECTED);
+    expect(arg.data.rejectReason).toBe('Reference does not match');
+    expect(arg.data.decidedAt).toBeInstanceOf(Date);
     expect(notifications.create).toHaveBeenCalled();
+  });
+
+  it('race: reject after a concurrent accept → 409 and NO notification', async () => {
+    const prisma = {
+      paymentSubmission: {
+        findFirst: jest.fn().mockResolvedValue(pendingPayment()),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUniqueOrThrow: jest.fn(),
+      },
+      notification: { create: jest.fn() },
+    };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await expect(
+      svc.reject(OWNER_ID, PAYMENT_ID, { reason: 'too late' }),
+    ).rejects.toThrow(ConflictException);
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaymentsService.detail()', () => {
+  it('returns the payment scoped to the owner, in the list-item shape', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: PAYMENT_ID, status: PaymentStatus.PENDING });
+    const prisma = { paymentSubmission: { findFirst } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    const result = await svc.detail(OWNER, PAYMENT_ID);
+
+    expect(result).toEqual({ id: PAYMENT_ID, status: PaymentStatus.PENDING });
+    const arg = findFirst.mock.calls[0][0] as {
+      where: Record<string, unknown>;
+      include: unknown;
+    };
+    // Ownership pushed into the where (repo convention) + voided bills hidden,
+    // mirroring the owner list exactly.
+    expect(arg.where).toEqual({
+      id: PAYMENT_ID,
+      bill: {
+        voidedAt: null,
+        tenancy: { room: { house: { ownerId: OWNER_ID } } },
+      },
+    });
+    // Same include as the list items so the app can reuse one model.
+    expect(arg.include).toBeDefined();
+  });
+
+  it('admin bypasses the ownership scope (statements pattern)', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: PAYMENT_ID });
+    const prisma = { paymentSubmission: { findFirst } };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await svc.detail(ADMIN, PAYMENT_ID);
+
+    const arg = findFirst.mock.calls[0][0] as {
+      where: { bill: Record<string, unknown> };
+    };
+    expect(arg.where.bill).toEqual({ voidedAt: null }); // no ownerId filter
+  });
+
+  it("404s another owner's payment", async () => {
+    const prisma = {
+      paymentSubmission: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const svc = await buildService(prisma, { saveImage: jest.fn() });
+
+    await expect(svc.detail(OWNER, PAYMENT_ID)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });
 
@@ -300,6 +398,27 @@ describe('PaymentsService.submit()', () => {
     ).rejects.toThrow(ConflictException);
     expect(uploads.saveImage).not.toHaveBeenCalled();
     expect(prisma.paymentSubmission.create).not.toHaveBeenCalled();
+  });
+
+  it('best-effort deletes the stored proof when the DB write fails, then rethrows', async () => {
+    const dbError = new Error('connection lost');
+    const prisma = {
+      bill: { findFirst: jest.fn().mockResolvedValue(unpaidBill()) },
+      paymentSubmission: { create: jest.fn().mockRejectedValue(dbError) },
+      notification: { create: jest.fn() },
+    };
+    const uploads = {
+      saveImage: jest.fn().mockResolvedValue('proofs/abc.jpg'),
+      deleteImage: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildService(prisma, uploads);
+
+    await expect(
+      svc.submit(TENANT_ID, BILL_ID, { amount: 500 }, file),
+    ).rejects.toThrow(dbError);
+    // No row references the blob — it must be reclaimed, not orphaned.
+    expect(uploads.deleteImage).toHaveBeenCalledWith('proofs/abc.jpg');
+    expect(notifications.create).not.toHaveBeenCalled();
   });
 
   it('throws NotFound for a missing or voided bill', async () => {

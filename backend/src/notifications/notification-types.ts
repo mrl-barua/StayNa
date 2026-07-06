@@ -44,6 +44,8 @@ export const NotificationType = {
   ORDER_DECLINED: 'ORDER_DECLINED',
   /** An order was marked fulfilled/delivered (tenant). */
   ORDER_FULFILLED: 'ORDER_FULFILLED',
+  /** An owner requested a tier upgrade (admin). */
+  UPGRADE_REQUESTED: 'UPGRADE_REQUESTED',
 } as const;
 
 export type NotificationType =

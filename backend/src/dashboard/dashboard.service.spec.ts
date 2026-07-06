@@ -51,9 +51,14 @@ function prismaWith(tier: Tier = Tier.PRO) {
       ]),
     },
     room: {
+      // Occupants = tenancies + active guests (create-tenancy definition):
+      // room 1 has 1 tenancy hosting 0 guests, room 2 has 1 tenancy + 1 guest.
       findMany: jest.fn().mockResolvedValue([
-        { capacity: 2, _count: { tenancies: 1 } },
-        { capacity: 3, _count: { tenancies: 2 } },
+        { capacity: 2, tenancies: [{ _count: { guests: 0 } }] },
+        {
+          capacity: 3,
+          tenancies: [{ _count: { guests: 1 } }],
+        },
       ]),
     },
     tenancy: { count: jest.fn().mockResolvedValue(3) },

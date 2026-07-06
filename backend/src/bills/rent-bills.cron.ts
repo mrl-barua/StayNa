@@ -110,6 +110,11 @@ export class RentBillsCron implements OnApplicationBootstrap {
           ),
         );
         if (dueDate < tenancy.moveIn) continue;
+        // A set moveOut means the tenant is gone by then: never bill a period
+        // that falls due after it. Belt-and-braces with the ARCHIVED filter
+        // above (archive() sets both) — this also covers any future flow that
+        // records a move-out without archiving.
+        if (tenancy.moveOut && tenancy.moveOut < dueDate) continue;
         if (dueDate.getTime() - today.getTime() > GENERATE_LEAD_DAYS * DAY_MS) {
           continue;
         }

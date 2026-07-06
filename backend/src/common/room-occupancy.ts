@@ -18,3 +18,22 @@ export async function countRoomOccupants(
   ]);
   return tenancies + guests;
 }
+
+/**
+ * Reusable include/select fragment for a room's occupying tenancies with their
+ * active-guest counts. Every occupancy READ (rooms list/detail, houses
+ * list/overview, vacancies, tenancies/me) folds this via
+ * {@link occupantsFromTenancies} so reads agree with the write-side
+ * {@link countRoomOccupants} — guests take a slot too.
+ */
+export const OCCUPANT_TENANCIES = {
+  where: { status: { not: TenancyStatus.ARCHIVED } },
+  select: { _count: { select: { guests: { where: { removedAt: null } } } } },
+} as const;
+
+/** Occupants = one slot per occupying tenancy + one per active guest. */
+export function occupantsFromTenancies(
+  tenancies: { _count: { guests: number } }[],
+): number {
+  return tenancies.reduce((sum, t) => sum + 1 + t._count.guests, 0);
+}

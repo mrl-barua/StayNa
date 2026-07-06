@@ -72,6 +72,16 @@ export class PaymentsController {
     return this.paymentsService.listForOwner(user.id, query);
   }
 
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Get('payments/:id')
+  @ApiOperation({
+    summary:
+      'One payment submission (owner-scoped; admin sees any) — resolves notification deep-links',
+  })
+  detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.paymentsService.detail(user, id);
+  }
+
   @Roles(Role.OWNER)
   @Post('payments/:id/accept')
   @ApiOperation({ summary: 'Accept a pending payment' })

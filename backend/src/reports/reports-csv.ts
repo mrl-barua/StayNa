@@ -13,6 +13,16 @@ const COLUMNS = [
 ];
 
 /**
+ * Excel/Sheets execute cells starting with `=`, `+`, `-` or `@` as formulas.
+ * House and tenant names are user-controlled, so a tenant named
+ * "=HYPERLINK(...)" would otherwise become live spreadsheet code — prefix
+ * with `'` to force plain text (the standard CSV-injection neutralization).
+ */
+function csvSafe(value: string): string {
+  return /^[=+\-@]/.test(value) ? `'${value}` : value;
+}
+
+/**
  * Flat CSV: one row per overdue bill (no subtotal rows). Money stays a plain
  * decimal string for spreadsheet math; an empty report yields the header alone.
  */
@@ -22,8 +32,8 @@ export function renderArrearsCsv(report: ArrearsReport): string {
     for (const tenant of house.tenants) {
       for (const bill of tenant.bills) {
         rows.push([
-          house.houseName,
-          tenant.tenantName ?? '',
+          csvSafe(house.houseName),
+          csvSafe(tenant.tenantName ?? ''),
           String(tenant.movedOut),
           bill.type,
           bill.dueDate.slice(0, 10),

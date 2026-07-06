@@ -237,6 +237,48 @@ describe('GuestsService.add — guards & side-effects', () => {
       'guests/photo.jpg',
     );
   });
+
+  it('runs the capacity check + create in a SERIALIZABLE transaction', async () => {
+    const { prisma } = addPrisma({
+      tenancy: tenancyFindFirst({ defaultGuestFee: 100 }),
+    });
+    const svc = await buildService(
+      prisma,
+      { assertRoomUnlocked: jest.fn() },
+      { saveImage: jest.fn() },
+    );
+
+    await svc.add(OWNER_ID, TENANCY_ID, { name: 'Guest' });
+
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
+  });
+
+  it('retries once on P2034, then surfaces a 409 if it loses again', async () => {
+    const p2034 = new Prisma.PrismaClientKnownRequestError('write conflict', {
+      code: 'P2034',
+      clientVersion: 'test',
+    });
+    const prisma = {
+      tenancy: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(tenancyFindFirst({ defaultGuestFee: 100 })),
+      },
+      $transaction: jest.fn().mockRejectedValue(p2034),
+    };
+    const svc = await buildService(
+      prisma,
+      { assertRoomUnlocked: jest.fn() },
+      { saveImage: jest.fn() },
+    );
+
+    await expect(
+      svc.add(OWNER_ID, TENANCY_ID, { name: 'Guest' }),
+    ).rejects.toThrow(ConflictException);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2); // initial + 1 retry
+  });
 });
 
 describe('GuestsService.remove', () => {

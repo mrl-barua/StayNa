@@ -1,6 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BillType, Prisma, TenancyStatus } from '@prisma/client';
+import { BillType, PaymentStatus, Prisma, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { BillsService } from './bills.service';
@@ -92,6 +92,140 @@ describe('BillsService.createExtra() write-guard wiring', () => {
     const svc = await buildService(prisma, subscription);
     await svc.listForTenancy(OWNER_ID, TENANCY_ID);
     expect(subscription.assertRoomUnlocked).not.toHaveBeenCalled();
+  });
+});
+
+describe('BillsService.listForOwner()', () => {
+  it('includes ARCHIVED tenancies (moved-out debtors) and carries tenancy.status', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID);
+
+    const arg = findMany.mock.calls[0][0] as {
+      where: { tenancy: Record<string, unknown> };
+      include: { tenancy: { select: Record<string, unknown> } };
+    };
+    // No tenancy.status filter: a moved-out tenant's unpaid bills are
+    // collections targets and must stay on the owner's radar.
+    expect(arg.where.tenancy).toEqual({ room: { house: { ownerId: OWNER_ID } } });
+    // The app labels moved-out debtors from tenancy.status in the payload.
+    expect(arg.include.tenancy.select.status).toBe(true);
+  });
+});
+
+describe('BillsService.voidBill()', () => {
+  const BILL_ID = 'bill-uuid';
+  const TENANT_USER = 'tenant-user-uuid';
+
+  function voidPrisma(opts: {
+    found?: unknown;
+    updatedCount?: number;
+    pending?: { id: string; amount: Prisma.Decimal }[];
+  }) {
+    const tx = {
+      bill: {
+        updateMany: jest
+          .fn()
+          .mockResolvedValue({ count: opts.updatedCount ?? 1 }),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ id: BILL_ID, voidedAt: new Date() }),
+      },
+      paymentSubmission: {
+        findMany: jest.fn().mockResolvedValue(opts.pending ?? []),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      bill: {
+        findFirst: jest.fn().mockResolvedValue(
+          opts.found === undefined
+            ? {
+                id: BILL_ID,
+                description: 'Rent — June 2026',
+                voidedAt: null,
+                tenancy: { userId: TENANT_USER },
+              }
+            : opts.found,
+        ),
+      },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    return { prisma, tx };
+  }
+
+  it('voids conditionally inside the transaction and auto-rejects pending payments once', async () => {
+    const { prisma, tx } = voidPrisma({
+      pending: [{ id: 'p1', amount: new Prisma.Decimal(500) }],
+    });
+    const svc = await buildService(prisma, {});
+
+    await svc.voidBill(OWNER_ID, BILL_ID, { reason: 'wrong amount' });
+
+    // The transition is guarded on voidedAt: null INSIDE the transaction.
+    expect(tx.bill.updateMany).toHaveBeenCalledWith({
+      where: { id: BILL_ID, voidedAt: null },
+      data: expect.objectContaining({ voidReason: 'wrong amount' }),
+    });
+    expect(tx.paymentSubmission.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { billId: BILL_ID, status: PaymentStatus.PENDING },
+      }),
+    );
+    const notifData = (
+      tx.notification.createMany.mock.calls[0][0] as {
+        data: { userId: string; type: string }[];
+      }
+    ).data;
+    expect(notifData).toEqual([
+      expect.objectContaining({ userId: TENANT_USER, type: 'PAYMENT_DECIDED' }),
+    ]);
+  });
+
+  it('concurrent void race: updateMany count 0 → 409 and NO notifications', async () => {
+    // The pre-check read voidedAt: null, but another void committed first.
+    const { prisma, tx } = voidPrisma({ updatedCount: 0 });
+    const svc = await buildService(prisma, {});
+
+    await expect(
+      svc.voidBill(OWNER_ID, BILL_ID, { reason: 'dup' }),
+    ).rejects.toThrow('This bill is already voided');
+    expect(tx.paymentSubmission.updateMany).not.toHaveBeenCalled();
+    expect(tx.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('already-voided bill 409s on the fast path without opening a transaction', async () => {
+    const { prisma } = voidPrisma({
+      found: {
+        id: BILL_ID,
+        description: 'x',
+        voidedAt: new Date(),
+        tenancy: { userId: null },
+      },
+    });
+    const svc = await buildService(prisma, {});
+
+    await expect(
+      svc.voidBill(OWNER_ID, BILL_ID, { reason: 'again' }),
+    ).rejects.toThrow(ConflictException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('joins a caller-provided transaction instead of opening its own', async () => {
+    const { prisma, tx } = voidPrisma({});
+    const svc = await buildService(prisma, {});
+
+    await svc.voidBill(
+      OWNER_ID,
+      BILL_ID,
+      { reason: 'order cancelled' },
+      tx as unknown as Prisma.TransactionClient,
+    );
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.bill.updateMany).toHaveBeenCalled();
   });
 });
 

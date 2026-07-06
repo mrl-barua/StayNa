@@ -9,6 +9,7 @@ import {
   IsPositive,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { PaymentStatus } from '@prisma/client';
@@ -29,6 +30,7 @@ export class RejectPaymentDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(500)
   reason: string;
 }
 

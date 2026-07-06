@@ -1,39 +1,50 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 
 interface RevealProps {
   children: React.ReactNode;
   className?: string;
   delay?: number;
   y?: number;
-  id?: string;
 }
 
 /**
- * Gentle fade-and-rise entrance. Animates on mount (not gated on scroll) so content
- * is never stuck invisible — robust for static captures, slow JS, and link previews —
- * while still giving the page a soft, staggered Japandi entrance. Respects reduced motion.
+ * Gentle fade-and-rise entrance, gated on scroll (in-view) rather than mount.
+ *
+ * Fail-safe by construction: the server-rendered (and pre-hydration) state is
+ * fully visible — no `opacity:0` ever reaches the HTML — so content can never
+ * be stuck hidden if JS doesn't run or the IntersectionObserver never fires.
+ * Only after hydration are offscreen elements hidden (instantly, while
+ * offscreen) and then eased in when scrolled into view. Respects the OS
+ * reduced-motion preference.
  */
-export function Reveal({ children, className, delay = 0, y = 18, id }: RevealProps) {
+export function Reveal({ children, className, delay = 0, y = 18 }: RevealProps) {
   const reduce = useReducedMotion();
+  const ref = React.useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.15 });
+  const [hydrated, setHydrated] = React.useState(false);
+
+  React.useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   if (reduce) {
-    return (
-      <div className={className} id={id}>
-        {children}
-      </div>
-    );
+    return <div className={className}>{children}</div>;
   }
+
+  const visible = !hydrated || inView;
 
   return (
     <motion.div
-      id={id}
+      ref={ref}
       className={className}
-      initial={{ opacity: 0, y }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+      initial={false}
+      animate={visible ? { opacity: 1, y: 0 } : { opacity: 0, y }}
+      transition={
+        inView ? { duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] } : { duration: 0 }
+      }
     >
       {children}
     </motion.div>

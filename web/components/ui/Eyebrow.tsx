@@ -11,7 +11,7 @@ export function Eyebrow({
   return (
     <span
       className={cn(
-        "text-xs font-semibold uppercase tracking-[0.16em] text-clay",
+        "text-xs font-semibold uppercase tracking-[0.16em] text-clay-press",
         className
       )}
     >

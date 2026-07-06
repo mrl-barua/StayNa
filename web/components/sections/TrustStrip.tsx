@@ -15,7 +15,7 @@ export function TrustStrip() {
     >
       <div className="flex flex-col items-center gap-6 text-center md:flex-row md:justify-between md:gap-10 md:text-left">
         <p className="max-w-xs font-serif text-lg text-ink">
-          One calm app in place of <span className="text-clay">three</span> messy habits.
+          One calm app in place of <span className="text-clay-press">three</span> messy habits.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
           {replaces.map(({ icon: Icon, label }) => (

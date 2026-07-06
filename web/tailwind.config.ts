@@ -1,30 +1,33 @@
 import type { Config } from "tailwindcss";
+import { brand } from "./lib/brand";
 
 /* StayNa landing — colors synced to the app's DEFAULT theme
    (app/lib/core/theme/app_colors.dart): IG-blue accent + flat neutrals.
    Token names (sand/ink/clay/…) are kept to avoid component churn; their
-   values mirror the app palette. Typography stays Fraunces + Inter. */
+   values live in lib/brand.ts (single rebrand point) and mirror the app
+   palette. Typography stays Fraunces + Inter. */
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        // Synced to the app's DEFAULT theme (app/lib/core/theme/app_colors.dart).
+        // Values come from lib/brand.ts — the single source for a future rebrand.
         // Token names are kept to avoid component churn; values mirror the app.
-        sand: "#FAFAFA", // background — page canvas
-        surface: "#FFFFFF", // surface — cards
-        paper: "#FFFFFF", // crisp surfaces (mockup screens)
+        sand: brand.sand, // background — page canvas
+        surface: brand.surface, // surface — cards
+        paper: brand.surface, // crisp surfaces (mockup screens)
         ink: {
-          DEFAULT: "#111111", // textPrimary — headings / body
-          soft: "#737373", // textSecondary
-          faint: "#A8A8A8", // captions / meta (lighter neutral; no exact app token)
+          DEFAULT: brand.ink, // textPrimary — headings / body
+          soft: brand.inkSoft, // textSecondary — AA (4.5:1+) on sand/surface
+          faint: brand.inkFaint, // DECORATIVE only (mockup meta/icons) — below AA
         },
         clay: {
-          DEFAULT: "#0095F6", // accent
-          press: "#1877C9", // accentPressed — hover / pressed
-          tint: "#E6F4FE", // accent tint — tinted backgrounds, badges
+          DEFAULT: brand.accent, // accent — decorative fills, icons, logotype
+          press: brand.accentPressed, // AA blue — text links + filled button surfaces
+          deep: brand.accentDeep, // hover / pressed for filled accent surfaces
+          tint: brand.tint, // accent tint — tinted backgrounds, badges
         },
-        line: "#DBDBDB", // divider — hairline borders
+        line: brand.line, // divider — hairline borders
         // Semantic status hues (mirror the app's success / danger / warning).
         sage: "#1B873F", // success — paid / accepted / resolved
         terracotta: "#DC2626", // danger — overdue / rejected

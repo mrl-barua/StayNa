@@ -80,7 +80,11 @@ export default function PrivacyPage() {
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
               The waitlist form collects your name, email, and message so we can contact you about
-              access. This site does not use advertising or analytics trackers.
+              access.
+            </li>
+            <li>
+              We use Vercel Web Analytics for aggregate page-view counts. It does not use cookies
+              and does not track you across sites. This site has no advertising trackers.
             </li>
           </ul>
         </div>
@@ -144,6 +148,7 @@ export default function PrivacyPage() {
             <li>Sentry — error monitoring, so we can find and fix crashes.</li>
             <li>An email delivery (SMTP) provider — transactional emails such as invites.</li>
             <li>Firebase Cloud Messaging (Google) — push notifications to your device.</li>
+            <li>Vercel — hosting for this website and its cookie-free, aggregate analytics.</li>
           </ul>
           <p className="mt-2">We may also disclose data where the law requires it.</p>
         </div>
@@ -156,7 +161,7 @@ export default function PrivacyPage() {
             reconcilable and disputes can be settled later. To close your account, email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay underline-offset-4 hover:underline"
+              className="text-clay-press underline-offset-4 hover:underline"
             >
               hello@stayna.app
             </a>
@@ -230,7 +235,7 @@ export default function PrivacyPage() {
             Questions, requests, or complaints about privacy? Email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay underline-offset-4 hover:underline"
+              className="text-clay-press underline-offset-4 hover:underline"
             >
               hello@stayna.app
             </a>

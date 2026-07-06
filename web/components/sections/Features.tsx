@@ -1,5 +1,15 @@
 import * as React from "react";
-import { Bell, Building2, Check, KeyRound, ShieldCheck, Users, Wrench } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  Building2,
+  Check,
+  KeyRound,
+  Palette,
+  ShieldCheck,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 import { Section } from "@/components/ui/Section";
 import { Reveal } from "@/components/ui/Reveal";
 import { Eyebrow } from "@/components/ui/Eyebrow";
@@ -9,6 +19,7 @@ import { BillsScreen } from "@/components/mockups/BillsScreen";
 import { PaymentProofScreen } from "@/components/mockups/PaymentProofScreen";
 import { SoaScreen } from "@/components/mockups/SoaScreen";
 import { RoomCard } from "@/components/mockups/RoomCard";
+import { TicketThread } from "@/components/mockups/TicketThread";
 import { cn } from "@/lib/utils";
 
 interface RowProps {
@@ -48,21 +59,33 @@ function FeatureRow({ eyebrow, title, body, points, visual, pro, flip }: RowProp
   );
 }
 
-const more = [
+const more: { icon: React.ElementType; title: string; body: string; pro?: boolean }[] = [
   {
     icon: KeyRound,
     title: "Invite-code onboarding",
     body: "Add a tenant, share a short code. They register and link straight to their room.",
   },
   {
-    icon: Wrench,
-    title: "Maintenance tickets",
-    body: "Categorized requests with photos and a comment thread — open to resolved.",
-  },
-  {
     icon: Bell,
     title: "Automatic reminders",
     body: "Due-date nudges and payment updates, in-app and on Manila time.",
+  },
+  {
+    icon: ShoppingBag,
+    title: "Catalog ordering",
+    body: "List drinking water, laundry, and house extras. Tenants order in the app, and it lands on their bill.",
+    pro: true,
+  },
+  {
+    icon: BarChart3,
+    title: "Arrears at a glance",
+    body: "An aging report of who owes what, and for how long — exportable as PDF or CSV.",
+    pro: true,
+  },
+  {
+    icon: Palette,
+    title: "Your brand on their phones",
+    body: "Pick a branding preset and your accent and theme carry into your tenants’ app.",
   },
   {
     icon: Users,
@@ -108,7 +131,7 @@ export function Features() {
             <div className="w-full max-w-sm space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-lift">
               <RoomCard />
               <div className="rounded-2xl border border-line bg-paper p-4">
-                <p className="text-xs font-medium text-ink-faint">Room inventory</p>
+                <p className="text-xs font-medium text-ink-soft">Room inventory</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {["1 bed frame", "1 aircon", "1 study desk", "2 chairs"].map((x) => (
                     <span
@@ -158,6 +181,26 @@ export function Features() {
         />
 
         <FeatureRow
+          eyebrow="Maintenance tickets"
+          title="Repairs reported, tracked, and closed — in one thread."
+          body="Tenants file a categorized request with photos. You reply in the thread and set the status, and everyone sees the same history — from open to resolved."
+          points={[
+            "Photo attachments on every request",
+            "A comment thread between owner and tenant",
+            "Statuses from open to in progress to resolved",
+          ]}
+          visual={
+            <div className="w-full max-w-sm space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-lift">
+              <TicketThread />
+              <div className="flex items-center justify-between rounded-2xl border border-line bg-paper p-4">
+                <p className="text-sm font-medium text-ink">Busted hallway bulb</p>
+                <Badge tone="paid">Resolved</Badge>
+              </div>
+            </div>
+          }
+        />
+
+        <FeatureRow
           flip
           pro
           eyebrow="Statement of Account"
@@ -183,13 +226,16 @@ export function Features() {
           </h3>
         </Reveal>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {more.map(({ icon: Icon, title, body }, i) => (
+          {more.map(({ icon: Icon, title, body, pro }, i) => (
             <Reveal key={title} delay={(i % 3) * 0.06} className="h-full">
               <div className="h-full rounded-2xl border border-line bg-surface p-6 shadow-soft transition-shadow hover:shadow-lift">
                 <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-clay-tint text-clay-press">
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
-                <h4 className="mt-4 font-medium text-ink">{title}</h4>
+                <div className="mt-4 flex items-center gap-2">
+                  <h4 className="font-medium text-ink">{title}</h4>
+                  {pro && <Badge tone="accent">Pro</Badge>}
+                </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{body}</p>
               </div>
             </Reveal>

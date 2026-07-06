@@ -101,7 +101,7 @@ function SelectField({
         </select>
         <ChevronDown
           aria-hidden
-          className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint"
+          className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-soft"
         />
       </div>
       {error && (
@@ -170,6 +170,14 @@ export function WaitlistCta() {
         setStatus("idle");
         return;
       }
+      if (res.status === 429) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setServerError(
+          body?.error ?? "Too many requests — please wait a minute and try again."
+        );
+        setStatus("error");
+        return;
+      }
       if (!res.ok) throw new Error("Request failed");
       form.reset();
       setStatus("success");
@@ -183,11 +191,12 @@ export function WaitlistCta() {
     <Section id="request" className="py-24 sm:py-32">
       <div className="overflow-hidden rounded-3xl border border-line shadow-soft">
         <div className="grid lg:grid-cols-2">
-          <div className="bg-clay px-8 py-12 sm:px-12">
+          {/* clay-press (not bright clay) so the sand copy passes WCAG AA (4.6:1). */}
+          <div className="bg-clay-press px-8 py-12 sm:px-12">
             <h2 className="text-balance font-serif text-display-sm font-semibold text-sand">
               Request access
             </h2>
-            <p className="mt-4 max-w-sm text-pretty text-sand/85">
+            <p className="mt-4 max-w-sm text-pretty text-sand">
               Tell us a little about your place. We’ll reach out to set up your account — usually
               within a couple of days.
             </p>
@@ -197,7 +206,7 @@ export function WaitlistCta() {
                 "We help move your existing records",
                 "Start free, upgrade only if you grow",
               ].map((x) => (
-                <li key={x} className="flex items-center gap-3 text-sand/90">
+                <li key={x} className="flex items-center gap-3 text-sand">
                   <Check className="h-5 w-5 shrink-0" aria-hidden />
                   {x}
                 </li>
@@ -232,7 +241,12 @@ export function WaitlistCta() {
                   options={houseOptions}
                   error={errors.houses}
                 />
-                <Field label="Anything we should know? (optional)" name="message" textarea />
+                <Field
+                  label="Anything we should know? (optional)"
+                  name="message"
+                  textarea
+                  error={errors.message}
+                />
 
                 {serverError && <p className="text-sm text-terracotta">{serverError}</p>}
 
@@ -247,11 +261,11 @@ export function WaitlistCta() {
                   )}
                 </Button>
 
-                <p className="text-center text-xs text-ink-faint">
+                <p className="text-center text-xs text-ink-soft">
                   Prefer email?{" "}
                   <a
                     href="mailto:hello@stayna.app"
-                    className="text-clay underline-offset-4 hover:underline"
+                    className="text-clay-press underline-offset-4 hover:underline"
                   >
                     hello@stayna.app
                   </a>

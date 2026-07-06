@@ -6,10 +6,13 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 
-const tiers = [
+// Exported so app/page.tsx can build the SoftwareApplication JSON-LD offers
+// from the same data. `amount` is the numeric monthly price in PHP.
+export const tiers = [
   {
     name: "Free",
     price: "₱0",
+    amount: 0,
     cadence: "/month",
     tagline: "For your first boarding house.",
     features: [
@@ -24,6 +27,7 @@ const tiers = [
   {
     name: "Standard",
     price: "₱99",
+    amount: 99,
     cadence: "/month",
     tagline: "For a growing portfolio.",
     features: ["Up to 5 boarding houses", "Unlimited rooms", "Everything in Free"],
@@ -32,13 +36,15 @@ const tiers = [
   {
     name: "Pro",
     price: "₱299",
+    amount: 299,
     cadence: "/month",
     tagline: "For full control and formal records.",
     features: [
       "Unlimited houses & rooms",
       "Everything in Standard",
       "Statement of Account — PDF export",
-      "Reporting & ordering (coming soon)",
+      "Arrears aging report — PDF & CSV export",
+      "In-app catalog ordering",
     ],
     highlight: true,
   },
@@ -75,7 +81,7 @@ export function Pricing() {
               <p className="mt-2 text-sm text-ink-soft">{t.tagline}</p>
               <div className="mt-6 flex items-baseline gap-1">
                 <span className="tnum font-serif text-4xl font-semibold text-ink">{t.price}</span>
-                <span className="text-sm text-ink-faint">{t.cadence}</span>
+                <span className="text-sm text-ink-soft">{t.cadence}</span>
               </div>
               <ul className="mt-6 flex-1 space-y-3">
                 {t.features.map((f) => (
@@ -98,7 +104,7 @@ export function Pricing() {
       </div>
 
       <Reveal>
-        <p className="mx-auto mt-10 max-w-2xl text-pretty text-center text-sm text-ink-faint">
+        <p className="mx-auto mt-10 max-w-2xl text-pretty text-center text-sm text-ink-soft">
           No card needed. Pay via GCash or bank transfer — we’ll set up your account and tier for
           you. Moving from a notebook or spreadsheet? We’ll help you bring your records in.
         </p>

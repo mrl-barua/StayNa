@@ -8,7 +8,9 @@ const base =
   "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay/50 focus-visible:ring-offset-2 focus-visible:ring-offset-sand disabled:opacity-60 disabled:pointer-events-none";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-clay text-sand hover:bg-clay-press shadow-soft",
+  // Filled surface uses the AA blue (clay-press, 4.6:1 with the sand label);
+  // the bright brand accent (clay) stays for decorative fills only.
+  primary: "bg-clay-press text-sand hover:bg-clay-deep shadow-soft",
   secondary: "border border-line bg-surface text-ink hover:border-ink/30 hover:bg-paper",
   ghost: "text-ink hover:bg-clay-tint",
 };

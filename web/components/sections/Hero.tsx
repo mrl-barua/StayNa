@@ -50,7 +50,7 @@ export function Hero() {
         </Reveal>
 
         <Reveal delay={0.2}>
-          <p className="mt-5 text-sm text-ink-faint">
+          <p className="mt-5 text-sm text-ink-soft">
             Invite-only while we onboard owners with care. No app store needed — we set you up.
           </p>
         </Reveal>

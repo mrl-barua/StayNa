@@ -48,7 +48,7 @@ export default function TermsPage() {
           <p className="mt-2">
             Owners choose a tier — Free (₱0), Standard (₱99/month), or Pro (₱299/month) — as
             described in the{" "}
-            <Link href="/#pricing" className="text-clay underline-offset-4 hover:underline">
+            <Link href="/#pricing" className="text-clay-press underline-offset-4 hover:underline">
               pricing section
             </Link>
             . Paid tiers are settled offline, for example by GCash or bank transfer, and recorded
@@ -111,7 +111,7 @@ export default function TermsPage() {
             using StayNa at any time and ask us to close your account by email, and you can request
             an export of your data. Financial records are archived rather than erased, as explained
             in our{" "}
-            <Link href="/privacy" className="text-clay underline-offset-4 hover:underline">
+            <Link href="/privacy" className="text-clay-press underline-offset-4 hover:underline">
               Privacy Policy
             </Link>
             .
@@ -161,7 +161,7 @@ export default function TermsPage() {
             Questions about these terms? Email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay underline-offset-4 hover:underline"
+              className="text-clay-press underline-offset-4 hover:underline"
             >
               hello@stayna.app
             </a>

@@ -7,7 +7,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/Accordion";
 
-const faqs = [
+// Exported so app/page.tsx can build the FAQPage JSON-LD from the same data.
+export const faqs = [
   {
     q: "Is StayNa only for the Philippines?",
     a: "It’s built for it — peso amounts, Asia/Manila due dates, and GCash or bank-transfer proofs. It works anywhere those fit the way you collect rent.",
@@ -26,7 +27,7 @@ const faqs = [
   },
   {
     q: "How do I get access?",
-    a: "Request access below. While we’re growing, we onboard owners by invite and set up your account and tier for you — so there’s nothing to install or configure.",
+    a: "Request access below. While we’re growing, we onboard owners by invite: we set up your account and tier, then send you the Android app directly — no app store needed. You install one app and log in; there are no servers or systems for you to run.",
   },
   {
     q: "Is my data private?",
@@ -50,7 +51,7 @@ export function Faq() {
           Can’t find it? Email{" "}
           <a
             href="mailto:hello@stayna.app"
-            className="text-clay underline-offset-4 hover:underline"
+            className="text-clay-press underline-offset-4 hover:underline"
           >
             hello@stayna.app
           </a>

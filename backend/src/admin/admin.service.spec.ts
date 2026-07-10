@@ -4,7 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { Prisma, Role, Tier, UpgradeRequestStatus } from '@prisma/client';
+import {
+  PaymentStatus,
+  Prisma,
+  Role,
+  TenancyStatus,
+  Tier,
+  UpgradeRequestStatus,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
 import { AdminService } from './admin.service';
@@ -30,6 +37,10 @@ async function buildService(prismaMock: {
   waitlistLead?: object;
   auditLog?: object;
   refreshToken?: object;
+  boardingHouse?: object;
+  tenancy?: object;
+  bill?: object;
+  inviteCode?: object;
   $transaction?: unknown;
 }): Promise<AdminService> {
   const prisma = {
@@ -274,6 +285,8 @@ describe('AdminService.createOwner', () => {
       email: 'new@example.com',
       name: 'Juan',
       phone: '0917',
+      // Admin-issued temp password → the owner must rotate it on first login.
+      mustChangePassword: true,
     });
     expect(res.owner).toEqual({ id: OWNER_ID });
     expect(typeof res.temporaryPassword).toBe('string');
@@ -285,6 +298,48 @@ describe('AdminService.createOwner', () => {
       targetId: OWNER_ID,
       metadata: { email: 'new@example.com' },
     });
+  });
+});
+
+describe('AdminService.resetPassword', () => {
+  it('404s when the id is not an OWNER-role user', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const update = jest.fn();
+    const svc = await buildService({ user: { findFirst, update } });
+
+    await expect(svc.resetPassword(OWNER_ID, ACTOR_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('re-rolls the password, flags mustChangePassword, kills sessions and audits RESET_PASSWORD', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const update = jest.fn().mockResolvedValue({ id: OWNER_ID });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findFirst, update },
+      refreshToken: { deleteMany },
+      auditLog: { create },
+    });
+
+    const res = await svc.resetPassword(OWNER_ID, ACTOR_ID);
+
+    const data = update.mock.calls[0][0].data;
+    expect(typeof data.passwordHash).toBe('string');
+    // The temp password must be rotated by the owner on next login.
+    expect(data.mustChangePassword).toBe(true);
+    expect(deleteMany).toHaveBeenCalledWith({ where: { userId: OWNER_ID } });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'RESET_PASSWORD',
+      targetType: 'User',
+      targetId: OWNER_ID,
+    });
+    expect(res.ownerId).toBe(OWNER_ID);
+    expect(typeof res.temporaryPassword).toBe('string');
+    expect(res.temporaryPassword.length).toBeGreaterThan(0);
   });
 });
 
@@ -644,6 +699,237 @@ describe('AdminService.handleWaitlistLead', () => {
     expect(res.handledAt).toBe(handledAt);
     expect(update).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdminService.getStats', () => {
+  it('aggregates all seven KPI counts in one transaction (no row downloads)', async () => {
+    const userCount = jest.fn().mockResolvedValueOnce(4).mockResolvedValueOnce(25);
+    const houseCount = jest.fn().mockResolvedValue(7);
+    const tenancyCount = jest.fn().mockResolvedValue(19);
+    const billCount = jest.fn().mockResolvedValueOnce(12).mockResolvedValueOnce(3);
+    const upgradeCount = jest.fn().mockResolvedValue(2);
+    const $transaction = jest.fn((ops: Promise<number>[]) => Promise.all(ops));
+    const svc = await buildService({
+      user: { count: userCount },
+      boardingHouse: { count: houseCount },
+      tenancy: { count: tenancyCount },
+      bill: { count: billCount },
+      upgradeRequest: { count: upgradeCount },
+      $transaction,
+    });
+
+    const res = await svc.getStats();
+
+    // Exactly the shape the admin console codes against.
+    expect(res).toEqual({
+      owners: 4,
+      houses: 7,
+      tenants: 25,
+      activeTenancies: 19,
+      unpaidBills: 12,
+      overdueBills: 3,
+      pendingUpgradeRequests: 2,
+    });
+    expect($transaction).toHaveBeenCalledTimes(1);
+    expect(userCount.mock.calls[0][0].where).toEqual({ role: Role.OWNER });
+    expect(userCount.mock.calls[1][0].where).toEqual({ role: Role.TENANT });
+    expect(tenancyCount.mock.calls[0][0].where).toEqual({
+      status: TenancyStatus.ACTIVE,
+    });
+    expect(upgradeCount.mock.calls[0][0].where).toEqual({
+      status: UpgradeRequestStatus.PENDING,
+    });
+  });
+
+  it('bill counts cover live bills without any ACCEPTED payment; overdue is strictly before Manila today', async () => {
+    const billCount = jest.fn().mockResolvedValue(0);
+    const zero = jest.fn().mockResolvedValue(0);
+    const $transaction = jest.fn((ops: Promise<number>[]) => Promise.all(ops));
+    const svc = await buildService({
+      user: { count: zero },
+      boardingHouse: { count: zero },
+      tenancy: { count: zero },
+      bill: { count: billCount },
+      upgradeRequest: { count: zero },
+      $transaction,
+    });
+
+    await svc.getStats();
+
+    const unpaidWhere = billCount.mock.calls[0][0].where;
+    expect(unpaidWhere).toEqual({
+      voidedAt: null,
+      payments: { none: { status: PaymentStatus.ACCEPTED } },
+    });
+    const overdueWhere = billCount.mock.calls[1][0].where;
+    expect(overdueWhere).toMatchObject({
+      voidedAt: null,
+      payments: { none: { status: PaymentStatus.ACCEPTED } },
+    });
+    // Manila calendar date, `lt` — a bill due today is NOT overdue, matching
+    // the derived bill-status rule.
+    const today = overdueWhere.dueDate.lt as Date;
+    expect(today).toBeInstanceOf(Date);
+    expect(today.getUTCHours()).toBe(0);
+    expect(today.getUTCMinutes()).toBe(0);
+  });
+});
+
+describe('AdminService.lookupInviteCode', () => {
+  const INVITE_ID = 'invite-uuid';
+
+  const inviteRow = (overrides: object = {}) => ({
+    id: INVITE_ID,
+    code: 'AB12CD34',
+    tenancyId: 'tenancy-1',
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    usedAt: null,
+    createdAt: new Date(),
+    tenancy: {
+      id: 'tenancy-1',
+      tenantName: 'Maria',
+      status: TenancyStatus.INVITED,
+      room: {
+        id: 'room-1',
+        name: 'Room A',
+        house: {
+          id: 'house-1',
+          name: 'Casa Uno',
+          owner: { id: OWNER_ID, name: 'Juan', email: 'juan@example.com' },
+        },
+      },
+    },
+    ...overrides,
+  });
+
+  it('404s for an unknown code', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const svc = await buildService({ inviteCode: { findUnique } });
+
+    await expect(svc.lookupInviteCode('nope')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('normalizes the code like registration (trim + upper-case) before lookup', async () => {
+    const findUnique = jest.fn().mockResolvedValue(inviteRow());
+    const svc = await buildService({ inviteCode: { findUnique } });
+
+    await svc.lookupInviteCode('  ab12cd34 ');
+
+    expect(findUnique.mock.calls[0][0].where).toEqual({ code: 'AB12CD34' });
+  });
+
+  it('returns the row with tenancy → house → owner context and derives ACTIVE', async () => {
+    const row = inviteRow();
+    const findUnique = jest.fn().mockResolvedValue(row);
+    const svc = await buildService({ inviteCode: { findUnique } });
+
+    const res = await svc.lookupInviteCode('AB12CD34');
+
+    expect(res).toEqual({ ...row, status: 'ACTIVE' });
+    expect(res.tenancy.room.house.owner.email).toBe('juan@example.com');
+  });
+
+  it('derives USED for a consumed code and EXPIRED past expiry', async () => {
+    const used = inviteRow({ usedAt: new Date() });
+    const expired = inviteRow({ expiresAt: new Date(Date.now() - 1000) });
+    const findUnique = jest
+      .fn()
+      .mockResolvedValueOnce(used)
+      .mockResolvedValueOnce(expired);
+    const svc = await buildService({ inviteCode: { findUnique } });
+
+    expect((await svc.lookupInviteCode('AB12CD34')).status).toBe('USED');
+    expect((await svc.lookupInviteCode('AB12CD34')).status).toBe('EXPIRED');
+  });
+});
+
+describe('AdminService.voidInviteCode', () => {
+  const INVITE_ID = 'invite-uuid';
+
+  const inviteRow = (overrides: object = {}) => ({
+    id: INVITE_ID,
+    code: 'AB12CD34',
+    usedAt: null,
+    tenancyId: 'tenancy-1',
+    ...overrides,
+  });
+
+  it('404s for an unknown id', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const updateMany = jest.fn();
+    const svc = await buildService({
+      inviteCode: { findUnique, updateMany },
+    });
+
+    await expect(svc.voidInviteCode(INVITE_ID, ACTOR_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('409s when the code was already used — the tenancy is bound to a real account', async () => {
+    const findUnique = jest
+      .fn()
+      .mockResolvedValue(inviteRow({ usedAt: new Date() }));
+    const updateMany = jest.fn();
+    const svc = await buildService({
+      inviteCode: { findUnique, updateMany },
+    });
+
+    await expect(svc.voidInviteCode(INVITE_ID, ACTOR_ID)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('race: a registration consumed the code between check and write → 409, no audit', async () => {
+    const findUnique = jest.fn().mockResolvedValue(inviteRow());
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const auditCreate = jest.fn();
+    const svc = await buildService({
+      inviteCode: { findUnique, updateMany },
+      auditLog: { create: auditCreate },
+    });
+
+    await expect(svc.voidInviteCode(INVITE_ID, ACTOR_ID)).rejects.toThrow(
+      new ConflictException('Invite code has already been used'),
+    );
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('voids an unused code by expiring it now (conditional on usedAt null) and audits VOID_INVITE_CODE', async () => {
+    const findUnique = jest.fn().mockResolvedValue(inviteRow());
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      inviteCode: { findUnique, updateMany },
+      auditLog: { create: auditCreate },
+    });
+
+    const res = await svc.voidInviteCode(INVITE_ID, ACTOR_ID);
+
+    const args = updateMany.mock.calls[0][0];
+    // Conditional write: only an UNUSED code can be voided, even under race.
+    expect(args.where).toEqual({ id: INVITE_ID, usedAt: null });
+    expect(args.data.expiresAt).toBeInstanceOf(Date);
+    expect((args.data.expiresAt as Date).getTime()).toBeLessThanOrEqual(
+      Date.now(),
+    );
+    expect(auditCreate.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'VOID_INVITE_CODE',
+      targetType: 'InviteCode',
+      targetId: INVITE_ID,
+      metadata: { code: 'AB12CD34', tenancyId: 'tenancy-1' },
+    });
+    expect(res).toEqual({
+      id: INVITE_ID,
+      code: 'AB12CD34',
+      voidedAt: args.data.expiresAt as Date,
+    });
   });
 });
 

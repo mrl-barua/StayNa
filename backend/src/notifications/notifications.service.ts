@@ -41,11 +41,31 @@ export class NotificationsService {
     return notification;
   }
 
-  /** Register (or re-point) a device's push token to the current user. */
+  /**
+   * Register a device's push token to the current user. Idempotent for the
+   * same user (re-registering just refreshes the platform). A token already
+   * registered to a DIFFERENT user is treated as a device handoff (shared
+   * device: user A logs out, user B logs in — FCM keeps the same token): the
+   * previous owner's row is deleted outright and a fresh row is created for
+   * the caller, so nothing from the old registration carries over. Combined
+   * with the endpoint throttle, a leaked token string can't be silently
+   * re-pointed en masse to hijack/DoS push routing.
+   */
   async registerDevice(userId: string, token: string, platform: string) {
+    const existing = await this.prisma.deviceToken.findUnique({
+      where: { token },
+      select: { id: true, userId: true },
+    });
+    if (existing && existing.userId !== userId) {
+      // Handoff: drop the previous owner's registration entirely (fresh id +
+      // createdAt for the new owner, no stale row left routing to user A).
+      await this.prisma.deviceToken.deleteMany({ where: { token } });
+    }
     await this.prisma.deviceToken.upsert({
       where: { token },
       create: { userId, token, platform },
+      // Same-user refresh (or a create/create race after the handoff delete):
+      // scoped to the caller's own registration, never a cross-user re-point.
       update: { userId, platform },
     });
     return { registered: true };

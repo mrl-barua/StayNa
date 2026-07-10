@@ -6,6 +6,7 @@ import {
 import { PaymentStatus, Prisma, Role } from '@prisma/client';
 import { withDerivedStatus } from '../bills/bill-status';
 import { manilaToday } from '../bills/manila-date';
+import { appendAudit, OwnerAuditAction } from '../common/audit';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -137,9 +138,24 @@ export class PaymentsService {
 
   async accept(ownerId: string, paymentId: string) {
     const payment = await this.assertPendingAndOwned(ownerId, paymentId);
-    await this.decide(paymentId, {
-      status: PaymentStatus.ACCEPTED,
-      decidedAt: new Date(),
+    // Decision + audit row commit together: an accepted payment without its
+    // audit trail (or vice versa) can't happen.
+    await this.prisma.$transaction(async (tx) => {
+      await this.decide(
+        paymentId,
+        { status: PaymentStatus.ACCEPTED, decidedAt: new Date() },
+        tx,
+      );
+      await appendAudit(tx, {
+        actorId: ownerId,
+        action: OwnerAuditAction.ACCEPT_PAYMENT,
+        targetType: 'PaymentSubmission',
+        targetId: paymentId,
+        metadata: {
+          billId: payment.bill.id,
+          amount: payment.amount.toString(),
+        },
+      });
     });
     // Notify only after the transition actually happened (decide() 409s the
     // loser of a concurrent accept/reject race).
@@ -157,10 +173,27 @@ export class PaymentsService {
 
   async reject(ownerId: string, paymentId: string, dto: RejectPaymentDto) {
     const payment = await this.assertPendingAndOwned(ownerId, paymentId);
-    await this.decide(paymentId, {
-      status: PaymentStatus.REJECTED,
-      rejectReason: dto.reason,
-      decidedAt: new Date(),
+    await this.prisma.$transaction(async (tx) => {
+      await this.decide(
+        paymentId,
+        {
+          status: PaymentStatus.REJECTED,
+          rejectReason: dto.reason,
+          decidedAt: new Date(),
+        },
+        tx,
+      );
+      await appendAudit(tx, {
+        actorId: ownerId,
+        action: OwnerAuditAction.REJECT_PAYMENT,
+        targetType: 'PaymentSubmission',
+        targetId: paymentId,
+        metadata: {
+          billId: payment.bill.id,
+          amount: payment.amount.toString(),
+          reason: dto.reason,
+        },
+      });
     });
     const updated = await this.prisma.paymentSubmission.findUniqueOrThrow({
       where: { id: paymentId },
@@ -205,8 +238,9 @@ export class PaymentsService {
   private async decide(
     paymentId: string,
     data: Prisma.PaymentSubmissionUpdateManyMutationInput,
+    tx: Pick<Prisma.TransactionClient, 'paymentSubmission'> = this.prisma,
   ) {
-    const { count } = await this.prisma.paymentSubmission.updateMany({
+    const { count } = await tx.paymentSubmission.updateMany({
       where: { id: paymentId, status: PaymentStatus.PENDING },
       data,
     });

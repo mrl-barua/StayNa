@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -15,6 +16,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import {
   ArchiveTenancyDto,
   CreateTenancyDto,
+  ListInvitesQueryDto,
   ListTenanciesQueryDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
@@ -41,7 +43,33 @@ export class TenanciesController {
   @Get('tenancies')
   @ApiOperation({ summary: 'List tenancies across my houses' })
   list(@CurrentUser() user: AuthUser, @Query() query: ListTenanciesQueryDto) {
-    return this.tenanciesService.list(user.id, query.status);
+    return this.tenanciesService.list(user.id, query.status, query.q);
+  }
+
+  // Declared before 'tenancies/:id' so 'invites' is never captured as an id.
+  @Roles(Role.OWNER)
+  @Get('tenancies/invites')
+  @ApiOperation({
+    summary:
+      'List invite codes across my houses with derived status (active/used/expired)',
+  })
+  listInvites(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListInvitesQueryDto,
+  ) {
+    return this.tenanciesService.listInvites(user.id, query);
+  }
+
+  @Roles(Role.OWNER)
+  @Delete('tenancies/invites/:inviteId')
+  @ApiOperation({
+    summary: 'Revoke an unused invite code (used codes are history and stay)',
+  })
+  revokeInvite(
+    @CurrentUser() user: AuthUser,
+    @Param('inviteId') inviteId: string,
+  ) {
+    return this.tenanciesService.revokeInvite(user.id, inviteId);
   }
 
   @Roles(Role.TENANT)

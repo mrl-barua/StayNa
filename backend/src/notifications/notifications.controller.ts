@@ -8,6 +8,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -28,6 +29,9 @@ export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Post('devices')
+  // Tighter than the global default: a legitimate client registers once per
+  // login, so rapid-fire re-registration (token-hijack probing) gets cut off.
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Register this device for push notifications' })
   registerDevice(
     @CurrentUser() user: AuthUser,

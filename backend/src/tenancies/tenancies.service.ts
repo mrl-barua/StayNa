@@ -13,8 +13,11 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import {
   ArchiveTenancyDto,
   CreateTenancyDto,
+  ListInvitesQueryDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
+import type { InviteStatus } from './dto/tenancies.dto';
+import { appendAudit, OwnerAuditAction } from '../common/audit';
 import {
   countRoomOccupants,
   OCCUPANT_TENANCIES,
@@ -104,11 +107,99 @@ export class TenanciesService {
     });
   }
 
-  async list(ownerId: string, status?: TenancyStatus) {
+  /**
+   * Every invite code across the owner's houses, newest first, each with a
+   * derived lifecycle status (used → expired → active; never stored). Optional
+   * `status`/`houseId` filters are additive; ownership stays in the same where
+   * (IDOR-safe: a foreign houseId just matches nothing). Old codes are
+   * eventually removed by the retention cron.
+   */
+  async listInvites(ownerId: string, query: ListInvitesQueryDto = {}) {
+    const now = new Date();
+    const invites = await this.prisma.inviteCode.findMany({
+      where: {
+        tenancy: {
+          room: {
+            ...(query.houseId ? { houseId: query.houseId } : {}),
+            house: { ownerId },
+          },
+        },
+        ...(query.status === 'used' ? { usedAt: { not: null } } : {}),
+        ...(query.status === 'active'
+          ? { usedAt: null, expiresAt: { gt: now } }
+          : {}),
+        ...(query.status === 'expired'
+          ? { usedAt: null, expiresAt: { lte: now } }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        tenancy: {
+          select: {
+            id: true,
+            tenantName: true,
+            status: true,
+            room: {
+              select: {
+                id: true,
+                name: true,
+                house: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    return invites.map((invite) => ({
+      ...invite,
+      status: this.inviteStatus(invite, now),
+    }));
+  }
+
+  /**
+   * Revoke (delete) an UNUSED invite code so it can no longer register anyone.
+   * Used codes are history and stay; the conditional delete makes a race with
+   * a concurrent registration safe — whoever used the code first wins.
+   */
+  async revokeInvite(ownerId: string, inviteId: string) {
+    const invite = await this.prisma.inviteCode.findFirst({
+      where: { id: inviteId, tenancy: { room: { house: { ownerId } } } },
+      select: { id: true, usedAt: true },
+    });
+    if (!invite) throw new NotFoundException('Invite code not found');
+    if (invite.usedAt) {
+      throw new ConflictException(
+        'This invite code has already been used and cannot be revoked',
+      );
+    }
+    const { count } = await this.prisma.inviteCode.deleteMany({
+      where: { id: inviteId, usedAt: null },
+    });
+    if (count === 0) {
+      // Lost the race: the tenant registered with it between check and delete.
+      throw new ConflictException(
+        'This invite code has already been used and cannot be revoked',
+      );
+    }
+    return { revoked: true };
+  }
+
+  private inviteStatus(
+    invite: { usedAt: Date | null; expiresAt: Date },
+    now: Date,
+  ): InviteStatus {
+    if (invite.usedAt) return 'used';
+    return invite.expiresAt > now ? 'active' : 'expired';
+  }
+
+  async list(ownerId: string, status?: TenancyStatus, q?: string) {
     return this.prisma.tenancy.findMany({
       where: {
         room: { house: { ownerId } },
         ...(status ? { status } : {}),
+        // Tenant-name search (case-insensitive substring), additive to the
+        // status filter — powers the owner's "find my tenant" box.
+        ...(q ? { tenantName: { contains: q, mode: 'insensitive' } } : {}),
       },
       orderBy: { createdAt: 'desc' },
       include: {
@@ -167,24 +258,44 @@ export class TenanciesService {
       throw new ConflictException('Archived tenancies cannot be edited');
     }
     await this.subscription.assertRoomUnlocked(tenancy.roomId);
-    return this.prisma.tenancy.update({
-      where: { id: tenancyId },
-      data: {
-        tenantName: dto.tenantName,
-        dueDay: dto.dueDay,
-        monthlyRent:
-          dto.monthlyRent !== undefined
-            ? new Prisma.Decimal(dto.monthlyRent)
-            : undefined,
-        depositHeld:
-          dto.depositHeld !== undefined
-            ? new Prisma.Decimal(dto.depositHeld)
-            : undefined,
-        advanceHeld:
-          dto.advanceHeld !== undefined
-            ? new Prisma.Decimal(dto.advanceHeld)
-            : undefined,
-      },
+    // A rent change is a money-path action: its audit row commits atomically
+    // with the update (same-name edits and no-op amounts write no audit).
+    const newRent =
+      dto.monthlyRent !== undefined
+        ? new Prisma.Decimal(dto.monthlyRent)
+        : undefined;
+    const rentChanged =
+      newRent !== undefined && !newRent.equals(tenancy.monthlyRent);
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.tenancy.update({
+        where: { id: tenancyId },
+        data: {
+          tenantName: dto.tenantName,
+          dueDay: dto.dueDay,
+          monthlyRent: newRent,
+          depositHeld:
+            dto.depositHeld !== undefined
+              ? new Prisma.Decimal(dto.depositHeld)
+              : undefined,
+          advanceHeld:
+            dto.advanceHeld !== undefined
+              ? new Prisma.Decimal(dto.advanceHeld)
+              : undefined,
+        },
+      });
+      if (rentChanged) {
+        await appendAudit(tx, {
+          actorId: ownerId,
+          action: OwnerAuditAction.UPDATE_RENT,
+          targetType: 'Tenancy',
+          targetId: tenancyId,
+          metadata: {
+            from: tenancy.monthlyRent.toString(),
+            to: newRent.toString(),
+          },
+        });
+      }
+      return updated;
     });
   }
 
@@ -204,7 +315,7 @@ export class TenanciesService {
       await tx.inviteCode.deleteMany({
         where: { tenancyId, usedAt: null },
       });
-      return tx.tenancy.update({
+      const updated = await tx.tenancy.update({
         where: { id: tenancyId },
         data: {
           status: TenancyStatus.ARCHIVED,
@@ -212,6 +323,19 @@ export class TenanciesService {
           moveOutNote: dto.moveOutNote,
         },
       });
+      // Move-out is a money-path action (frees the slot, voids future bills):
+      // audited atomically with the archive itself.
+      await appendAudit(tx, {
+        actorId: ownerId,
+        action: OwnerAuditAction.ARCHIVE_TENANCY,
+        targetType: 'Tenancy',
+        targetId: tenancyId,
+        metadata: {
+          moveOut: moveOut.toISOString(),
+          ...(dto.moveOutNote ? { moveOutNote: dto.moveOutNote } : {}),
+        },
+      });
+      return updated;
     });
     await this.voidBillsAfterMoveOut(ownerId, tenancyId, moveOut);
     return archived;

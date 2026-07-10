@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/swipe_actions.dart';
 import '../../auth/application/auth_controller.dart';
@@ -16,21 +17,52 @@ import '../application/notifications_providers.dart';
 import '../data/notifications_repository.dart';
 import '../domain/models.dart';
 
+/// Client-side search over the loaded notifications: matches the title or the
+/// body text.
+List<AppNotification> filterNotifications(
+  List<AppNotification> items,
+  String query,
+) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return items;
+  return [
+    for (final n in items)
+      if (n.title.toLowerCase().contains(q) ||
+          n.body.toLowerCase().contains(q))
+        n,
+  ];
+}
+
 /// In-app notification centre, shared by both roles (each user only ever sees
 /// their own rows). The tenant reaches it as the Alerts tab; the owner pushes
 /// it from the app-bar bell. Swipe right marks a row read; swipe left dismisses
 /// (removes) it; tapping marks it read and opens its target (ticket / bill /
 /// payment review).
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
-  Future<void> _markRead(WidgetRef ref, String id) async {
+  @override
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _markRead(String id) async {
     await ref.read(notificationsRepositoryProvider).markRead(id);
     ref.invalidate(notificationsProvider);
     ref.invalidate(unreadCountProvider);
   }
 
-  Future<void> _markAllRead(WidgetRef ref) async {
+  Future<void> _markAllRead() async {
     Haptics.impact();
     await ref.read(notificationsRepositoryProvider).markAllRead();
     ref.invalidate(notificationsProvider);
@@ -40,7 +72,7 @@ class NotificationsScreen extends ConsumerWidget {
   /// Swipe-away: removes the notification (distinct from mark-read — this drops
   /// the row entirely via DELETE /notifications/:id, with no undo), so it
   /// confirms first like every other destructive swipe (DESIGN.md).
-  Future<void> _dismiss(BuildContext context, WidgetRef ref, String id) async {
+  Future<void> _dismiss(BuildContext context, String id) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -80,16 +112,21 @@ class NotificationsScreen extends ConsumerWidget {
     }
   }
 
-  void _open(BuildContext context, WidgetRef ref, AppNotification n) {
-    if (n.isUnread) _markRead(ref, n.id);
+  void _open(BuildContext context, AppNotification n) {
+    if (n.isUnread) _markRead(n.id);
     final role =
         ref.read(authControllerProvider).valueOrNull?.role ?? UserRole.tenant;
     final route = n.targetRoute(role);
     if (route != null) context.push(route);
   }
 
+  Future<void> _refresh() {
+    ref.invalidate(unreadCountProvider);
+    return ref.refresh(notificationsProvider.future);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final notifications = ref.watch(notificationsProvider);
     final hasUnread =
         notifications.valueOrNull?.any((n) => n.isUnread) ?? false;
@@ -100,7 +137,7 @@ class NotificationsScreen extends ConsumerWidget {
         actions: [
           if (hasUnread)
             TextButton(
-              onPressed: () => _markAllRead(ref),
+              onPressed: _markAllRead,
               child: const Text('Mark all read'),
             ),
         ],
@@ -114,10 +151,7 @@ class NotificationsScreen extends ConsumerWidget {
         data: (all) {
           if (all.isEmpty) {
             return RefreshableEmpty(
-              onRefresh: () {
-                ref.invalidate(unreadCountProvider);
-                return ref.refresh(notificationsProvider.future);
-              },
+              onRefresh: _refresh,
               child: const EmptyStateView(
                 icon: Icons.notifications_none_outlined,
                 title: 'No notifications',
@@ -126,33 +160,53 @@ class NotificationsScreen extends ConsumerWidget {
               ),
             );
           }
-          return RefreshIndicator(
-            onRefresh: () {
-              ref.invalidate(unreadCountProvider);
-              return ref.refresh(notificationsProvider.future);
-            },
-            child: SwipeActionsGroup(
-              child: ListView.builder(
-                padding: EdgeInsets.only(bottom: navBarInset(context) + 24),
-                itemCount: all.length,
-                itemBuilder: (context, i) {
-                  final n = all[i];
-                  return SwipeActions(
-                    id: n.id,
-                    editLabel: 'Mark read',
-                    editIcon: Icons.done_all,
-                    onEdit: n.isUnread ? () => _markRead(ref, n.id) : null,
-                    destructiveLabel: 'Dismiss',
-                    destructiveIcon: Icons.clear,
-                    onDestructive: () => _dismiss(context, ref, n.id),
-                    child: _NotificationRow(
-                      notification: n,
-                      onTap: () => _open(context, ref, n),
-                    ),
-                  );
-                },
+          final filtered = filterNotifications(all, _query);
+          return Column(
+            children: [
+              SearchField(
+                controller: _search,
+                hint: 'Search notifications',
+                onChanged: (value) => setState(() => _query = value),
               ),
-            ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? RefreshableEmpty(
+                        onRefresh: _refresh,
+                        child: const EmptyStateView(
+                          icon: Icons.search_off_outlined,
+                          title: 'No matches',
+                          message: 'No notifications match your search.',
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _refresh,
+                        child: SwipeActionsGroup(
+                          child: ListView.builder(
+                            padding: EdgeInsets.only(
+                                bottom: navBarInset(context) + 24),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, i) {
+                              final n = filtered[i];
+                              return SwipeActions(
+                                id: n.id,
+                                editLabel: 'Mark read',
+                                editIcon: Icons.done_all,
+                                onEdit:
+                                    n.isUnread ? () => _markRead(n.id) : null,
+                                destructiveLabel: 'Dismiss',
+                                destructiveIcon: Icons.clear,
+                                onDestructive: () => _dismiss(context, n.id),
+                                child: _NotificationRow(
+                                  notification: n,
+                                  onTap: () => _open(context, n),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           );
         },
       ),

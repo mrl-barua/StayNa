@@ -204,8 +204,19 @@ export class AuthService {
     });
   }
 
-  async logout(userId: string) {
-    await this.prisma.refreshToken.deleteMany({ where: { userId } });
+  /**
+   * Revoke sessions. With a refresh token: only that session dies (per-device
+   * logout — looked up by its SHA-256 hash, scoped to the caller so nobody can
+   * kill another user's session). Without one: every session dies (the
+   * original logout-everywhere behavior, kept for older clients).
+   */
+  async logout(userId: string, refreshToken?: string) {
+    await this.prisma.refreshToken.deleteMany({
+      where: {
+        userId,
+        ...(refreshToken ? { tokenHash: this.hashToken(refreshToken) } : {}),
+      },
+    });
   }
 
   /**
@@ -221,12 +232,14 @@ export class AuthService {
       throw new BadRequestException('Current password is incorrect');
     }
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
-    await this.prisma.user.update({
+    // The user picked this password themselves, so an admin-issued temp
+    // password (mustChangePassword) is considered rotated here.
+    const updated = await this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash },
+      data: { passwordHash, mustChangePassword: false },
     });
     await this.prisma.refreshToken.deleteMany({ where: { userId } });
-    return this.buildAuthResponse(user);
+    return this.buildAuthResponse(updated);
   }
 
   /**
@@ -323,7 +336,8 @@ export class AuthService {
       }),
       this.prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash },
+        // Self-chosen password — an admin-issued temp password counts rotated.
+        data: { passwordHash, mustChangePassword: false },
       }),
       // Every session dies; the user signs in again with the new password.
       this.prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
@@ -340,6 +354,7 @@ export class AuthService {
         email: true,
         name: true,
         phone: true,
+        mustChangePassword: true,
         avatarPath: true,
         permanentAddress: true,
         idType: true,
@@ -361,6 +376,9 @@ export class AuthService {
         email: user.email,
         name: user.name,
         phone: user.phone,
+        // Additive: clients that ignore it keep working; clients that read it
+        // force a change-password prompt after an admin-issued temp password.
+        mustChangePassword: user.mustChangePassword,
       },
       ...tokens,
     };

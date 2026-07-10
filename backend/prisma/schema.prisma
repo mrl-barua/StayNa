@@ -71,6 +71,10 @@ model User {
   name             String
   phone            String?
   active           Boolean   @default(true)
+  /// Set when an admin issues a temporary password (create-owner /
+  /// reset-password); cleared when the user changes their own password.
+  /// Surfaced in the login response so clients can force a rotation prompt.
+  mustChangePassword Boolean @default(false)
   tier             Tier      @default(FREE)
   tierPaidThru     DateTime? @db.Date
   avatarPath       String?
@@ -481,4 +485,19 @@ model OrderLine {
   catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id])
 
   @@index([orderId])
+}
+
+/// Dedup ledger for the due-date reminder cron: one row per (bill, reminder
+/// type), inserted BEFORE the notification is emitted so re-runs and the
+/// bootstrap catch-up can never double-send. Deliberately no FK relation to
+/// Bill (the AuditLog pattern) — the dedup state must outlive dismissed
+/// notifications and never widens Bill reads. The compound unique is the
+/// arbiter: a second instance racing the same bill hits P2002 and skips.
+model ReminderLog {
+  id     String   @id @default(uuid())
+  billId String
+  type   String // BILL_DUE_SOON | BILL_DUE_TODAY | BILL_OVERDUE
+  sentAt DateTime @default(now())
+
+  @@unique([billId, type])
 }

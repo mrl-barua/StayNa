@@ -48,10 +48,11 @@ export class BillsController {
   @Roles(Role.OWNER)
   @Get('bills/owner')
   @ApiOperation({
-    summary: "All bills across the owner's tenancies (status-filterable)",
+    summary:
+      "All bills across the owner's tenancies (filterable by status, due-date range and house)",
   })
   listForOwner(@CurrentUser() user: AuthUser, @Query() query: OwnerBillsQueryDto) {
-    return this.billsService.listForOwner(user.id, query.status);
+    return this.billsService.listForOwner(user.id, query);
   }
 
   @Roles(Role.OWNER, Role.TENANT)

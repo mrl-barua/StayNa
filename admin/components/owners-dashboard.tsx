@@ -43,10 +43,17 @@ import { OwnerActions } from "@/components/owner-actions";
 import { StatCards } from "@/components/stat-cards";
 import { UpgradeRequestsPanel } from "@/components/upgrade-requests-panel";
 import { useUpgradeRequests } from "@/hooks/use-upgrade-requests";
+import { clientFetch } from "@/lib/client-fetch";
 import { cn, formatDate } from "@/lib/utils";
 import { TIER_LABEL, isOverdue, normalizeOwner, tierBadgeVariant } from "@/lib/tiers";
 import { TIERS } from "@/lib/types";
-import type { Credential, Owner, Page, Tier } from "@/lib/types";
+import type {
+  Credential,
+  Owner,
+  Page,
+  PlatformStats,
+  Tier,
+} from "@/lib/types";
 
 const LIMIT = 20;
 
@@ -65,12 +72,38 @@ type SortDir = "asc" | "desc";
 type StatusFilter = "all" | "active" | "suspended";
 type TierFilter = "all" | Tier;
 
+const STATS_KEYS = [
+  "owners",
+  "houses",
+  "tenants",
+  "activeTenancies",
+  "unpaidBills",
+  "overdueBills",
+  "pendingUpgradeRequests",
+] as const;
+
+/**
+ * Accept the /admin/stats payload only when it carries every expected counter
+ * — anything else (404 while the endpoint hasn't shipped, error body, shape
+ * drift) means "no stats" and the dashboard falls back to the older per-list
+ * computations.
+ */
+function parsePlatformStats(data: unknown): PlatformStats | null {
+  const s = data as Partial<PlatformStats> | null;
+  if (!s || STATS_KEYS.some((k) => typeof s[k] !== "number")) return null;
+  return s as PlatformStats;
+}
+
 export function OwnersDashboard() {
   const router = useRouter();
   const [page, setPage] = React.useState<Page<Owner> | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [credential, setCredential] = React.useState<Credential | null>(null);
   const [overdueTotal, setOverdueTotal] = React.useState<number | null>(null);
+  // undefined = still loading, null = unavailable (endpoint 404s / bad shape).
+  const [stats, setStats] = React.useState<PlatformStats | null | undefined>(
+    undefined,
+  );
   const {
     requests,
     error: upgradesError,
@@ -119,6 +152,8 @@ export function OwnersDashboard() {
   }, [load]);
 
   // The overdue stat is account-wide, not page-scoped — load it separately.
+  // (/admin/stats has no owners-past-paid-through counter — its overdueBills
+  // figure is about tenant bills — so this card keeps its own endpoint.)
   const reloadOverdue = React.useCallback(async () => {
     try {
       const res = await fetch("/api/owners/overdue");
@@ -129,9 +164,17 @@ export function OwnersDashboard() {
     }
   }, []);
 
+  // Platform-wide counters. A miss (endpoint not deployed, error) resolves to
+  // null and the KPI cards fall back to the per-list numbers.
+  const reloadStats = React.useCallback(async () => {
+    const res = await clientFetch<PlatformStats>("/api/stats");
+    setStats(res.ok ? parsePlatformStats(res.data) : null);
+  }, []);
+
   React.useEffect(() => {
     void reloadOverdue();
-  }, [reloadOverdue]);
+    void reloadStats();
+  }, [reloadOverdue, reloadStats]);
 
   // Debounce the search box; reset to page 1 whenever the term changes.
   React.useEffect(() => {
@@ -145,7 +188,14 @@ export function OwnersDashboard() {
   function reload() {
     void load();
     void reloadOverdue();
+    void reloadStats();
   }
+
+  // Marking a request handled must refresh the stats-backed pending count too,
+  // or the KPI card would go stale next to the freshly-shrunk queue.
+  const reloadUpgrades = React.useCallback(async () => {
+    await Promise.all([reloadRequests(), reloadStats()]);
+  }, [reloadRequests, reloadStats]);
 
   const refineActive = status !== "all" || tier !== "all";
   const filtersActive = search !== "" || refineActive;
@@ -206,12 +256,17 @@ export function OwnersDashboard() {
 
       <section id="overview" className="scroll-mt-20">
         <StatCards
-          total={total}
+          total={stats?.owners ?? total}
           overdue={overdueTotal}
-          pendingUpgrades={requests?.length ?? null}
+          pendingUpgrades={
+            stats ? stats.pendingUpgradeRequests : (requests?.length ?? null)
+          }
+          stats={stats}
           loading={page === null && error === null}
           error={error !== null}
-          upgradesError={upgradesError !== null}
+          // With stats available the pending count doesn't depend on the
+          // upgrade-requests list, so its failure only concerns the panel.
+          upgradesError={upgradesError !== null && !stats}
           onRetry={reload}
         />
       </section>
@@ -220,7 +275,7 @@ export function OwnersDashboard() {
         <UpgradeRequestsPanel
           requests={requests}
           error={upgradesError}
-          reload={reloadRequests}
+          reload={reloadUpgrades}
         />
       </section>
 

@@ -3,10 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/tickets_providers.dart';
+import '../domain/models.dart';
 import 'widgets/ticket_widgets.dart';
+
+/// Client-side search over the loaded owner tickets: matches the ticket title
+/// or the reporting tenant's name. Combines with the Active/Resolved segment
+/// (whose counts stay unfiltered — they describe the whole queue).
+List<Ticket> filterOwnerTickets(List<Ticket> tickets, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return tickets;
+  return [
+    for (final ticket in tickets)
+      if (ticket.title.toLowerCase().contains(q) ||
+          (ticket.tenantName?.toLowerCase().contains(q) ?? false))
+        ticket,
+  ];
+}
 
 enum _Filter { active, resolved }
 
@@ -21,6 +37,14 @@ class OwnerTicketsScreen extends ConsumerStatefulWidget {
 
 class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
   _Filter _filter = _Filter.active;
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +62,11 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
       ),
       body: Column(
         children: [
+          SearchField(
+            controller: _search,
+            hint: 'Search by title or tenant',
+            onChanged: (value) => setState(() => _query = value),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: SegmentedButton<_Filter>(
@@ -94,11 +123,24 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                           ),
                   );
                 }
+                final filtered = filterOwnerTickets(rows, _query);
+                if (filtered.isEmpty) {
+                  // "No results for the query" — distinct from the segment
+                  // being empty, which the branch above covers.
+                  return RefreshableEmpty(
+                    onRefresh: () => ref.refresh(ownerTicketsProvider.future),
+                    child: const EmptyStateView(
+                      icon: Icons.search_off_outlined,
+                      title: 'No matches',
+                      message: 'No tickets match your search.',
+                    ),
+                  );
+                }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                   child: ListView(
                     children: [
-                      for (final ticket in rows)
+                      for (final ticket in filtered)
                         TicketRow(
                           ticket: ticket,
                           showTenant: true,

@@ -15,6 +15,20 @@ const _tenant = AuthUser(
   email: 't@x.com',
   name: 'Tina',
 );
+const _ownerTempPassword = AuthUser(
+  id: 'u1',
+  role: UserRole.owner,
+  email: 'o@x.com',
+  name: 'Owen',
+  mustChangePassword: true,
+);
+const _tenantTempPassword = AuthUser(
+  id: 'u2',
+  role: UserRole.tenant,
+  email: 't@x.com',
+  name: 'Tina',
+  mustChangePassword: true,
+);
 
 const _loading = AsyncLoading<AuthUser?>();
 final _restoreFailed =
@@ -22,6 +36,8 @@ final _restoreFailed =
 const _signedOut = AsyncData<AuthUser?>(null);
 const _ownerIn = AsyncData<AuthUser?>(_owner);
 const _tenantIn = AsyncData<AuthUser?>(_tenant);
+const _ownerTempIn = AsyncData<AuthUser?>(_ownerTempPassword);
+const _tenantTempIn = AsyncData<AuthUser?>(_tenantTempPassword);
 
 String? _go(AsyncValue<AuthUser?> auth, String location) =>
     authRedirect(auth: auth, location: location);
@@ -90,6 +106,30 @@ void main() {
       expect(_go(_tenantIn, '/t/bills'), isNull);
       expect(_go(_ownerIn, '/profile/change-password'), isNull);
       expect(_go(_tenantIn, '/profile/change-password'), isNull);
+    });
+  });
+
+  group('authRedirect: signed in with an admin-issued temporary password', () {
+    test('everything funnels to /profile/change-password — no shell entry',
+        () {
+      expect(_go(_ownerTempIn, '/splash'), '/profile/change-password');
+      expect(_go(_ownerTempIn, '/login'), '/profile/change-password');
+      expect(_go(_ownerTempIn, '/o/dashboard'), '/profile/change-password');
+      expect(_go(_ownerTempIn, '/o/payments'), '/profile/change-password');
+      expect(_go(_ownerTempIn, '/notifications'), '/profile/change-password');
+      expect(_go(_tenantTempIn, '/splash'), '/profile/change-password');
+      expect(_go(_tenantTempIn, '/t/home'), '/profile/change-password');
+      expect(_go(_tenantTempIn, '/profile/edit'), '/profile/change-password');
+    });
+
+    test('the change-password screen itself stays put', () {
+      expect(_go(_ownerTempIn, '/profile/change-password'), isNull);
+      expect(_go(_tenantTempIn, '/profile/change-password'), isNull);
+    });
+
+    test('signing out mid-flow still lands on /login (flag never traps a '
+        'signed-out user)', () {
+      expect(_go(_signedOut, '/profile/change-password'), '/login');
     });
   });
 }

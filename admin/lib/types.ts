@@ -30,6 +30,21 @@ export type UpgradeRequest = {
   owner: { id: string; name: string; email: string; tier: Tier };
 };
 
+/**
+ * Platform-wide counters from GET /admin/stats. The endpoint may not be
+ * deployed yet — consumers must tolerate a 404 and fall back to the older
+ * per-list computations.
+ */
+export type PlatformStats = {
+  owners: number;
+  houses: number;
+  tenants: number;
+  activeTenancies: number;
+  unpaidBills: number;
+  overdueBills: number;
+  pendingUpgradeRequests: number;
+};
+
 export type WaitlistStatusFilter = "PENDING" | "HANDLED" | "ALL";
 
 /** A marketing-site access request (waitlist lead). PENDING ⇔ handledAt null. */

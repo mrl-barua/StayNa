@@ -9,6 +9,7 @@ import {
   ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
+  LogoutDto,
   RefreshDto,
   RegisterDto,
   ResetPasswordDto,
@@ -80,9 +81,12 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke all refresh tokens for the current user' })
-  async logout(@CurrentUser() user: AuthUser) {
-    await this.authService.logout(user.id);
+  @ApiOperation({
+    summary:
+      'Log out: revoke one session (refreshToken in body) or all (empty body)',
+  })
+  async logout(@CurrentUser() user: AuthUser, @Body() dto: LogoutDto) {
+    await this.authService.logout(user.id, dto.refreshToken);
   }
 
   @Get('me')

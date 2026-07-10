@@ -56,19 +56,73 @@ describe('NotificationsService.create()', () => {
 });
 
 describe('NotificationsService.registerDevice()', () => {
-  it('upserts the device token to the current user', async () => {
-    const prisma = {
-      deviceToken: { upsert: jest.fn().mockResolvedValue({}) },
+  function devicePrisma(existing: { id: string; userId: string } | null) {
+    return {
+      deviceToken: {
+        findUnique: jest.fn().mockResolvedValue(existing),
+        deleteMany: jest.fn().mockResolvedValue({ count: existing ? 1 : 0 }),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
     };
+  }
+
+  it('registers a brand-new token without touching any other row', async () => {
+    const prisma = devicePrisma(null);
     const svc = await buildService(prisma);
 
     const result = await svc.registerDevice(USER_ID, 'tok-123', 'android');
 
+    expect(prisma.deviceToken.deleteMany).not.toHaveBeenCalled();
     expect(prisma.deviceToken.upsert).toHaveBeenCalledWith({
       where: { token: 'tok-123' },
       create: { userId: USER_ID, token: 'tok-123', platform: 'android' },
       update: { userId: USER_ID, platform: 'android' },
     });
+    expect(result).toEqual({ registered: true });
+  });
+
+  it('is idempotent for the same user: re-registering just refreshes the row', async () => {
+    const prisma = devicePrisma({ id: 'dt-1', userId: USER_ID });
+    const svc = await buildService(prisma);
+
+    const result = await svc.registerDevice(USER_ID, 'tok-123', 'android');
+
+    // Same owner → no handoff delete; the upsert refreshes platform in place.
+    expect(prisma.deviceToken.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.deviceToken.upsert).toHaveBeenCalledWith({
+      where: { token: 'tok-123' },
+      create: { userId: USER_ID, token: 'tok-123', platform: 'android' },
+      update: { userId: USER_ID, platform: 'android' },
+    });
+    expect(result).toEqual({ registered: true });
+  });
+
+  it("handoff (shared device / hijack attempt): another user's row is DELETED and a fresh one created for the caller", async () => {
+    // Covers both the legitimate case (user A logged out, user B logs in on
+    // the same device — FCM keeps the token) and the hijack case (a leaked
+    // token string): either way the old registration is dropped outright so
+    // no stale row keeps routing pushes to the previous owner, and the
+    // attacker gains nothing beyond registering the token to *themselves*.
+    const prisma = devicePrisma({ id: 'dt-1', userId: 'user-A' });
+    const svc = await buildService(prisma);
+
+    const result = await svc.registerDevice(USER_ID, 'tok-123', 'android');
+
+    expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
+      where: { token: 'tok-123' },
+    });
+    // The fresh row is created (upsert lands on its create branch after the
+    // delete) for the caller — never a silent cross-user re-point.
+    expect(prisma.deviceToken.upsert).toHaveBeenCalledWith({
+      where: { token: 'tok-123' },
+      create: { userId: USER_ID, token: 'tok-123', platform: 'android' },
+      update: { userId: USER_ID, platform: 'android' },
+    });
+    // The delete strictly precedes the re-create.
+    const deleteOrder =
+      prisma.deviceToken.deleteMany.mock.invocationCallOrder[0];
+    const upsertOrder = prisma.deviceToken.upsert.mock.invocationCallOrder[0];
+    expect(deleteOrder).toBeLessThan(upsertOrder);
     expect(result).toEqual({ registered: true });
   });
 });

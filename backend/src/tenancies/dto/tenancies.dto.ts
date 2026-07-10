@@ -2,12 +2,14 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -107,4 +109,34 @@ export class ListTenanciesQueryDto {
   @IsOptional()
   @IsEnum(TenancyStatus)
   status?: TenancyStatus;
+
+  @ApiProperty({
+    required: false,
+    example: 'Juan',
+    description: 'Case-insensitive tenant-name search (substring match).',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  q?: string;
+}
+
+/** Invite lifecycle buckets — derived, never stored (mirrors bill status). */
+export const INVITE_STATUSES = ['active', 'used', 'expired'] as const;
+export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+export class ListInvitesQueryDto {
+  @ApiProperty({ required: false, enum: INVITE_STATUSES })
+  @IsOptional()
+  @IsIn(INVITE_STATUSES)
+  status?: InviteStatus;
+
+  @ApiProperty({
+    required: false,
+    description: "Only invites in this house (scoped to the caller's houses).",
+  })
+  @IsOptional()
+  @IsUUID()
+  houseId?: string;
 }

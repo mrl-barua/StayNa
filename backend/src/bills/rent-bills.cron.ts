@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Bill, BillType, Prisma, TenancyStatus } from '@prisma/client';
+import { withCronLock } from '../common/cron-lock';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -87,8 +88,13 @@ export class RentBillsCron implements OnApplicationBootstrap {
     });
   }
 
+  // Advisory-locked: with several API instances exactly one runs, the rest skip.
   @Cron('0 2 * * *', { timeZone: 'Asia/Manila' })
   async generateRentBills() {
+    await withCronLock(this.prisma, 'rent-bills', () => this.runGeneration());
+  }
+
+  private async runGeneration() {
     const today = manilaToday();
     const tenancies = await this.prisma.tenancy.findMany({
       where: { status: { not: TenancyStatus.ARCHIVED } },

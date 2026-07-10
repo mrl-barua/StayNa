@@ -15,6 +15,7 @@
 > **Done:** §1 *Fix* — every item EXCEPT the invite-registration race (auth module, wave 2) and a full upload-GC job (cheap orphan fixes landed); plus `GET /payments/:id`, typed `UPGRADE_REQUESTED` + admin notification access, DTO MaxLength for non-auth modules. §2 *Fix* — all items; plus portrait lock, minSdk 23, brand hygiene, unknown-route screen, badge fix, release URL fail-fast, and (from the interrupted wave 2) **house edit wiring** and **client-side search** on rooms/owner-bills. §3 — all *Fix* items, the security batch (Next 14.2.35, headers, noindex, origin check, XFF, logout revocation, prod hard-fail), owner-detail actions, edit-owner dialog, audit Who column, shared `clientFetch`, README. §4 — all *Fix* items, robots/sitemap/JSON-LD/404/download/manifest, waitlist rate-limit + caps, AA contrast pass, brand-hex centralization, feature copy, link/menu mechanics, Reveal-in-view, Vercel Analytics. §5 — CI is now **blocking** (add branch protection on GitHub).
 > **Wave 2 — COMPLETED after the limit reset (2026-07-06, committed `4dbab68` + `ca474d2`; backend 414 tests / 36 suites, app analyze clean + 139 tests):** all §1 *Security* items (helmet, magic-byte upload sniffing, JwtAuthGuard active check, boot config validation, Swagger gating + DEPLOY.md, per-email login throttle, invite race → 409, dummy-hash compare, auth DTO caps, waitlist create-if-absent, seed prod guard) plus graceful shutdown, Prisma P2002/P2025 → 409/404 mapping, FK indexes (migration `20260705020000`), compose log rotation, Caddy HSTS/nosniff/Referrer-Policy; the full admin backend contract (owners status/tier/sort filters, `PATCH /admin/owners/:id`, CREATE_OWNER/UPDATE_OWNER audit + actor payload — the shipped admin UI is now fully functional); and the entire §2 app UX/quality pass (refreshable empty states ×14 screens, ErrorBanner sweep ×11 forms, notification-dismiss confirm, chart tooltips + y-axis, TextStyle cleanup, success snackbars, non-blocking logout, formatPeso 0-or-2 decimals, autovalidate, AuthImage cacheWidth, profile About/Help/Terms/Privacy rows, branded native splash, dead-code removal, DashboardScreen relocation, shared section widgets, findById via `GET /payments/:id`). **Known limitation:** `custom_lint` is enabled but its CLI crashes on this toolchain (riverpod_lint 2.x caps analyzer at ^7.0.0, which can't parse Dart 3.12 dot-shorthand AST in sentry_flutter) — zero riverpod-lint findings means *tool inoperable*, not clean; revisit with the Riverpod 3 migration. **Operator follow-ups:** `npx prisma migrate deploy` (three unapplied migrations: `20260705000000`, `20260705010000`, `20260705020000`), Android release keystore, GitHub branch protection for the now-blocking CI, enable Vercel Web Analytics.
 > **Deliberately deferred (need your decision/resources):** teal rebrand (§0), onboarding coach-marks/FAQ, FCM app integration (Firebase project), pagination overhaul, i18n groundwork, email verification, recurring billing, deposit settlement, account deletion, analytics-account enablement, social proof + Messenger/Viber links, launcher-icon regeneration, §6 roadmap.
+> **Wave 3 — 2026-07-10 (five parallel agents, uncommitted working tree):** backend `mustChangePassword` rotation + forced-change flow in the app, per-device logout, FCM device-handoff guard (+10/min throttle), `GET /admin/stats`, admin invite lookup/void, money-path audit logging (accept/reject/void/rent-edit/archive, in-transaction), `ReminderLog` dedup table (+backfill migration), maintenance/retention cron, advisory-lock wrapping on all crons, bills `from`/`to`/`houseId` + tenancies `q` filters, owner invite list/revoke; app search on owner tickets/notifications/pending payments + BrandController/lifecycle/form tests; admin change-password UI, Pending/Handled toggle, stats KPIs, 12 h session cap + prod `__Host-` cookies, Inter via `next/font`, favicon; web 2 KB favicon, OG brand fonts, README rewrite. **Verified:** backend build + **468 jest tests / 39 suites** (was 414/36); app analyze clean + **162 tests** (was 139); admin lint+build; web lint+build (runtime-checked OG/icon). **Operator follow-ups:** two new migrations to apply (`20260710000000_user_must_change_password`, `20260710010000_reminder_log`) via `npx prisma migrate deploy`; admin deploy logs existing sessions out once (new cookie names).
 
 - [ ] **[HIGH] Decide + land the teal rebrand.** ~~Rescue the stash~~ ✅ rescued 2026-07-05: the 2026-06-14 refresh (44 files) now lives on branch `stash-rescue/teal-brand-refresh-2026-06-14` (stash itself also kept). Its base is ~100 commits behind — relanding will conflict (`DESIGN.md` rewritten 2026-06-22; `app_theme.dart`, `login_screen.dart`, `pubspec.yaml` diverged). **Still to do:** decide teal `#0D9488` as default vs keep blue `#0095F6` (per-owner branding presets shipped meanwhile; teal exists as custom swatch `#0E7C6B` in `app_palettes.dart`). If teal wins: amend `design-system/MASTER.md` first (docs-first rule), then land app → admin → landing.
 - [x] **[HIGH] Local toolchain drift** — ✅ Fixed 2026-07-05: laptop Flutter upgraded to the CI-pinned **3.44.0 / Dart 3.12** (tag checkout + cache re-bootstrap); `flutter pub get`, `analyze` (0 issues) and the full test suite pass with zero repo churn. `DESIGN.md` §Toolchain pins updated.
@@ -58,31 +59,31 @@
 - [ ] **[LOW]** Government ID numbers + permanent addresses stored plaintext and readable by any owner the user *ever* rented from (per-tenancy scoping, not current-tenancy). Consider encryption-at-rest and active-tenancy-only. `prisma/schema.prisma:77-79`, `tenancies/tenancies.service.ts:127-140`
 - [x] **[LOW]** ~~CSV formula injection~~ ✅ 2026-07-05: `csvSafe()` prefixes `=`/`+`/`-`/`@` cells (house + tenant names).
 - [x] **[LOW]** ~~Login timing oracle~~ ✅ 2026-07-06: dummy bcrypt compare for unknown emails; identical error.
-- [ ] **[LOW]** `POST /notifications/devices` re-points any known FCM token to the caller — hijack/DoS of push routing if a token leaks. `notifications/notifications.service.ts:45-52`
+- [x] **[LOW]** ~~`POST /notifications/devices` re-points any known FCM token~~ ✅ 2026-07-10: device-handoff semantics (other-user row deleted, fresh row for caller) + `@Throttle` 10/min on the endpoint; idempotent for the same user.
 - [x] **[LOW]** ~~`prisma/seed.ts` no production guard~~ ✅ 2026-07-06: throws when `NODE_ENV === 'production'`.
 - [x] **[LOW]** ~~Free-text fields lack `@MaxLength`~~ ✅ 2026-07-05/06: caps swept across bills/payments/tickets/tenancies/rooms/houses/guests (wave 1) and auth DTOs (wave 2).
 - [x] **[LOW]** ~~Waitlist upsert overwrites leads~~ ✅ 2026-07-06: create-if-absent; existing email → success without modifying the stored lead.
 
 ### Add — missing features
 
-- [ ] **[MED]** `mustChangePassword` rotation for admin-issued temp passwords (create-owner / reset-password). `admin/admin.service.ts:87-104,141-157`
+- [x] **[MED]** ~~`mustChangePassword` rotation for admin-issued temp passwords~~ ✅ 2026-07-10: User flag (migration `20260710000000`), set on create-owner/reset-password, cleared on change/reset-password, surfaced in login/`me`; the app funnels flagged users to `/profile/change-password` before the shell (tolerant read — absent key = false).
 - [ ] **[MED]** Email verification at registration (typo'd email = permanent login + broken email fallback). `auth/auth.service.ts`
 - [ ] **[MED]** Pagination on the unpaginated lists: owner-wide bills, tenant bills, tickets (both), tenancies, orders, catalog; notifications hard-cap 100 with no cursor. (Payments + admin lists already paginate — copy that pattern.) `bills/bills.service.ts:53-107`, `tickets/tickets.service.ts:107-125`
 - [ ] **[MED]** Recurring non-rent billing (utility templates / meter readings) — utilities are manual one-off EXTRA bills every month. `bills/bills.service.ts:29-51`
 - [ ] **[MED]** Deposit/advance settlement at move-out (apply to arrears / record refund) — today just a free-text note; `depositHeld`/`advanceHeld` never touch the ledger. `tenancies/tenancies.service.ts:181-199`
-- [ ] **[MED]** Broaden audit logging — ◐ partial 2026-07-06: `CREATE_OWNER`/`UPDATE_OWNER` are now audited and audit rows carry the actor. Money-path actions (payment accept/reject, void, rent edit, archive) still leave no trail. `admin/admin.service.ts`
-- [ ] **[LOW]** Search/filter beyond status enums (tenant-name search, bill date ranges, per-house filter). `*/dto/*`
+- [x] **[MED]** ~~Broaden audit logging~~ ✅ 2026-07-10: money-path actions audited in-transaction with actor — `ACCEPT_PAYMENT`, `REJECT_PAYMENT`, `VOID_BILL`, `UPDATE_RENT` (from/to), `ARCHIVE_TENANCY`, plus `VOID_INVITE_CODE` (admin). Shared `common/audit.ts` helper matches the admin AuditLog shape.
+- [x] **[LOW]** Search/filter beyond status enums — ◐ mostly done 2026-07-10: tenant-name `q` on owner tenancies, `from`/`to` (strict `YYYY-MM-DD`) + `houseId` on `GET /bills/owner`. Still open: `houseId` on owner tickets (one-liner: add to `ListTicketsQueryDto` + `tenancy.room.houseId` in `tickets.service.ts listForOwner`).
 - [ ] **[LOW]** Per-payment receipt artifact (accepted payments produce only a notification; SOA is PRO-gated). `payments/*`
-- [ ] **[LOW]** Invite-code lifecycle: list/revoke endpoints, configurable TTL, cleanup of used/expired codes. `tenancies/tenancies.service.ts:75-94`
+- [x] **[LOW]** Invite-code lifecycle — ◐ mostly done 2026-07-10: owner `GET /tenancies/invites?status=&houseId=` + `DELETE /tenancies/invites/:inviteId` (used → 409, race-safe); admin `GET /admin/invite-codes?code=` + `POST /admin/invite-codes/:id/void` (audited); cleanup via the new maintenance cron. Configurable TTL still open.
 - [ ] **[LOW]** `RoomItem.photoPath` is dead schema — room-inventory photos unimplemented end-to-end. Implement or drop. `prisma/schema.prisma:144-157`
-- [ ] **[LOW]** Per-device logout (`POST /auth/logout` revokes all sessions). `auth/auth.service.ts:122-124`
+- [x] **[LOW]** ~~Per-device logout~~ ✅ 2026-07-10: optional `refreshToken` in the logout body revokes just that session (hashed lookup); no body keeps revoke-all — backward compatible.
 
 ### Improve — quality / perf / ops
 
 - [x] **[MED]** ~~No graceful shutdown~~ ✅ 2026-07-06: `app.enableShutdownHooks()` wired; Prisma disconnect confirmed.
-- [ ] **[MED]** Reminder cron is O(all live bills) daily with a per-bill dedup `findFirst` on an unindexed JSON path — add a `(billId, type)` dedup table or JSONB GIN index. `bills/due-date-reminders.cron.ts:44-92`
-- [ ] **[MED]** "Exactly one API instance" cron constraint is comment-only — add leader election / advisory lock before ever scaling replicas. `docker-compose.prod.yml:66-67`
-- [ ] **[LOW]** Retention jobs for unbounded tables: expired RefreshTokens, used InviteCodes, read Notifications, dead DeviceTokens. `prisma/schema.prisma`
+- [x] **[MED]** ~~Reminder cron dedup~~ ✅ 2026-07-10: `ReminderLog` table with unique `(billId, type)` (migration `20260710010000` incl. backfill from existing reminder notifications — no post-deploy re-sends); insert-first with P2002 tolerance replaces the JSON-path `findFirst`.
+- [x] **[MED]** ~~Cron single-instance constraint comment-only~~ ✅ 2026-07-10: `common/cron-lock.ts` — `withCronLock()` wraps every cron in `pg_try_advisory_xact_lock` (skip-not-block, auto-release); applied to rent-bills, due-date-reminders, and the new maintenance cron.
+- [x] **[LOW]** ~~Retention jobs for unbounded tables~~ ✅ 2026-07-10: daily 04:00 Manila maintenance cron (lock-wrapped) deletes expired RefreshTokens, used/expired InviteCodes past 30 d grace, read Notifications >90 d, DeviceTokens stale >180 d; counts logged. `backend/src/maintenance/`
 - [x] **[LOW]** ~~Missing FK indexes~~ ✅ 2026-07-06: `InviteCode.tenancyId` + `TicketPhoto.ticketId` indexed (migration `20260705020000`, apply with `migrate deploy`).
 - [ ] **[LOW]** Whole-table in-memory aggregation (owner bills + payments, dashboard ~6 sequential queries, admin owner-detail) — move to SQL aggregation as volume grows. `dashboard/dashboard.service.ts:84-109`
 - [x] **[LOW]** ~~Prisma race errors → generic 500s~~ ✅ 2026-07-06: escaped P2002 → 409, P2025 → 404 in the exception filter (envelope unchanged).
@@ -117,7 +118,7 @@
 - [x] **[HIGH]** ~~House editing unreachable~~ ✅ 2026-07-05: HouseDetail shows name/address + Edit action pushing `house/:id/edit`. ◐ House archive still absent (no backend endpoint).
 - [ ] **[HIGH]** Onboarding (coach marks + FAQ) — designed in the onboarding plan, nothing built; no first-run guidance or help surface at all. *(Deliberately deferred — its own build phase.)*
 - [ ] **[MED]** FCM push integration — backend delivery layer already exists (firebase-admin, device-token registry, email fallback, env-gated); the app never registers tokens. Add `firebase_messaging`, permission prompt, token registration, and tap→deep-link handling (the `state.extra` fixes are now in). In-app 60 s poll remains the stopgap. *(Deferred — needs a Firebase project.)*
-- [ ] **[MED]** Search/filter/sort — ◐ partial 2026-07-05: client-side search shipped on the rooms tab and owner bills (`core/widgets/search_field.dart`). Owner tickets, notifications, pending payments still have none.
+- [x] **[MED]** ~~Search/filter/sort~~ ✅ 2026-07-10: client-side search now also on owner tickets (title/tenant, composes with the Active/Resolved segment), notifications (title/body), and pending payments (tenant/amount, comma- and ₱-tolerant); "no matches" empty state distinguished from true empties. Payment history stays server-paginated (no search by design).
 - [ ] **[MED]** Pagination for `myBills` (grows monthly forever), `ownerBills`, both ticket lists, notifications — copy the payment-history cursor implementation. *(Deferred — coordinated backend+app pass.)*
 - [x] **[MED]** ~~Empty states aren't scrollable~~ ✅ 2026-07-06: shared `RefreshableEmpty` applied to 14 screens (incl. arrears + owner bills, beyond the original list).
 - [ ] **[MED]** Localization groundwork: zero l10n infra, hand-rolled plurals, hardcoded English everywhere — at minimum centralize strings for a future Filipino pass. `formats.dart`
@@ -147,7 +148,7 @@
 - [x] **[MED]** ~~`minSdk` implicit 21~~ ✅ 2026-07-05: pinned to 23 explicitly.
 - [x] **[MED]** ~~Release silently targets the emulator URL~~ ✅ 2026-07-05: release builds fail fast with rebuild instructions when `API_BASE_URL` is the emulator default. ◐ Version still `1.0.0+1` and no dev/prod flavors — bump/flavor when cutting a release.
 - [x] **[MED]** ~~riverpod_lint dormant~~ ✅ 2026-07-06: `custom_lint` plugin enabled in `analysis_options.yaml`. ⚠️ The CLI is currently inoperable on this toolchain (riverpod_lint 2.x analyzer cap vs Dart 3.12 AST in sentry_flutter) — zero findings ≠ clean; revisit with Riverpod 3.
-- [ ] **[MED]** Test gaps — ◐ much improved (95 → **139 tests**, suite runnable again; router-redirect table, loadMore, splash, repositories covered): `BrandController`, lifecycle refresher, form-validation flows, and goldens still untested.
+- [ ] **[MED]** Test gaps — ◐ further improved 2026-07-10 (139 → **162 tests**): `BrandController` (6), lifecycle refresher (5), payment form validation incl. comma parsing + overpay warning (6), forced-change-password redirects (+3), auth repository flag parsing (+3). Goldens still untested.
 - [x] **[LOW]** ~~Dead code~~ ✅ 2026-07-06: `cached_network_image` dep removed, dead `ProfilesRepository.updateTenantProfile` deleted, `AppTheme.light()/dark()` replaced by test helpers.
 - [x] **[LOW]** ~~`DashboardScreen` misplaced~~ ✅ 2026-07-06: moved to `features/dashboard/presentation/`.
 - [x] **[LOW]** ~~Copy-pasted section widgets~~ ✅ 2026-07-06: `SectionHint`/`SectionError`/`DetailRow` extracted to `core/widgets/section_widgets.dart`; four screens deduped.
@@ -176,23 +177,23 @@
 - [x] **[MED]** ~~No `X-Forwarded-For`~~ ✅ 2026-07-05: forwarded on every proxied request — and the backend now throttles login per-email anyway (the real lockout fix).
 - [x] **[LOW]** ~~CSRF only `sameSite=lax`~~ ✅ 2026-07-05: same-origin Origin check on all mutating BFF calls as a second layer.
 - [x] **[LOW]** ~~No security headers~~ ✅ 2026-07-05: nosniff, Referrer-Policy, X-Frame-Options DENY + CSP `frame-ancestors 'none'`.
-- [ ] **[LOW]** 30-day rolling refresh for a super-admin console — ◐ `noindex` done 2026-07-05; a shorter absolute/idle session cap and the `__Host-` cookie prefix are still open. `admin/lib/constants.ts`
+- [x] **[LOW]** ~~30-day rolling refresh for a super-admin console~~ ✅ 2026-07-10: 12 h absolute cap (login-stamped marker cookie, enforced in middleware + `apiFetch`; refresh cookie maxAge 12 h doubles as idle cap) + `__Host-` cookie prefix in production (dev stays unprefixed, same gate as `secure`). Deploy note: existing sessions log out once.
 
 ### Add — missing features
 
 - [x] **[MED]** ~~No owner editing~~ ✅ 2026-07-05/06: `PATCH /admin/owners/:id` (phone-clearable, 409 on email conflict, audited) + "Edit details" dialog in the console.
 - [x] **[MED]** ~~Audit log shows no actor~~ ✅ 2026-07-05/06: Who column (actor name/email, tolerant of nulls); `CREATE_OWNER` + `UPDATE_OWNER` actions recorded.
 - [x] **[MED]** ~~Owner detail read-only~~ ✅ 2026-07-05: the row actions (reset/suspend/subscription + edit) are mounted on the detail header too.
-- [ ] **[MED]** Admin account self-service — ◐ partial: `POST /auth/change-password` now works for every role (incl. ADMIN), but the console has no change-password UI and admin management is still CLI-only (`npm run create-admin`).
-- [ ] **[LOW]** Handled upgrade-requests history view (backend supports `?status=HANDLED|ALL`; hook only fetches PENDING). `use-upgrade-requests.ts:17`
-- [ ] **[LOW]** Platform-stats endpoint (houses/tenants/bills totals) — overdue KPI currently downloads every overdue row to `.length` it. `owners-dashboard.tsx:114-122`
-- [ ] **[LOW]** Invite-code lookup/void for support; document the suspend-only (no delete) owner lifecycle.
+- [ ] **[MED]** Admin account self-service — ◐ 2026-07-10: change-password UI shipped (dialog in the shell, BFF re-sets cookies from the returned pair). Admin management is still CLI-only (`npm run create-admin`).
+- [x] **[LOW]** ~~Handled upgrade-requests history view~~ ✅ 2026-07-10: Pending/Handled segmented control, lazy-cached handled history, read-only "Handled" badge; panel stays visible when the queue is empty so the tab is reachable.
+- [x] **[LOW]** ~~Platform-stats endpoint~~ ✅ 2026-07-10: `GET /admin/stats` (one `$transaction` of counts: owners/houses/tenants/activeTenancies/unpaidBills/overdueBills/pendingUpgradeRequests) + admin BFF proxy; dashboard KPIs use it with validated-shape fallback to the old computation. The "Overdue owners" card intentionally keeps `/api/owners/overdue` (stats counts tenant bills, not owners past paid-through).
+- [ ] **[LOW]** Invite-code lookup/void for support — ◐ 2026-07-10: backend endpoints shipped (`GET /admin/invite-codes?code=`, `POST /admin/invite-codes/:id/void`, audited; void = expire-now since the model has no voided column). Console UI for it and the suspend-only lifecycle doc still open.
 
 ### Improve — UX / brand / quality
 
 - [ ] **[MED]** Teal rebrand targets (once §0 decision lands): `--primary`/`--ring` in both `:root` and `.dark` of `admin/app/globals.css` (lines 17, 31, 42, 57), warm neutrals, `admin/public/stayna-logo.png`. Amend `design-system/MASTER.md` first (it still documents `#0095F6` as THE accent).
-- [ ] **[MED]** No web font actually loads — `--font-inter` is referenced but never loaded (silently renders system-ui); load Plus Jakarta Sans via `next/font` when rebranding. `admin/app/globals.css:9-10`, `admin/app/layout.tsx`
-- [ ] **[MED]** No favicon/app icon at all (`public/` has only the logo PNG; metadata declares none). `admin/app/`
+- [x] **[MED]** ~~No web font actually loads~~ ✅ 2026-07-10: Inter loaded via `next/font/google` and wired to `--font-inter`. (Plus Jakarta Sans swap stays gated on the §0 rebrand decision.)
+- [x] **[MED]** ~~No favicon/app icon at all~~ ✅ 2026-07-10: `admin/app/icon.png` (64 px) + `apple-icon.png` (180 px) generated from the existing logo.
 - [x] **[MED]** ~~No shared client fetch helper~~ ✅ 2026-07-05: `admin/lib/client-fetch.ts` unifies fetch/JSON/error extraction + 401 redirect across all dialogs and hooks.
 - [x] **[LOW]** ~~Truncated audit ids~~ ✅ 2026-07-05: copy-full-id button (clipboard + toast, full id in title/aria).
 - [x] **[LOW]** ~~Paid-thru + amber hardcode~~ ✅ 2026-07-05: `formatDate` everywhere; `--warning` token added per MASTER.md and used.
@@ -234,7 +235,7 @@
 - [ ] **[MED]** PH-market contact channel: only `mailto:hello@stayna.app` — add Messenger/Viber (needs real accounts), and confirm that mailbox actually exists before launch. `Footer.tsx`
 - [x] **[LOW]** ~~RA 10173 framing~~ ✅ 2026-07-05: the rewritten privacy policy carries DPA rights + NPC complaint path.
 - [x] **[LOW]** ~~`Reveal` animates on mount~~ ✅ 2026-07-05: in-view animation with a hydration gate so SSR HTML never hides content. ◐ framer-motion kept (dropping it for CSS/IO remains optional).
-- [ ] **[LOW]** 85 KB PNG favicon + Georgia OG font — ◐ `alternates.canonical` and `apple-icon` done 2026-07-05; small favicon exports and loading the brand font in the OG `ImageResponse` are still open (fold into the rebrand's asset regeneration). `web/app/icon.png`, `opengraph-image.tsx`
+- [x] **[LOW]** ~~85 KB PNG favicon + Georgia OG font~~ ✅ 2026-07-10: `icon.png` resized to 48 px / 2 KB (artwork untouched); OG image renders Fraunces 700 + Inter 400 from vendored latin TTFs (runtime-verified); manifest sizes corrected; JSON-LD logo repointed to the full-res apple-icon (schema.org minimum).
 - [x] **[LOW]** ~~Plain `<a>` legal links + unlocked mobile menu~~ ✅ 2026-07-05: `next/link` everywhere; menu locks body scroll and closes on navigation.
 
 ---
@@ -242,7 +243,7 @@
 ## 5) Cross-cutting & process
 
 - [x] **[MED]** ~~CI advisory~~ ✅ 2026-07-05: `continue-on-error` removed on all four surface jobs — red now fails the check set. **Operator: add the checks to `main` branch protection on GitHub.**
-- [ ] **[MED]** Doc reconciliation — ◐ partial: `DESIGN.md` toolchain pins, `admin/README.md`, `app/README.md`, and `DEPLOY.md` (Swagger/NODE_ENV, JWT_REFRESH_SECRET) updated 2026-07-05/06. `web/README.md` and the pre-2026-06-15 spec docs still drift from shipped behavior.
+- [ ] **[MED]** Doc reconciliation — ◐ 2026-07-10: `web/README.md` rewritten with every claim verified against code (routes, waitlist pipeline order, env vars, JSON-LD, analytics). Only the pre-2026-06-15 spec docs still drift from shipped behavior.
 - [ ] **[LOW]** Automated Play internal-track builds (versioned, signed) — signing config now exists; needs the keystore + a CI job.
 - [ ] **[LOW]** Memory/runbook hygiene: `DR-RUNBOOK.md` restore drill should be exercised on a schedule (backup automation itself is done).
 
@@ -261,6 +262,33 @@
 - [ ] Self-serve owner signup + payment gateway (GCash/card) + subscription automation (proration, dunning, receipts).
 - [ ] i18n (English + Filipino) building on the string-centralization item in §2.
 - [ ] Web owner portal / public API / tenant self-declared guests.
+
+---
+
+## 7) Feature requests — 2026-07-10 (owner input, not yet triaged/specced)
+
+### Subscription & monetization
+
+- [ ] **Downgrade plan option** — let a subscriber move to a lower tier (today only upgrades exist via `UPGRADE_REQUESTED`). Needs the over-cap handling from §6 ("auto-lock on downgrade") to land with it.
+- [ ] **Unsubscribe option** — explicit cancel-subscription flow (stop renewal, drop to free tier at period end), with clear in-app messaging about what gets locked.
+- [ ] **Free-tier upgrade redirect** — from the free tier, "Upgrade" and plan-options actions should redirect to the website (pricing/upgrade page) instead of only raising an in-app request. Keeps payment off-app (Play Store policy-friendly for offline ₱ tiers).
+- [ ] **Play Store support + payment template** — whatever is needed for Play Store distribution/compliance around payments: support contact surface, and a documented payment template/flow for subscriptions (relates to §2 account-deletion requirement and the §5 Play internal-track item).
+
+### Billing & payments
+
+- [ ] **Owner-configured utility bills** — owner can set up bills independent from house/rent payment (e.g., electricity and water), ideally as recurring templates or meter readings. *Overlaps §1 Add "Recurring non-rent billing" — treat this as the confirmed demand for that item.*
+- [ ] **Payment terms between tenant and owner** — record agreed terms per tenancy (due day, grace period, late rules, accepted methods) and surface them to both sides; bills/reminders should respect them.
+
+### Tenancy operations
+
+- [ ] **Tenant room transfer** — allow moving a tenant between rooms (e.g., tenant requests 2A → 2B), with the billing prorated/adjusted by usage and transfer date. Needs a defined ledger treatment (close-out partial bill on the old room, prorated bill on the new one) so history stays clean.
+- [ ] **House rules & policies** — owner can define house rules/"laws" per house; tenants can view them (and possibly acknowledge them at move-in).
+- [ ] **Visitor pass** — tenant requests a visitor pass; owner approves/denies. Distinct from the existing paid GUEST tenancy flow — this is short-stay visit permission (name, date/duration, status).
+
+### UI / branding
+
+- [ ] **Buttons must look clickable** — pass over the app so interactive elements are visually distinguishable (elevation/fill/borders on primary actions, consistent tap affordances).
+- [ ] **Design system / branding — the app is too plain** — invest in a real visual identity across the app (not just color tokens): typography scale, spacing rhythm, iconography, illustration/empty-state art, component styling. *Feeds directly into the §0 teal-rebrand decision and `design-system/MASTER.md` — decide the brand first, then execute here.*
 
 ---
 

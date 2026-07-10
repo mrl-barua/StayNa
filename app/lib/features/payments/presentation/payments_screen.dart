@@ -6,11 +6,32 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../bills/presentation/widgets/badges.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/payments_providers.dart';
 import '../domain/models.dart';
+
+/// Client-side search over the pending review queue: matches the paying
+/// tenant's name or the submitted amount. The amount match is typed-text
+/// tolerant (commas and the peso sign are ignored, e.g. "₱1,500" finds
+/// 1500.00). History is server-paginated, so search stays pending-only.
+List<PaymentReview> filterPendingPayments(
+  List<PaymentReview> payments,
+  String query,
+) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return payments;
+  final amountQuery = q.replaceAll(',', '').replaceAll('₱', '');
+  return [
+    for (final payment in payments)
+      if (payment.tenantName.toLowerCase().contains(q) ||
+          (amountQuery.isNotEmpty &&
+              payment.amount.toStringAsFixed(2).contains(amountQuery)))
+        payment,
+  ];
+}
 
 enum _Filter { pending, history }
 
@@ -57,11 +78,25 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 }
 
 /// Pending tab: a single server-filtered page (`status=PENDING`).
-class _PendingList extends ConsumerWidget {
+class _PendingList extends ConsumerStatefulWidget {
   const _PendingList();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PendingList> createState() => _PendingListState();
+}
+
+class _PendingListState extends ConsumerState<_PendingList> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final payments = ref.watch(pendingPaymentsProvider);
     return payments.when(
       loading: () => const SkeletonList(),
@@ -81,14 +116,38 @@ class _PendingList extends ConsumerWidget {
             ),
           );
         }
-        return RefreshIndicator(
-          onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
-          child: ListView(
-            children: [
-              for (final payment in rows) _PaymentRow(payment: payment),
-              const SizedBox(height: 24),
-            ],
-          ),
+        final filtered = filterPendingPayments(rows, _query);
+        return Column(
+          children: [
+            SearchField(
+              controller: _search,
+              hint: 'Search by tenant or amount',
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                  ? RefreshableEmpty(
+                      onRefresh: () =>
+                          ref.refresh(pendingPaymentsProvider.future),
+                      child: const EmptyStateView(
+                        icon: Icons.search_off_outlined,
+                        title: 'No matches',
+                        message: 'No pending payments match your search.',
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () =>
+                          ref.refresh(pendingPaymentsProvider.future),
+                      child: ListView(
+                        children: [
+                          for (final payment in filtered)
+                            _PaymentRow(payment: payment),
+                          const SizedBox(height: 24),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
         );
       },
     );

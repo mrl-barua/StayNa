@@ -35,6 +35,7 @@ class FakeBillsRepository implements BillsRepository {
   ({String tenancyId, String description, double amount, DateTime dueDate})?
       createChargeCall;
   ({String billId, String reason})? voidBillCall;
+  ({String billId, double amount})? submitPaymentCall;
 
   /// Number of times [createCharge] has been invoked. Useful for asserting
   /// re-entry guards prevent duplicate submissions.
@@ -91,5 +92,8 @@ class FakeBillsRepository implements BillsRepository {
     String billId, {
     required double amount,
     required XFile proof,
-  }) async {}
+  }) async {
+    if (error != null) throw error!;
+    submitPaymentCall = (billId: billId, amount: amount);
+  }
 }

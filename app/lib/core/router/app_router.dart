@@ -122,6 +122,16 @@ String? authRedirect({
   final user = auth.valueOrNull;
   if (user == null) return onAuthScreen ? null : '/login';
 
+  // Admin-issued temporary password: hold the user on the change-password
+  // screen until they set their own. Runs before the shell/home routing so no
+  // tab is reachable with a temp password; the flag clears with the fresh
+  // session a successful change returns.
+  if (user.mustChangePassword) {
+    return location == '/profile/change-password'
+        ? null
+        : '/profile/change-password';
+  }
+
   final home = user.role == UserRole.owner ? '/o/dashboard' : '/t/home';
   if (onAuthScreen || location == '/splash') return home;
   if (user.role == UserRole.owner && location.startsWith('/t/')) {

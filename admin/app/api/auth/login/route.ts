@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearSession, loginToApi, setSession } from "@/lib/api";
+import { clearSession, loginToApi, startSession } from "@/lib/api";
 
 export async function POST(req: NextRequest) {
   let body: { email?: string; password?: string };
@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
   if (!payload.accessToken || !payload.refreshToken) {
     return NextResponse.json({ message: "Login failed" }, { status: 502 });
   }
-  // Only now — after the role check — establish the session cookies.
-  setSession(payload.accessToken, payload.refreshToken);
+  // Only now — after the role check — establish the session cookies (and the
+  // session-start marker the absolute cap is measured from).
+  startSession(payload.accessToken, payload.refreshToken);
   return NextResponse.json({ ok: true });
 }

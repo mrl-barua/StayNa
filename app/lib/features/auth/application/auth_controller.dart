@@ -79,6 +79,14 @@ class AuthController extends _$AuthController {
     ref.invalidate(authImageBytesProvider);
   }
 
+  /// Applies the fresh user a successful password change returns (the server
+  /// answers with a login-shaped payload), so the forced change-password
+  /// redirect (`mustChangePassword`) releases without an extra /auth/me
+  /// round-trip.
+  void applyPasswordChanged(AuthUser user) {
+    state = AsyncData(user);
+  }
+
   /// Re-fetches /auth/me so UI bound to the current user (name, phone,
   /// avatar) updates after a self-service profile edit.
   Future<void> refreshUser() async {

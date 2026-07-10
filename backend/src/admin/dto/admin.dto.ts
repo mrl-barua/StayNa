@@ -204,6 +204,18 @@ export class ListWaitlistQueryDto {
   limit?: number;
 }
 
+/**
+ * Support lookup of one invite code by its literal code string. Normalization
+ * (trim + upper-case) happens in the service, same as registration.
+ */
+export class LookupInviteCodeQueryDto {
+  @ApiProperty({ example: 'AB12CD34', maxLength: 64 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  code: string;
+}
+
 /** Pagination + optional target filter for the audit log (newest first). */
 export class ListAuditLogsQueryDto {
   @ApiPropertyOptional({

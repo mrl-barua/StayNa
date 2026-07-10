@@ -61,6 +61,34 @@ export const AuditAction = {
   RESET_PASSWORD: 'RESET_PASSWORD',
   HANDLE_UPGRADE_REQUEST: 'HANDLE_UPGRADE_REQUEST',
   HANDLE_WAITLIST_LEAD: 'HANDLE_WAITLIST_LEAD',
+  VOID_INVITE_CODE: 'VOID_INVITE_CODE',
+} as const;
+
+/**
+ * Support-facing status of an invite code, derived (never stored): USED once
+ * consumed by a registration, EXPIRED past `expiresAt` (voiding sets
+ * `expiresAt` to now, so a voided code reads EXPIRED), ACTIVE otherwise.
+ */
+export type InviteCodeStatus = 'ACTIVE' | 'USED' | 'EXPIRED';
+
+/** Tenancy/house/owner context shown alongside an invite-code lookup. */
+const INVITE_CODE_TENANCY_SELECT = {
+  id: true,
+  tenantName: true,
+  status: true,
+  room: {
+    select: {
+      id: true,
+      name: true,
+      house: {
+        select: {
+          id: true,
+          name: true,
+          owner: { select: { id: true, name: true, email: true } },
+        },
+      },
+    },
+  },
 } as const;
 
 const ZERO = new Prisma.Decimal(0);
@@ -116,6 +144,9 @@ export class AdminService {
         name: dto.name,
         phone: dto.phone,
         passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        // Admin-issued temp password: the owner must rotate it on first login
+        // (cleared by POST /auth/change-password).
+        mustChangePassword: true,
       },
       select: OWNER_SELECT,
     });
@@ -224,7 +255,11 @@ export class AdminService {
     const temporaryPassword = generateTempPassword();
     await this.prisma.user.update({
       where: { id: owner.id },
-      data: { passwordHash: await bcrypt.hash(temporaryPassword, 10) },
+      data: {
+        passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        // Same temp-password contract as createOwner: rotate on next login.
+        mustChangePassword: true,
+      },
     });
     // Invalidate existing sessions so the old password truly stops working.
     await this.prisma.refreshToken.deleteMany({ where: { userId: owner.id } });
@@ -427,6 +462,112 @@ export class AdminService {
       actor: actorById.get(log.actorId) ?? null,
     }));
     return { data, total, page, limit };
+  }
+
+  /**
+   * Platform-wide KPI counts for the admin console dashboard, aggregated in
+   * SQL (one `count` per figure — no rows are downloaded just to be counted).
+   * Bill figures cover LIVE bills only (voided excluded); "unpaid" means no
+   * ACCEPTED payment at all (partially-paid bills are not counted), and
+   * "overdue" narrows that to bills strictly past the Manila calendar date —
+   * same on-the-due-date-is-not-overdue rule as the derived bill status.
+   */
+  async getStats() {
+    const today = manilaToday();
+    const unpaidWhere: Prisma.BillWhereInput = {
+      voidedAt: null,
+      payments: { none: { status: PaymentStatus.ACCEPTED } },
+    };
+    const [
+      owners,
+      houses,
+      tenants,
+      activeTenancies,
+      unpaidBills,
+      overdueBills,
+      pendingUpgradeRequests,
+    ] = await this.prisma.$transaction([
+      this.prisma.user.count({ where: { role: Role.OWNER } }),
+      this.prisma.boardingHouse.count(),
+      this.prisma.user.count({ where: { role: Role.TENANT } }),
+      this.prisma.tenancy.count({ where: { status: TenancyStatus.ACTIVE } }),
+      this.prisma.bill.count({ where: unpaidWhere }),
+      this.prisma.bill.count({
+        where: { ...unpaidWhere, dueDate: { lt: today } },
+      }),
+      this.prisma.upgradeRequest.count({
+        where: { status: UpgradeRequestStatus.PENDING },
+      }),
+    ]);
+    return {
+      owners,
+      houses,
+      tenants,
+      activeTenancies,
+      unpaidBills,
+      overdueBills,
+      pendingUpgradeRequests,
+    };
+  }
+
+  /**
+   * Support lookup of an invite code by its literal code (normalized the same
+   * way registration normalizes it: trimmed + upper-cased). Returns the code
+   * row with a derived status plus its tenancy → room → house → owner context
+   * so support can see exactly what the code unlocks.
+   */
+  async lookupInviteCode(code: string) {
+    const invite = await this.prisma.inviteCode.findUnique({
+      where: { code: code.trim().toUpperCase() },
+      include: { tenancy: { select: INVITE_CODE_TENANCY_SELECT } },
+    });
+    if (!invite) throw new NotFoundException('Invite code not found');
+    return { ...invite, status: this.inviteCodeStatus(invite) };
+  }
+
+  /**
+   * Void an unused invite code (support action, e.g. sent to the wrong
+   * person). Implemented as expiring it now — registration already rejects
+   * expired codes, and the row is kept for audit. A used code can't be voided
+   * (409): the tenancy is already bound to a real account. The expiry write is
+   * conditional on `usedAt: null` so a registration racing this call can't be
+   * yanked out from under the winner.
+   */
+  async voidInviteCode(id: string, actorId: string) {
+    const invite = await this.prisma.inviteCode.findUnique({
+      where: { id },
+      select: { id: true, code: true, usedAt: true, tenancyId: true },
+    });
+    if (!invite) throw new NotFoundException('Invite code not found');
+    if (invite.usedAt) {
+      throw new ConflictException('Invite code has already been used');
+    }
+    const now = new Date();
+    const voided = await this.prisma.inviteCode.updateMany({
+      where: { id, usedAt: null },
+      data: { expiresAt: now },
+    });
+    if (voided.count === 0) {
+      // Lost the race against a registration consuming the code.
+      throw new ConflictException('Invite code has already been used');
+    }
+    await this.recordAudit(
+      actorId,
+      AuditAction.VOID_INVITE_CODE,
+      'InviteCode',
+      id,
+      { code: invite.code, tenancyId: invite.tenancyId },
+    );
+    return { id: invite.id, code: invite.code, voidedAt: now };
+  }
+
+  private inviteCodeStatus(invite: {
+    usedAt: Date | null;
+    expiresAt: Date;
+  }): InviteCodeStatus {
+    if (invite.usedAt) return 'USED';
+    if (invite.expiresAt < new Date()) return 'EXPIRED';
+    return 'ACTIVE';
   }
 
   /**

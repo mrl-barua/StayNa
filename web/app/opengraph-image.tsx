@@ -6,7 +6,21 @@ export const alt = "StayNa — Boarding-house management, finally calm";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpengraphImage() {
+export default async function OpengraphImage() {
+  /* Satori (ImageResponse) cannot use the site's next/font woff2 output, so the
+     brand fonts are vendored as static latin TTFs in assets/fonts/ and loaded
+     via the documented fetch(new URL(...), import.meta.url) pattern. Fetched
+     inside the handler (not module scope) so the build-time module evaluation
+     in Node — where the bundled asset URL is relative — never runs it. */
+  const [fraunces, inter] = await Promise.all([
+    fetch(new URL("../assets/fonts/fraunces-latin-700.ttf", import.meta.url)).then((res) =>
+      res.arrayBuffer()
+    ),
+    fetch(new URL("../assets/fonts/inter-latin-400.ttf", import.meta.url)).then((res) =>
+      res.arrayBuffer()
+    ),
+  ]);
+
   return new ImageResponse(
     (
       <div
@@ -18,16 +32,33 @@ export default function OpengraphImage() {
           justifyContent: "space-between",
           background: brand.sand,
           padding: "80px",
-          fontFamily: "Georgia, serif",
+          fontFamily: "Inter",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", fontSize: 40, fontWeight: 700, color: brand.ink }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            fontFamily: "Fraunces",
+            fontSize: 40,
+            fontWeight: 700,
+            color: brand.ink,
+          }}
+        >
           <span>Stay</span>
           <span style={{ color: brand.accent }}>Na.</span>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 88, fontWeight: 700, color: brand.ink, lineHeight: 1.04 }}>
+          <div
+            style={{
+              fontFamily: "Fraunces",
+              fontSize: 88,
+              fontWeight: 700,
+              color: brand.ink,
+              lineHeight: 1.04,
+            }}
+          >
             Bahay, organisado.
           </div>
           <div style={{ fontSize: 33, color: brand.inkSoft, marginTop: 26, maxWidth: 900, lineHeight: 1.4 }}>
@@ -44,6 +75,12 @@ export default function OpengraphImage() {
         </div>
       </div>
     ),
-    { ...size }
+    {
+      ...size,
+      fonts: [
+        { name: "Fraunces", data: fraunces, style: "normal", weight: 700 },
+        { name: "Inter", data: inter, style: "normal", weight: 400 },
+      ],
+    }
   );
 }

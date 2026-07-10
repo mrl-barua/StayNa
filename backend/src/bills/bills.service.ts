@@ -10,12 +10,17 @@ import {
   Role,
   TenancyStatus,
 } from '@prisma/client';
+import { appendAudit, OwnerAuditAction } from '../common/audit';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationType } from '../notifications/notification-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
-import { BillStatus, withDerivedStatus } from './bill-status';
-import { CreateExtraBillDto, VoidBillDto } from './dto/bills.dto';
+import { withDerivedStatus } from './bill-status';
+import {
+  CreateExtraBillDto,
+  OwnerBillsQueryDto,
+  VoidBillDto,
+} from './dto/bills.dto';
 import { manilaToday } from './manila-date';
 
 @Injectable()
@@ -78,13 +83,26 @@ export class BillsService {
    * with derived status and tenancy/room context (tenancy.status lets the app
    * label moved-out debtors). The optional status filter is computed (status
    * is never stored); powers the owner-wide bills screen and the dashboard's
-   * overdue drill-down.
+   * overdue drill-down. Optional `from`/`to` (plain YYYY-MM-DD, validated at
+   * the DTO) narrow by due date and `houseId` by house — a foreign houseId
+   * simply matches nothing since the ownerId scope stays in the same where.
    */
-  async listForOwner(ownerId: string, status?: BillStatus) {
+  async listForOwner(ownerId: string, query: OwnerBillsQueryDto = {}) {
+    const { status, from, to, houseId } = query;
     const bills = await this.prisma.bill.findMany({
       where: {
         voidedAt: null,
-        tenancy: { room: { house: { ownerId } } },
+        tenancy: {
+          room: { ...(houseId ? { houseId } : {}), house: { ownerId } },
+        },
+        ...(from || to
+          ? {
+              dueDate: {
+                ...(from ? { gte: new Date(from) } : {}),
+                ...(to ? { lte: new Date(to) } : {}),
+              },
+            }
+          : {}),
       },
       orderBy: { dueDate: 'desc' },
       include: {
@@ -179,6 +197,15 @@ export class BillsService {
       if (count === 0) {
         throw new ConflictException('This bill is already voided');
       }
+      // Audit inside the same transaction: the void and its trail commit
+      // together, and only the race winner writes one.
+      await appendAudit(txc, {
+        actorId: ownerId,
+        action: OwnerAuditAction.VOID_BILL,
+        targetType: 'Bill',
+        targetId: billId,
+        metadata: { reason: dto.reason },
+      });
       const pending = await txc.paymentSubmission.findMany({
         where: { billId, status: PaymentStatus.PENDING },
         select: { id: true, amount: true },

@@ -19,7 +19,9 @@ const structuredData = {
       "@id": `${SITE_URL}/#organization`,
       name: "StayNa",
       url: `${SITE_URL}/`,
-      logo: `${SITE_URL}/icon.png`,
+      // apple-icon.png is the full-resolution mark (532×512); icon.png is now a
+      // 48×48 favicon — too small for a schema.org Organization logo.
+      logo: `${SITE_URL}/apple-icon.png`,
       email: "hello@stayna.app",
       description:
         "Boarding-house management software built for the Philippines — rooms, rent, payments, and records in one calm app.",

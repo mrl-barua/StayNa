@@ -1,11 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Sparkles, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  DoorOpen,
+  Home,
+  ReceiptText,
+  Sparkles,
+  Users,
+  UsersRound,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { PlatformStats } from "@/lib/types";
 
 type Tone = "neutral" | "success" | "warning" | "primary";
 
@@ -61,6 +70,7 @@ export function StatCards({
   total,
   overdue,
   pendingUpgrades,
+  stats,
   loading,
   error,
   upgradesError,
@@ -69,6 +79,12 @@ export function StatCards({
   total: number | null;
   overdue: number | null;
   pendingUpgrades: number | null;
+  /**
+   * Platform-wide counters from /admin/stats. `undefined` = still loading
+   * (skeleton row), `null` = unavailable (endpoint not deployed / failed —
+   * the row is simply omitted and the classic three cards stand alone).
+   */
+  stats?: PlatformStats | null;
   loading: boolean;
   /** The owners request failed — show an explicit affordance, not skeletons. */
   error?: boolean;
@@ -117,33 +133,96 @@ export function StatCards({
   const pending = pendingUpgrades ?? 0;
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Total owners"
+          value={total}
+          hint={total === 1 ? "1 account" : `${total} accounts`}
+          icon={Users}
+          tone="primary"
+        />
+        <StatCard
+          label="Overdue"
+          value={overdueCount}
+          hint={overdueCount ? "Payment past due" : "All paid up"}
+          icon={AlertTriangle}
+          tone={overdueCount ? "warning" : "neutral"}
+        />
+        <StatCard
+          label="Pending upgrades"
+          value={upgradesError ? "—" : pending}
+          hint={
+            upgradesError
+              ? "Couldn't load"
+              : pending
+                ? "Awaiting action"
+                : "Nothing pending"
+          }
+          icon={Sparkles}
+          tone={!upgradesError && pending ? "primary" : "neutral"}
+        />
+      </div>
+      <PlatformRow stats={stats} />
+    </div>
+  );
+}
+
+/**
+ * Platform-wide counters — rendered only when /admin/stats answers.
+ * `undefined` keeps skeletons in place (no layout shift once it lands);
+ * `null` (endpoint missing or failed) drops the row entirely.
+ */
+function PlatformRow({ stats }: { stats?: PlatformStats | null }) {
+  if (stats === null) return null;
+
+  if (stats === undefined) {
+    return (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="p-4">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-2 h-7 w-12" />
+            <Skeleton className="mt-3 h-3 w-24" />
+          </Card>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard
-        label="Total owners"
-        value={total}
-        hint={total === 1 ? "1 account" : `${total} accounts`}
-        icon={Users}
-        tone="primary"
+        label="Houses"
+        value={stats.houses}
+        hint="Across all owners"
+        icon={Home}
+        tone="neutral"
       />
       <StatCard
-        label="Overdue"
-        value={overdueCount}
-        hint={overdueCount ? "Payment past due" : "All paid up"}
-        icon={AlertTriangle}
-        tone={overdueCount ? "warning" : "neutral"}
+        label="Tenants"
+        value={stats.tenants}
+        hint="Registered accounts"
+        icon={UsersRound}
+        tone="neutral"
       />
       <StatCard
-        label="Pending upgrades"
-        value={upgradesError ? "—" : pending}
+        label="Active tenancies"
+        value={stats.activeTenancies}
+        hint="Currently occupied"
+        icon={DoorOpen}
+        tone="success"
+      />
+      <StatCard
+        label="Unpaid bills"
+        value={stats.unpaidBills}
         hint={
-          upgradesError
-            ? "Couldn't load"
-            : pending
-              ? "Awaiting action"
-              : "Nothing pending"
+          stats.overdueBills
+            ? `${stats.overdueBills} overdue`
+            : "None overdue"
         }
-        icon={Sparkles}
-        tone={!upgradesError && pending ? "primary" : "neutral"}
+        icon={ReceiptText}
+        tone={stats.overdueBills ? "warning" : "neutral"}
       />
     </div>
   );

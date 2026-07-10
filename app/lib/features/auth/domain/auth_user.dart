@@ -8,6 +8,7 @@ class AuthUser {
     required this.name,
     this.phone,
     this.avatarPath,
+    this.mustChangePassword = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
@@ -17,6 +18,9 @@ class AuthUser {
         name: json['name'] as String,
         phone: json['phone'] as String?,
         avatarPath: json['avatarPath'] as String?,
+        // Tolerant read: the backend adds this flag for admin-issued temporary
+        // passwords; absent (older payloads) means no forced change.
+        mustChangePassword: json['mustChangePassword'] == true,
       );
 
   final String id;
@@ -25,4 +29,8 @@ class AuthUser {
   final String name;
   final String? phone;
   final String? avatarPath;
+
+  /// True when an admin issued this account a temporary password: the router
+  /// holds the user on /profile/change-password until they set their own.
+  final bool mustChangePassword;
 }

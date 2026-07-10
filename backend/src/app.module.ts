@@ -16,6 +16,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
 import { HousesModule } from './houses/houses.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -57,6 +58,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     WaitlistModule,
     OrderingModule,
     ReportsModule,
+    MaintenanceModule,
   ],
   controllers: [AppController],
   providers: [

@@ -1,5 +1,11 @@
 import { cookies, headers } from "next/headers";
-import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/constants";
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  SESSION_MAX_AGE_S,
+  SESSION_START_COOKIE,
+  sessionCapExceeded,
+} from "@/lib/constants";
 
 const DEV_FALLBACK = "http://127.0.0.1:3001";
 
@@ -45,16 +51,39 @@ const baseCookie = {
   path: "/",
 };
 
+/**
+ * Rotate the token cookies (refresh flow). The refresh cookie's maxAge is the
+ * session cap, not 30 days: rotation re-sets it, so it acts as the idle
+ * timeout while SESSION_START_COOKIE enforces the absolute cap.
+ */
 export function setSession(access: string, refresh: string) {
   const jar = cookies();
   jar.set(ACCESS_COOKIE, access, { ...baseCookie, maxAge: 60 * 15 });
-  jar.set(REFRESH_COOKIE, refresh, { ...baseCookie, maxAge: 60 * 60 * 24 * 30 });
+  jar.set(REFRESH_COOKIE, refresh, { ...baseCookie, maxAge: SESSION_MAX_AGE_S });
+}
+
+/**
+ * Establish a brand-new session (login, or change-password which revokes all
+ * other sessions and returns a fresh pair): sets the token cookies AND the
+ * session-start marker that the absolute 12 h cap is measured from. Token
+ * refresh must NOT call this — it would turn the absolute cap into a rolling
+ * one.
+ */
+export function startSession(access: string, refresh: string) {
+  cookies().set(SESSION_START_COOKIE, String(Date.now()), {
+    ...baseCookie,
+    maxAge: SESSION_MAX_AGE_S,
+  });
+  setSession(access, refresh);
 }
 
 export function clearSession() {
   const jar = cookies();
-  jar.delete(ACCESS_COOKIE);
-  jar.delete(REFRESH_COOKIE);
+  // Expire via set() rather than delete(): browsers reject a `__Host-`
+  // Set-Cookie that isn't Secure + Path=/, and delete() omits those.
+  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, SESSION_START_COOKIE]) {
+    jar.set(name, "", { ...baseCookie, maxAge: 0 });
+  }
 }
 
 type ApiResult = { status: number; data: unknown };
@@ -159,6 +188,17 @@ export async function apiFetch(
     if (rejected) return rejected;
   }
   apiBase(); // Throws early in prod when API_BASE_URL is missing.
+  // Absolute session cap: past 12 h from login, refuse to proxy (and drop the
+  // cookies) even if a token cookie is technically still alive. Missing marker
+  // (pre-cap sessions, cleared cookies) counts as expired — the client's 401
+  // handling sends the admin back to /login.
+  if (sessionCapExceeded(cookies().get(SESSION_START_COOKIE)?.value)) {
+    clearSession();
+    return {
+      status: 401,
+      data: { message: "Your session has expired. Please sign in again." },
+    };
+  }
   try {
     const access = cookies().get(ACCESS_COOKIE)?.value;
     let res = await doFetch(path, init, access);

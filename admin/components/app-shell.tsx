@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Inbox, LogOut, Menu, ScrollText, Users } from "lucide-react";
+import { Inbox, KeyRound, LogOut, Menu, ScrollText, Users } from "lucide-react";
 import { AppLogo } from "@/components/app-logo";
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = React.useState(false);
 
   const logout = React.useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -86,7 +88,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLinks pathname={pathname} />
         </div>
         <div className="flex items-center justify-between border-t p-3">
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Change password"
+              title="Change password"
+              onClick={() => setChangePasswordOpen(true)}
+            >
+              <KeyRound className="h-4 w-4" />
+            </Button>
+          </div>
           <Button variant="ghost" size="sm" onClick={() => void logout()}>
             <LogOut className="h-4 w-4" />
             Log out
@@ -109,6 +122,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex items-center gap-1">
           <ThemeToggle />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Change password"
+            title="Change password"
+            onClick={() => setChangePasswordOpen(true)}
+          >
+            <KeyRound className="h-4 w-4" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -136,6 +158,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
+
+      <ChangePasswordDialog
+        open={changePasswordOpen}
+        onOpenChange={setChangePasswordOpen}
+      />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
     </div>

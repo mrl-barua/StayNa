@@ -58,6 +58,22 @@ export class RefreshDto {
   refreshToken: string;
 }
 
+/**
+ * Optional per-device logout. With a refresh token only that session is
+ * revoked; without a body every session dies (the original behavior, so
+ * older clients that POST an empty body keep working).
+ */
+export class LogoutDto {
+  @ApiProperty({
+    required: false,
+    description: 'Revoke only the session owning this refresh token.',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  refreshToken?: string;
+}
+
 export class ChangePasswordDto {
   @ApiProperty()
   @IsString()

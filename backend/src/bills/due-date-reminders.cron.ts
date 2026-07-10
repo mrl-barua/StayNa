@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { TenancyStatus } from '@prisma/client';
+import { Prisma, TenancyStatus } from '@prisma/client';
+import { withCronLock } from '../common/cron-lock';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,10 +18,14 @@ type Reminder = { type: NotificationType; title: string; body: string };
 /**
  * Daily due-date reminders (DESIGN.md "Notifications"): one BILL_DUE_SOON a few
  * days out, one BILL_DUE_TODAY on the day, one BILL_OVERDUE once it lapses.
- * Idempotent — each (bill, type) pair is created at most once, so re-runs and
- * the bootstrap catch-up never duplicate. Only registered, non-archived
- * tenants with a still-unpaid bill are notified. ⚠️ Known v1 limitation: these
- * land in-app only, surfaced when the app is next opened (FCM is phase-2).
+ * Idempotent — each (bill, type) pair is sent at most once, enforced by the
+ * ReminderLog compound unique: the log row is inserted BEFORE the notification
+ * and a unique violation means "already sent" (by this run, a re-run, the
+ * bootstrap catch-up or another instance), so duplicates are impossible even
+ * under races and dismissed notifications never re-trigger. Only registered,
+ * non-archived tenants with a still-unpaid bill are notified. ⚠️ Known v1
+ * limitation: these land in-app only, surfaced when the app is next opened
+ * (FCM is phase-2).
  */
 @Injectable()
 export class DueDateRemindersCron implements OnApplicationBootstrap {
@@ -39,8 +44,15 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
   }
 
   // Runs after rent generation (02:00) so the day's new bills are included.
+  // Advisory-locked: with several API instances exactly one runs, the rest skip.
   @Cron('0 3 * * *', { timeZone: 'Asia/Manila' })
   async sendDueDateReminders() {
+    await withCronLock(this.prisma, 'due-date-reminders', () =>
+      this.runReminders(),
+    );
+  }
+
+  private async runReminders() {
     const today = manilaToday();
     const bills = await this.prisma.bill.findMany({
       where: {
@@ -70,16 +82,8 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       const reminder = this.reminderFor(bill.description, days);
       if (!reminder) continue;
 
-      // Dedup: one notification per (bill, type) ever.
-      const exists = await this.prisma.notification.findFirst({
-        where: {
-          userId,
-          type: reminder.type,
-          payload: { path: ['billId'], equals: bill.id },
-        },
-        select: { id: true },
-      });
-      if (exists) continue;
+      // Dedup: claim the (bill, type) slot first; the unique index arbitrates.
+      if (!(await this.claimReminderSlot(bill.id, reminder.type))) continue;
 
       await this.notifications.create({
         userId,
@@ -91,6 +95,28 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       created++;
     }
     if (created > 0) this.logger.log(`Sent ${created} due-date reminder(s)`);
+  }
+
+  /**
+   * Inserts the ReminderLog row for (billId, type). True = we own the send;
+   * false = a P2002 unique violation, i.e. this reminder already went out.
+   */
+  private async claimReminderSlot(
+    billId: string,
+    type: NotificationType,
+  ): Promise<boolean> {
+    try {
+      await this.prisma.reminderLog.create({ data: { billId, type } });
+      return true;
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        return false; // already sent (earlier run or concurrent instance)
+      }
+      throw e;
+    }
   }
 
   private reminderFor(description: string, days: number): Reminder | null {

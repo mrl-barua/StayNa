@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BillType, Prisma, TenancyStatus } from '@prisma/client';
 import { BillsService } from '../bills/bills.service';
@@ -46,6 +50,34 @@ function makeP2034(): Prisma.PrismaClientKnownRequestError {
     'Transaction failed due to a write conflict or a deadlock',
     { code: 'P2034', clientVersion: 'test' },
   );
+}
+
+/**
+ * update() now runs (update + optional rent audit) in one transaction; this
+ * builds the prisma/tx pair the flow needs. The stored rent is ₱4500.
+ */
+function buildUpdateMocks() {
+  const tx = {
+    tenancy: {
+      update: jest.fn().mockResolvedValue({ id: TENANCY_ID }),
+    },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    tenancy: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: TENANCY_ID,
+        roomId: ROOM_ID,
+        status: TenancyStatus.ACTIVE,
+        monthlyRent: new Prisma.Decimal(4500),
+      }),
+    },
+    $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+  };
+  const subscription = {
+    assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
+  };
+  return { prisma, tx, subscription };
 }
 
 describe('TenanciesService write-guard wiring', () => {
@@ -120,19 +152,7 @@ describe('TenanciesService write-guard wiring', () => {
   });
 
   it('update() calls assertRoomUnlocked with the tenancy roomId', async () => {
-    const prisma = {
-      tenancy: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: TENANCY_ID,
-          roomId: ROOM_ID,
-          status: TenancyStatus.ACTIVE,
-        }),
-        update: jest.fn().mockResolvedValue({ id: TENANCY_ID }),
-      },
-    };
-    const subscription = {
-      assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
-    };
+    const { prisma, subscription } = buildUpdateMocks();
     const svc = await buildService(prisma, {}, subscription);
     await svc.update(OWNER_ID, TENANCY_ID, { tenantName: 'New' });
     expect(subscription.assertRoomUnlocked).toHaveBeenCalledWith(ROOM_ID);
@@ -175,6 +195,7 @@ describe('TenanciesService write-guard wiring', () => {
     const tx = {
       inviteCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       tenancy: { update: jest.fn().mockResolvedValue({ id: TENANCY_ID }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
       tenancy: {
@@ -275,6 +296,7 @@ describe('TenanciesService.archive() ghost-bill cleanup', () => {
           .fn()
           .mockResolvedValue({ id: TENANCY_ID, status: 'ARCHIVED' }),
       },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
       tenancy: {
@@ -338,5 +360,235 @@ describe('TenanciesService.archive() ghost-bill cleanup', () => {
     await svc.archive(OWNER_ID, TENANCY_ID, {});
 
     expect(bills.voidBill).not.toHaveBeenCalled();
+  });
+
+  it('writes an ARCHIVE_TENANCY audit row inside the archive transaction', async () => {
+    const { prisma, tx, bills } = buildArchiveMocks([]);
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await svc.archive(OWNER_ID, TENANCY_ID, {
+      moveOut: '2026-07-06',
+      moveOutNote: 'Deposit returned',
+    });
+
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: {
+        actorId: OWNER_ID,
+        action: 'ARCHIVE_TENANCY',
+        targetType: 'Tenancy',
+        targetId: TENANCY_ID,
+        metadata: {
+          moveOut: new Date('2026-07-06').toISOString(),
+          moveOutNote: 'Deposit returned',
+        },
+      },
+    });
+  });
+});
+
+describe('TenanciesService.update() rent-change audit', () => {
+  it('audits UPDATE_RENT with from/to when monthlyRent actually changes', async () => {
+    const { prisma, tx, subscription } = buildUpdateMocks(); // stored: 4500
+    const svc = await buildService(prisma, {}, subscription);
+
+    await svc.update(OWNER_ID, TENANCY_ID, { monthlyRent: 5000 });
+
+    expect(tx.tenancy.update).toHaveBeenCalled();
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: {
+        actorId: OWNER_ID,
+        action: 'UPDATE_RENT',
+        targetType: 'Tenancy',
+        targetId: TENANCY_ID,
+        metadata: { from: '4500', to: '5000' },
+      },
+    });
+  });
+
+  it('same amount re-sent → NO audit row (no-op edits stay silent)', async () => {
+    const { prisma, tx, subscription } = buildUpdateMocks();
+    const svc = await buildService(prisma, {}, subscription);
+
+    await svc.update(OWNER_ID, TENANCY_ID, { monthlyRent: 4500 });
+
+    expect(tx.tenancy.update).toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('non-rent edits (name/dueDay) → NO audit row', async () => {
+    const { prisma, tx, subscription } = buildUpdateMocks();
+    const svc = await buildService(prisma, {}, subscription);
+
+    await svc.update(OWNER_ID, TENANCY_ID, { tenantName: 'New', dueDay: 10 });
+
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('TenanciesService.list() tenant-name search', () => {
+  async function runList(query: {
+    status?: TenancyStatus;
+    q?: string;
+  }): Promise<Record<string, unknown>> {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService(
+      { tenancy: { findMany } },
+      {},
+      { assertRoomUnlocked: jest.fn() },
+    );
+    await svc.list(OWNER_ID, query.status, query.q);
+    return (findMany.mock.calls[0][0] as { where: Record<string, unknown> })
+      .where;
+  }
+
+  it('adds a case-insensitive contains filter for q, additive to status', async () => {
+    const where = await runList({ status: TenancyStatus.ACTIVE, q: 'juan' });
+    expect(where).toEqual({
+      room: { house: { ownerId: OWNER_ID } },
+      status: TenancyStatus.ACTIVE,
+      tenantName: { contains: 'juan', mode: 'insensitive' },
+    });
+  });
+
+  it('no q → the where is unchanged (backward compatible)', async () => {
+    const where = await runList({});
+    expect(where).toEqual({ room: { house: { ownerId: OWNER_ID } } });
+  });
+});
+
+describe('TenanciesService invite lifecycle', () => {
+  const NOW = Date.now();
+  const HOUR = 60 * 60 * 1000;
+  const invite = (over: Partial<{ usedAt: Date | null; expiresAt: Date }>) => ({
+    id: 'inv-1',
+    code: 'ABCD2345',
+    usedAt: null,
+    expiresAt: new Date(NOW + HOUR),
+    createdAt: new Date(NOW - HOUR),
+    tenancy: { id: TENANCY_ID, tenantName: 'Juan' },
+    ...over,
+  });
+
+  describe('listInvites()', () => {
+    async function run(
+      rows: unknown[],
+      query: Parameters<TenanciesService['listInvites']>[1] = {},
+    ) {
+      const findMany = jest.fn().mockResolvedValue(rows);
+      const svc = await buildService(
+        { inviteCode: { findMany } },
+        {},
+        { assertRoomUnlocked: jest.fn() },
+      );
+      const result = await svc.listInvites(OWNER_ID, query);
+      return { result, findMany };
+    }
+
+    it('derives status: used beats expired; unexpired+unused is active', async () => {
+      const { result } = await run([
+        invite({ usedAt: new Date(NOW - HOUR), expiresAt: new Date(NOW - 1) }),
+        invite({ expiresAt: new Date(NOW - 1) }),
+        invite({}),
+      ]);
+      expect(result.map((r) => r.status)).toEqual([
+        'used',
+        'expired',
+        'active',
+      ]);
+    });
+
+    it('scopes to the owner and maps the status filter to where clauses', async () => {
+      const { findMany } = await run([], { status: 'active' });
+      const where = (
+        findMany.mock.calls[0][0] as { where: Record<string, unknown> }
+      ).where;
+      expect(where.tenancy).toEqual({
+        room: { house: { ownerId: OWNER_ID } },
+      });
+      expect(where.usedAt).toBeNull();
+      expect(where.expiresAt).toEqual({ gt: expect.any(Date) });
+    });
+
+    it('houseId narrows the room scope inside the SAME owner-scoped where', async () => {
+      const { findMany } = await run([], { houseId: 'house-uuid' });
+      const where = (
+        findMany.mock.calls[0][0] as { where: Record<string, unknown> }
+      ).where;
+      expect(where.tenancy).toEqual({
+        room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } },
+      });
+    });
+  });
+
+  describe('revokeInvite()', () => {
+    function revokePrisma(opts: {
+      found: unknown;
+      deletedCount?: number;
+    }) {
+      return {
+        inviteCode: {
+          findFirst: jest.fn().mockResolvedValue(opts.found),
+          deleteMany: jest
+            .fn()
+            .mockResolvedValue({ count: opts.deletedCount ?? 1 }),
+        },
+      };
+    }
+
+    it('deletes an unused, owned code (conditional on usedAt: null)', async () => {
+      const prisma = revokePrisma({ found: { id: 'inv-1', usedAt: null } });
+      const svc = await buildService(prisma, {}, {});
+
+      await expect(svc.revokeInvite(OWNER_ID, 'inv-1')).resolves.toEqual({
+        revoked: true,
+      });
+      expect(prisma.inviteCode.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'inv-1', usedAt: null },
+      });
+      // Ownership pushed into the lookup where (IDOR-safe pattern).
+      const lookupWhere = (
+        prisma.inviteCode.findFirst.mock.calls[0][0] as {
+          where: Record<string, unknown>;
+        }
+      ).where;
+      expect(lookupWhere).toEqual({
+        id: 'inv-1',
+        tenancy: { room: { house: { ownerId: OWNER_ID } } },
+      });
+    });
+
+    it("404s a missing or another owner's code without deleting", async () => {
+      const prisma = revokePrisma({ found: null });
+      const svc = await buildService(prisma, {}, {});
+
+      await expect(svc.revokeInvite(OWNER_ID, 'inv-x')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.inviteCode.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('409s a used code (history must stay)', async () => {
+      const prisma = revokePrisma({
+        found: { id: 'inv-1', usedAt: new Date() },
+      });
+      const svc = await buildService(prisma, {}, {});
+
+      await expect(svc.revokeInvite(OWNER_ID, 'inv-1')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.inviteCode.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('race: code used between check and delete (count 0) → 409', async () => {
+      const prisma = revokePrisma({
+        found: { id: 'inv-1', usedAt: null },
+        deletedCount: 0,
+      });
+      const svc = await buildService(prisma, {}, {});
+
+      await expect(svc.revokeInvite(OWNER_ID, 'inv-1')).rejects.toThrow(
+        ConflictException,
+      );
+    });
   });
 });

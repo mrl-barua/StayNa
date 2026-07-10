@@ -42,8 +42,19 @@ function makeTenancy(overrides: {
   };
 }
 
-function buildCron(billCreateMock: jest.Mock, billFindFirstMock?: jest.Mock) {
+function buildCron(
+  billCreateMock: jest.Mock,
+  billFindFirstMock?: jest.Mock,
+  lockAcquired = true,
+) {
+  // The cron body runs under withCronLock: $transaction hands the helper a tx
+  // whose pg_try_advisory_xact_lock result we script.
+  const lockQueryRaw = jest.fn().mockResolvedValue([{ locked: lockAcquired }]);
   const prisma = {
+    $transaction: jest.fn(
+      (cb: (tx: { $queryRaw: jest.Mock }) => Promise<unknown>) =>
+        cb({ $queryRaw: lockQueryRaw }),
+    ),
     tenancy: {
       findMany: jest.fn(),
     },
@@ -57,12 +68,27 @@ function buildCron(billCreateMock: jest.Mock, billFindFirstMock?: jest.Mock) {
   const notifications = { create: jest.fn() };
 
   const cron = new RentBillsCron(prisma as any, notifications as any);
-  return { cron, prisma, notifications };
+  return { cron, prisma, notifications, lockQueryRaw };
 }
 
 // ── tests ──────────────────────────────────────────────────────────────────
 
 describe('RentBillsCron.generateRentBills()', () => {
+  it('advisory lock held elsewhere → skips the whole run (no reads, no writes)', async () => {
+    const billCreate = jest.fn();
+    const { cron, prisma, lockQueryRaw } = buildCron(
+      billCreate,
+      undefined,
+      false, // pg_try_advisory_xact_lock says another instance owns this run
+    );
+
+    await cron.generateRentBills();
+
+    expect(lockQueryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.tenancy.findMany).not.toHaveBeenCalled();
+    expect(billCreate).not.toHaveBeenCalled();
+  });
+
   it('tenancy with 2 active guests → creates RENT bill and GUEST bill with combined amount and both names', async () => {
     const billCreate = jest.fn().mockResolvedValue({});
     const { cron, prisma } = buildCron(billCreate);

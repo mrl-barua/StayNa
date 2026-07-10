@@ -23,6 +23,7 @@ import {
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
   ListWaitlistQueryDto,
+  LookupInviteCodeQueryDto,
   SetSubscriptionDto,
   UpdateOwnerDto,
 } from './dto/admin.dto';
@@ -33,6 +34,15 @@ import {
 @Controller('admin')
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
+
+  @Get('stats')
+  @ApiOperation({
+    summary:
+      'Platform KPI counts (owners/houses/tenants/tenancies/bills/upgrades)',
+  })
+  stats() {
+    return this.admin.getStats();
+  }
 
   @Get('owners')
   @ApiOperation({
@@ -149,6 +159,21 @@ export class AdminController {
   @ApiOperation({ summary: 'Mark an upgrade request as handled' })
   handleUpgradeRequest(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.admin.handleUpgradeRequest(id, user.id);
+  }
+
+  @Get('invite-codes')
+  @ApiOperation({
+    summary:
+      'Look up an invite code for support (status + tenancy/house/owner)',
+  })
+  lookupInviteCode(@Query() query: LookupInviteCodeQueryDto) {
+    return this.admin.lookupInviteCode(query.code);
+  }
+
+  @Post('invite-codes/:id/void')
+  @ApiOperation({ summary: 'Void an unused invite code (expires it now)' })
+  voidInviteCode(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.voidInviteCode(id, user.id);
   }
 
   @Get('waitlist')

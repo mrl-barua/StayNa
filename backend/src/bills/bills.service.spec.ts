@@ -112,6 +112,49 @@ describe('BillsService.listForOwner()', () => {
     // The app labels moved-out debtors from tenancy.status in the payload.
     expect(arg.include.tenancy.select.status).toBe(true);
   });
+
+  it('applies from/to as an inclusive dueDate range', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, { from: '2026-07-01', to: '2026-07-31' });
+
+    const arg = findMany.mock.calls[0][0] as {
+      where: { dueDate: { gte: Date; lte: Date } };
+    };
+    expect(arg.where.dueDate).toEqual({
+      gte: new Date('2026-07-01'),
+      lte: new Date('2026-07-31'),
+    });
+  });
+
+  it('supports an open-ended range (from only) without a lte bound', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, { from: '2026-07-01' });
+
+    const arg = findMany.mock.calls[0][0] as {
+      where: { dueDate: Record<string, Date> };
+    };
+    expect(arg.where.dueDate).toEqual({ gte: new Date('2026-07-01') });
+  });
+
+  it('houseId narrows the room scope while ownerId stays in the same where (IDOR-safe)', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, { houseId: 'house-uuid' });
+
+    const arg = findMany.mock.calls[0][0] as {
+      where: { tenancy: Record<string, unknown>; dueDate?: unknown };
+    };
+    // A foreign houseId can only intersect to nothing — never widen access.
+    expect(arg.where.tenancy).toEqual({
+      room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } },
+    });
+    expect(arg.where.dueDate).toBeUndefined();
+  });
 });
 
 describe('BillsService.voidBill()', () => {
@@ -137,6 +180,7 @@ describe('BillsService.voidBill()', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       notification: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
       bill: {
@@ -182,6 +226,16 @@ describe('BillsService.voidBill()', () => {
     expect(notifData).toEqual([
       expect.objectContaining({ userId: TENANT_USER, type: 'PAYMENT_DECIDED' }),
     ]);
+    // Audit row written INSIDE the void transaction, with actor + reason.
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: {
+        actorId: OWNER_ID,
+        action: 'VOID_BILL',
+        targetType: 'Bill',
+        targetId: BILL_ID,
+        metadata: { reason: 'wrong amount' },
+      },
+    });
   });
 
   it('concurrent void race: updateMany count 0 → 409 and NO notifications', async () => {
@@ -194,6 +248,8 @@ describe('BillsService.voidBill()', () => {
     ).rejects.toThrow('This bill is already voided');
     expect(tx.paymentSubmission.updateMany).not.toHaveBeenCalled();
     expect(tx.notification.createMany).not.toHaveBeenCalled();
+    // The losing void writes no audit row either.
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('already-voided bill 409s on the fast path without opening a transaction', async () => {

@@ -17,8 +17,10 @@ export function useUpgradeRequests() {
 
   const reload = React.useCallback(async () => {
     setError(null);
+    // Explicitly PENDING: this list feeds the "pending upgrades" stat card,
+    // so it must stay pending-only. The panel loads HANDLED history itself.
     const res = await clientFetch<UpgradeRequest[]>(
-      "/api/upgrade-requests",
+      "/api/upgrade-requests?status=PENDING",
       undefined,
       "Could not load upgrade requests.",
     );

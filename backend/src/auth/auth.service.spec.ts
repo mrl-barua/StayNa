@@ -83,6 +83,7 @@ const activeUser = () => ({
   phone: '0900',
   passwordHash: 'hashed',
   active: true,
+  mustChangePassword: false,
 });
 
 const openInvite = () => ({
@@ -370,6 +371,24 @@ describe('AuthService.login()', () => {
     expect(result.accessToken).toBe('access');
     expect(typeof result.refreshToken).toBe('string');
     expect(prisma.refreshToken.create).toHaveBeenCalled();
+    // Additive login payload field — false for a normal account.
+    expect(result.user.mustChangePassword).toBe(false);
+  });
+
+  it('surfaces mustChangePassword=true after an admin-issued temp password', async () => {
+    const prisma = {
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ ...activeUser(), mustChangePassword: true }),
+      },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const svc = await buildService(prisma);
+
+    const result = await svc.login(loginDto());
+
+    expect(result.user.mustChangePassword).toBe(true);
   });
 });
 
@@ -505,7 +524,7 @@ describe('AuthService.refresh()', () => {
 });
 
 describe('AuthService.logout()', () => {
-  it('deletes every refresh token for the user', async () => {
+  it('deletes every refresh token for the user when no token is given', async () => {
     const prisma = {
       refreshToken: { deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
     };
@@ -515,6 +534,21 @@ describe('AuthService.logout()', () => {
 
     expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
       where: { userId: USER_ID },
+    });
+  });
+
+  it('per-device: revokes only the session owning the given refresh token (hashed lookup)', async () => {
+    const prisma = {
+      refreshToken: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const svc = await buildService(prisma);
+
+    await svc.logout(USER_ID, 'raw-refresh-token');
+
+    // SHA-256-at-rest, and still scoped to the caller so a stolen token
+    // string can never kill another user's session through this path.
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID, tokenHash: sha256('raw-refresh-token') },
     });
   });
 });
@@ -541,11 +575,16 @@ describe('AuthService.changePassword()', () => {
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
   });
 
-  it('success: updates the hash, revokes ALL tokens, returns a login-shaped pair', async () => {
+  it('success: updates the hash, clears mustChangePassword, revokes ALL tokens, returns a login-shaped pair', async () => {
+    // Temp-password account: the flag is set until this very call clears it.
     const prisma = {
       user: {
-        findUniqueOrThrow: jest.fn().mockResolvedValue(activeUser()),
-        update: jest.fn().mockResolvedValue({}),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ ...activeUser(), mustChangePassword: true }),
+        update: jest
+          .fn()
+          .mockResolvedValue({ ...activeUser(), mustChangePassword: false }),
       },
       refreshToken: {
         deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
@@ -559,7 +598,7 @@ describe('AuthService.changePassword()', () => {
     expect(hashSpy).toHaveBeenCalledWith('new-pw-123', 10);
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: USER_ID },
-      data: { passwordHash: 'hashed-pw' },
+      data: { passwordHash: 'hashed-pw', mustChangePassword: false },
     });
     // Every session dies…
     expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
@@ -570,6 +609,8 @@ describe('AuthService.changePassword()', () => {
     expect(result.accessToken).toBe('access');
     expect(typeof result.refreshToken).toBe('string');
     expect(result.user).toMatchObject({ id: USER_ID, role: Role.TENANT });
+    // The response reflects the POST-update row: the rotation prompt is over.
+    expect(result.user.mustChangePassword).toBe(false);
   });
 });
 
@@ -767,10 +808,11 @@ describe('AuthService.resetPassword()', () => {
     };
     expect(burn.where).toEqual({ id: 'prc-id' });
     expect(burn.data.usedAt).toBeInstanceOf(Date);
-    // …the hash is swapped…
+    // …the hash is swapped (a self-chosen password also clears any pending
+    // admin-issued temp-password rotation)…
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: USER_ID },
-      data: { passwordHash: 'hashed-pw' },
+      data: { passwordHash: 'hashed-pw', mustChangePassword: false },
     });
     // …and every refresh token dies (no auto-login).
     expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
@@ -799,6 +841,7 @@ describe('AuthService.me()', () => {
       email: true,
       name: true,
       phone: true,
+      mustChangePassword: true,
       avatarPath: true,
       permanentAddress: true,
       idType: true,

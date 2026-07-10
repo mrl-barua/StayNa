@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -60,4 +61,42 @@ export class OwnerBillsQueryDto {
   @IsOptional()
   @IsIn(['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'])
   status?: BillStatus;
+
+  // Plain calendar dates only, like CreateExtraBillDto.dueDate: an offset
+  // datetime would silently shift the Manila boundary being compared against
+  // the @db.Date column.
+  @ApiPropertyOptional({
+    example: '2026-07-01',
+    description: 'Only bills due on/after — plain YYYY-MM-DD (Manila calendar date)',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'from must be a plain YYYY-MM-DD date (no time or timezone)',
+  })
+  @IsDateString(
+    { strict: true },
+    { message: 'from must be a valid calendar date' },
+  )
+  from?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-07-31',
+    description: 'Only bills due on/before — plain YYYY-MM-DD (Manila calendar date)',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'to must be a plain YYYY-MM-DD date (no time or timezone)',
+  })
+  @IsDateString(
+    { strict: true },
+    { message: 'to must be a valid calendar date' },
+  )
+  to?: string;
+
+  @ApiPropertyOptional({
+    description: "Only bills in this house (scoped to the caller's houses).",
+  })
+  @IsOptional()
+  @IsUUID()
+  houseId?: string;
 }

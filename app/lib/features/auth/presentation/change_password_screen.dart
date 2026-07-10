@@ -9,12 +9,19 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
+import '../domain/auth_user.dart';
 
 /// Self-service password change for the signed-in user (owner or tenant),
 /// reached from the Profile screen. On success the server revokes every OTHER
 /// session; the fresh token pair it returns is persisted by the repository so
 /// this device stays signed in.
+///
+/// Doubles as the forced flow for admin-issued temporary passwords: when the
+/// signed-in user carries `mustChangePassword`, the router redirects here
+/// before the shell (nothing to pop beneath), the copy explains why, and a
+/// successful change releases the redirect and lands on the role home.
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
 
@@ -51,13 +58,24 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await ref.read(authRepositoryProvider).changePassword(
+      final user = await ref.read(authRepositoryProvider).changePassword(
             currentPassword: _current.text,
             newPassword: _new.text,
           );
+      // The reply carries the user with `mustChangePassword` cleared — apply
+      // it so the router's forced-change redirect releases immediately.
+      ref.read(authControllerProvider.notifier).applyPasswordChanged(user);
       if (mounted) {
         Haptics.success();
-        context.pop();
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          // Forced flow: this screen was reached via redirect, not a push —
+          // there is nothing beneath, so enter the role shell explicitly.
+          context.go(
+            user.role == UserRole.owner ? '/o/dashboard' : '/t/home',
+          );
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Password changed')),
         );
@@ -84,6 +102,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Forced flow (admin-issued temporary password): the copy explains why
+    // the user landed here instead of the shell.
+    final forced = ref.watch(authControllerProvider
+        .select((auth) => auth.valueOrNull?.mustChangePassword ?? false));
     return Scaffold(
       appBar: AppBar(title: const Text('Change password')),
       body: SafeArea(
@@ -97,7 +119,12 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Changing your password signs you out of your other devices.',
+                  forced
+                      ? 'Your account was issued a temporary password, so a '
+                          'new password is required before you continue. '
+                          'Enter the temporary password as your current one.'
+                      : 'Changing your password signs you out of your other '
+                          'devices.',
                   style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: context.colors.textSecondary,
                       ),

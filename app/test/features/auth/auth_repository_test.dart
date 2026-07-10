@@ -67,6 +67,54 @@ void main() {
     });
   });
 
+  group('login: mustChangePassword flag', () {
+    test('defaults to false when the key is absent (backend not landed yet)',
+        () async {
+      adapter.on('POST', '/auth/login', json: _session());
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.mustChangePassword, isFalse);
+    });
+
+    test('reads `mustChangePassword: true` from the login user payload',
+        () async {
+      adapter.on(
+        'POST',
+        '/auth/login',
+        json: _session(user: {
+          'id': 'u1',
+          'role': 'OWNER',
+          'email': 'owner@example.com',
+          'name': 'Owen Owner',
+          'mustChangePassword': true,
+        }),
+      );
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.mustChangePassword, isTrue);
+    });
+
+    test('tolerates a non-boolean value (treated as false)', () async {
+      adapter.on(
+        'POST',
+        '/auth/login',
+        json: _session(user: {
+          'id': 'u1',
+          'role': 'OWNER',
+          'email': 'owner@example.com',
+          'name': 'Owen Owner',
+          'mustChangePassword': null,
+        }),
+      );
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.mustChangePassword, isFalse);
+    });
+  });
+
   group('register', () {
     test('includes phone when non-empty', () async {
       adapter.on('POST', '/auth/register', json: _session());

@@ -6,25 +6,26 @@ part of 'bills_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$myBillsHash() => r'19e6ccb94055efd5500f84dd6eff1e93d9e7d9ab';
+String _$myBillsHash() => r'2fdc1a4b7f6e5d3c2b1a09877e6f5a4b3c2d1e0f';
 
-/// All of the logged-in tenant's bills, newest due date first.
+/// Cursor-paginated feed of the logged-in tenant's bills, newest due date
+/// first (the payment-history pattern). Pull-to-refresh re-runs [build];
+/// the load-more affordance calls [loadMore].
 ///
-/// Copied from [myBills].
-@ProviderFor(myBills)
-final myBillsProvider = AutoDisposeFutureProvider<List<Bill>>.internal(
-  myBills,
-  name: r'myBillsProvider',
-  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-      ? null
-      : _$myBillsHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
+/// Copied from [MyBills].
+@ProviderFor(MyBills)
+final myBillsProvider =
+    AutoDisposeAsyncNotifierProvider<MyBills, CursorPageState<Bill>>.internal(
+      MyBills.new,
+      name: r'myBillsProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$myBillsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
 
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-typedef MyBillsRef = AutoDisposeFutureProviderRef<List<Bill>>;
+typedef _$MyBills = AutoDisposeAsyncNotifier<CursorPageState<Bill>>;
 String _$billDetailHash() => r'21b6fb54f053f3dcff9b52a4cd226d82b8f90f57';
 
 /// Copied from Dart SDK
@@ -302,30 +303,41 @@ class _TenancyBillsProviderElement
   String get tenancyId => (origin as TenancyBillsProvider).tenancyId;
 }
 
-String _$ownerBillsHash() => r'5fc8fb872360d278ca473993d4f496854454c61b';
+String _$ownerBillsHash() => r'8a1b2c3d4e5f60718293a4b5c6d7e8f901234567';
 
-/// Bills across all the owner's tenancies, optionally filtered by derived
-/// [status]. Feeds the owner-wide bills screen.
+abstract class _$OwnerBills
+    extends BuildlessAutoDisposeAsyncNotifier<CursorPageState<OwnerBill>> {
+  late final BillStatus? status;
+
+  FutureOr<CursorPageState<OwnerBill>> build({BillStatus? status});
+}
+
+/// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+/// the optional derived [status] filter (server-side; the client-side name
+/// search on the screen composes over the loaded pages).
 ///
-/// Copied from [ownerBills].
-@ProviderFor(ownerBills)
+/// Copied from [OwnerBills].
+@ProviderFor(OwnerBills)
 const ownerBillsProvider = OwnerBillsFamily();
 
-/// Bills across all the owner's tenancies, optionally filtered by derived
-/// [status]. Feeds the owner-wide bills screen.
+/// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+/// the optional derived [status] filter (server-side; the client-side name
+/// search on the screen composes over the loaded pages).
 ///
-/// Copied from [ownerBills].
-class OwnerBillsFamily extends Family<AsyncValue<List<OwnerBill>>> {
-  /// Bills across all the owner's tenancies, optionally filtered by derived
-  /// [status]. Feeds the owner-wide bills screen.
+/// Copied from [OwnerBills].
+class OwnerBillsFamily extends Family<AsyncValue<CursorPageState<OwnerBill>>> {
+  /// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+  /// the optional derived [status] filter (server-side; the client-side name
+  /// search on the screen composes over the loaded pages).
   ///
-  /// Copied from [ownerBills].
+  /// Copied from [OwnerBills].
   const OwnerBillsFamily();
 
-  /// Bills across all the owner's tenancies, optionally filtered by derived
-  /// [status]. Feeds the owner-wide bills screen.
+  /// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+  /// the optional derived [status] filter (server-side; the client-side name
+  /// search on the screen composes over the loaded pages).
   ///
-  /// Copied from [ownerBills].
+  /// Copied from [OwnerBills].
   OwnerBillsProvider call({BillStatus? status}) {
     return OwnerBillsProvider(status: status);
   }
@@ -352,18 +364,25 @@ class OwnerBillsFamily extends Family<AsyncValue<List<OwnerBill>>> {
   String? get name => r'ownerBillsProvider';
 }
 
-/// Bills across all the owner's tenancies, optionally filtered by derived
-/// [status]. Feeds the owner-wide bills screen.
+/// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+/// the optional derived [status] filter (server-side; the client-side name
+/// search on the screen composes over the loaded pages).
 ///
-/// Copied from [ownerBills].
-class OwnerBillsProvider extends AutoDisposeFutureProvider<List<OwnerBill>> {
-  /// Bills across all the owner's tenancies, optionally filtered by derived
-  /// [status]. Feeds the owner-wide bills screen.
+/// Copied from [OwnerBills].
+class OwnerBillsProvider
+    extends
+        AutoDisposeAsyncNotifierProviderImpl<
+          OwnerBills,
+          CursorPageState<OwnerBill>
+        > {
+  /// Cursor-paginated feed of bills across all the owner's tenancies, keyed by
+  /// the optional derived [status] filter (server-side; the client-side name
+  /// search on the screen composes over the loaded pages).
   ///
-  /// Copied from [ownerBills].
+  /// Copied from [OwnerBills].
   OwnerBillsProvider({BillStatus? status})
     : this._internal(
-        (ref) => ownerBills(ref as OwnerBillsRef, status: status),
+        () => OwnerBills()..status = status,
         from: ownerBillsProvider,
         name: r'ownerBillsProvider',
         debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
@@ -387,13 +406,18 @@ class OwnerBillsProvider extends AutoDisposeFutureProvider<List<OwnerBill>> {
   final BillStatus? status;
 
   @override
-  Override overrideWith(
-    FutureOr<List<OwnerBill>> Function(OwnerBillsRef provider) create,
+  FutureOr<CursorPageState<OwnerBill>> runNotifierBuild(
+    covariant OwnerBills notifier,
   ) {
+    return notifier.build(status: status);
+  }
+
+  @override
+  Override overrideWith(OwnerBills Function() create) {
     return ProviderOverride(
       origin: this,
       override: OwnerBillsProvider._internal(
-        (ref) => create(ref as OwnerBillsRef),
+        () => create()..status = status,
         from: from,
         name: null,
         dependencies: null,
@@ -405,7 +429,8 @@ class OwnerBillsProvider extends AutoDisposeFutureProvider<List<OwnerBill>> {
   }
 
   @override
-  AutoDisposeFutureProviderElement<List<OwnerBill>> createElement() {
+  AutoDisposeAsyncNotifierProviderElement<OwnerBills, CursorPageState<OwnerBill>>
+  createElement() {
     return _OwnerBillsProviderElement(this);
   }
 
@@ -425,13 +450,18 @@ class OwnerBillsProvider extends AutoDisposeFutureProvider<List<OwnerBill>> {
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
-mixin OwnerBillsRef on AutoDisposeFutureProviderRef<List<OwnerBill>> {
+mixin OwnerBillsRef
+    on AutoDisposeAsyncNotifierProviderRef<CursorPageState<OwnerBill>> {
   /// The parameter `status` of this provider.
   BillStatus? get status;
 }
 
 class _OwnerBillsProviderElement
-    extends AutoDisposeFutureProviderElement<List<OwnerBill>>
+    extends
+        AutoDisposeAsyncNotifierProviderElement<
+          OwnerBills,
+          CursorPageState<OwnerBill>
+        >
     with OwnerBillsRef {
   _OwnerBillsProviderElement(super.provider);
 

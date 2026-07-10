@@ -8,7 +8,9 @@ import 'core/observability/sentry.dart';
 import 'core/router/app_router.dart';
 import 'core/router/bubble_transition.dart';
 import 'core/theme/app_theme.dart';
+import 'l10n/l10n.dart';
 import 'features/branding/application/branding_providers.dart';
+import 'features/meta/presentation/update_gate_shell.dart';
 import 'features/notifications/presentation/notification_lifecycle.dart';
 
 Future<void> main() async {
@@ -46,8 +48,13 @@ class BoardingHouseApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(resolvedColorsProvider);
     return MaterialApp.router(
-      title: 'StayNa',
+      onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
+      // Standard Flutter l10n: strings live in lib/l10n/app_en.arb and are
+      // looked up via `context.l10n` (see lib/l10n/l10n.dart). English only
+      // for now; the Filipino pass adds an app_fil.arb + its Locale here.
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: AppTheme.build(colors.light, Brightness.light),
       darkTheme: AppTheme.build(colors.dark, Brightness.dark),
       themeMode: ref.watch(themeModeProvider),
@@ -61,14 +68,22 @@ class BoardingHouseApp extends ConsumerWidget {
       // can't overflow layouts (the design's fixed-height bars, badges, and
       // single-line labels). Reads the MediaQuery the MaterialApp provides, so
       // it must wrap (be a child of) that — hence it sits inside `builder`.
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        minScaleFactor: 1.0,
-        maxScaleFactor: 1.3,
-        child: NotificationLifecycleRefresher(
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (event) => TapOrigin.last = event.position,
-            child: child ?? const SizedBox.shrink(),
+      //
+      // UpdateGateShell sits outermost so a server-mandated minimum build can
+      // replace the whole app (every route, signed in or out) with the
+      // blocking update screen, and the optional new-version banner shows
+      // over any screen. It renders its child untouched until the (silent,
+      // best-effort) /meta/app-version check says otherwise.
+      builder: (context, child) => UpdateGateShell(
+        child: MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.0,
+          maxScaleFactor: 1.3,
+          child: NotificationLifecycleRefresher(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) => TapOrigin.last = event.position,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),

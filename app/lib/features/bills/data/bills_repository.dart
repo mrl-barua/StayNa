@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/utils/cursor_page.dart';
 import '../domain/models.dart';
 import '../domain/owner_bill.dart';
 
@@ -15,12 +16,18 @@ class BillsRepository {
 
   final Dio _dio;
 
-  Future<List<Bill>> myBills() async {
-    final response = await _dio.get('/bills/me');
-    return [
-      for (final bill in response.data as List)
-        Bill.fromJson(bill as Map<String, dynamic>),
-    ];
+  /// One cursor-paginated page of the tenant's bills (newest due date first).
+  /// Pass [cursor] (the previous page's `nextCursor`) for the next page;
+  /// [limit] is clamped server-side to 1..100 (default 20).
+  Future<CursorPage<Bill>> myBills({String? cursor, int? limit}) async {
+    final response = await _dio.get('/bills/me', queryParameters: {
+      if (cursor != null) 'cursor': cursor,
+      if (limit != null) 'limit': limit,
+    });
+    return CursorPage.fromJson(
+      response.data as Map<String, dynamic>,
+      Bill.fromJson,
+    );
   }
 
   Future<Bill> billDetail(String billId) async {
@@ -28,17 +35,24 @@ class BillsRepository {
     return Bill.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// All bills across the owner's tenancies, newest due date first, optionally
-  /// filtered to one derived [status] (the server computes status; it is never
-  /// stored). Powers the owner-wide bills screen and the dashboard drill-down.
-  Future<List<OwnerBill>> ownerBills({BillStatus? status}) async {
+  /// One cursor-paginated page of bills across the owner's tenancies, newest
+  /// due date first, optionally filtered to one derived [status] (the server
+  /// computes status; it is never stored). Powers the owner-wide bills screen
+  /// and the dashboard drill-down.
+  Future<CursorPage<OwnerBill>> ownerBills({
+    BillStatus? status,
+    String? cursor,
+    int? limit,
+  }) async {
     final response = await _dio.get('/bills/owner', queryParameters: {
       if (status != null) 'status': status.api,
+      if (cursor != null) 'cursor': cursor,
+      if (limit != null) 'limit': limit,
     });
-    return [
-      for (final bill in response.data as List)
-        OwnerBill.fromJson(bill as Map<String, dynamic>),
-    ];
+    return CursorPage.fromJson(
+      response.data as Map<String, dynamic>,
+      OwnerBill.fromJson,
+    );
   }
 
   /// Owner: a tenancy's bill history (excludes voided), newest due date first.

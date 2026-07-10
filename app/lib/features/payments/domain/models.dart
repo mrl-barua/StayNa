@@ -60,6 +60,10 @@ class PaymentReview {
   final DateTime? decidedAt;
 
   bool get isPending => status == PaymentStatus.pending;
+
+  /// Written by the server at move-out when held deposit/advance is applied
+  /// to the bill — there is no proof photo behind this path.
+  bool get isDepositSettlement => proofPath == 'deposit-settlement';
 }
 
 /// One cursor-paginated page of payment reviews. [nextCursor] is the opaque

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsIn,
@@ -15,31 +16,32 @@ import {
   Min,
 } from 'class-validator';
 import { TenancyStatus } from '@prisma/client';
+import { CursorPageQueryDto } from '../../common/pagination';
 
 export class CreateTenancyDto {
   @ApiProperty({ example: 'Juan Dela Cruz' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  tenantName: string;
+  tenantName!: string;
 
   @ApiProperty({ example: 4500 })
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  monthlyRent: number;
+  monthlyRent!: number;
 
   @ApiProperty({ minimum: 1, maximum: 28, example: 5 })
   @IsInt()
   @Min(1)
   @Max(28)
-  dueDay: number;
+  dueDay!: number;
 
   @ApiProperty({
     example: '2026-07-01',
     description: 'Move-in date (ISO date)',
   })
   @IsDateString()
-  moveIn: string;
+  moveIn!: string;
 
   @ApiProperty({ required: false, example: 4500 })
   @IsOptional()
@@ -102,9 +104,30 @@ export class ArchiveTenancyDto {
   @IsString()
   @MaxLength(500)
   moveOutNote?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Settlement: consume the held deposit against the tenancy\'s ' +
+      'outstanding bills (oldest first). Any unapplied remainder is recorded ' +
+      'as refund-due in the audit trail. 409s when nothing is held.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  applyDeposit?: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Settlement: consume the held advance against outstanding bills, ' +
+      'same semantics as applyDeposit (deposit is consumed first when both).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  applyAdvance?: boolean;
 }
 
-export class ListTenanciesQueryDto {
+export class ListTenanciesQueryDto extends CursorPageQueryDto {
   @ApiProperty({ required: false, enum: TenancyStatus })
   @IsOptional()
   @IsEnum(TenancyStatus)

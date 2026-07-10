@@ -75,6 +75,15 @@ model User {
   /// reset-password); cleared when the user changes their own password.
   /// Surfaced in the login response so clients can force a rotation prompt.
   mustChangePassword Boolean @default(false)
+  /// Set when the user proves control of their inbox via the emailed 6-digit
+  /// verification code. Null = unverified. SOFT verification only — login and
+  /// registration are never blocked on it (SMTP may be absent).
+  emailVerifiedAt  DateTime?
+  /// Self-service account deletion (soft delete): the row is kept with
+  /// `active=false`, PII anonymized and the email replaced by a tombstone so
+  /// the original address can be re-registered. Financial ledger rows
+  /// (bills/payments) are preserved per the published retention policy.
+  deletedAt        DateTime?
   tier             Tier      @default(FREE)
   tierPaidThru     DateTime? @db.Date
   avatarPath       String?
@@ -93,6 +102,7 @@ model User {
   branding           OwnerBranding?
   deviceTokens       DeviceToken[]
   passwordResetCodes PasswordResetCode[]
+  emailVerificationCodes EmailVerificationCode[]
 }
 
 model RefreshToken {
@@ -130,6 +140,24 @@ model PasswordResetCode {
   @@index([userId])
 }
 
+/// An email-verification code, mirroring PasswordResetCode: only the SHA-256
+/// hex hash of the emailed 6-digit code is stored. Codes are single-use
+/// (`usedAt`), expire 15 minutes after issue, and are invalidated after 5
+/// failed attempts. Issuing a new code deletes any outstanding unused ones.
+model EmailVerificationCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model BoardingHouse {
   id              String    @id @default(uuid())
   ownerId         String
@@ -146,9 +174,10 @@ model BoardingHouse {
 
   orderingEnabled Boolean @default(false)
 
-  owner        User          @relation(fields: [ownerId], references: [id])
-  rooms        Room[]
-  catalogItems CatalogItem[]
+  owner         User           @relation(fields: [ownerId], references: [id])
+  rooms         Room[]
+  catalogItems  CatalogItem[]
+  billTemplates BillTemplate[]
 
   @@index([ownerId])
 }
@@ -203,13 +232,14 @@ model Tenancy {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  user    User?        @relation(fields: [userId], references: [id])
-  room    Room         @relation(fields: [roomId], references: [id])
-  invites InviteCode[]
-  bills   Bill[]
-  tickets Ticket[]
-  guests  Guest[]
-  orders  Order[]
+  user          User?          @relation(fields: [userId], references: [id])
+  room          Room           @relation(fields: [roomId], references: [id])
+  invites       InviteCode[]
+  bills         Bill[]
+  tickets       Ticket[]
+  guests        Guest[]
+  orders        Order[]
+  billTemplates BillTemplate[]
 
   @@index([roomId])
   @@index([userId])
@@ -235,8 +265,10 @@ model Bill {
   description String
   amount      Decimal   @db.Decimal(10, 2)
   dueDate     DateTime  @db.Date
-  // RENT and GUEST bills are period-deduped via a partial unique index (one LIVE bill per tenancy/type/period).
-  // EXTRA bills leave period null so multiple are allowed (Postgres treats NULLs as distinct in unique constraints).
+  // RENT and GUEST bills are period-deduped via a partial unique index (one LIVE bill per tenancy/type/period,
+  // template-generated bills excluded). Manual EXTRA bills leave period null so multiple are allowed (Postgres
+  // treats NULLs as distinct in unique constraints); template-generated EXTRA bills set period and are deduped
+  // per template via their own partial unique index (one LIVE bill per tenancy/template/period).
   period      String?
   // Soft-void (correction path): a voided bill and its payments drop out of every
   // ledger/list read; the row and its payment proofs are retained for audit.
@@ -248,14 +280,22 @@ model Bill {
   orderId String? @unique
   order   Order?  @relation(fields: [orderId], references: [id])
 
+  /// Set when this bill was generated from a recurring BillTemplate. The
+  /// template+period dedup (waive semantics on void, like RENT) keys off this.
+  templateId String?
+  template   BillTemplate? @relation(fields: [templateId], references: [id])
+
   tenancy  Tenancy             @relation(fields: [tenancyId], references: [id])
   payments PaymentSubmission[]
 
-  // One LIVE bill per (tenancy, type, period) is enforced by a partial unique index
-  // (WHERE "voidedAt" IS NULL) created in the migration — Prisma can't express partial
-  // uniques, so it lives in raw SQL. This lets a corrected bill reuse a voided period.
+  // One LIVE bill per (tenancy, type, period) — for non-template bills — and one LIVE
+  // bill per (tenancy, template, period) for template bills, each enforced by a partial
+  // unique index (WHERE "voidedAt" IS NULL ...) created in the migrations — Prisma can't
+  // express partial uniques, so they live in raw SQL. This lets a corrected bill reuse a
+  // voided period.
   @@index([tenancyId])
   @@index([dueDate])
+  @@index([templateId])
 }
 
 model PaymentSubmission {
@@ -503,4 +543,29 @@ model ReminderLog {
   sentAt DateTime @default(now())
 
   @@unique([billId, type])
+}
+
+/// A recurring non-rent charge (utility template): the owner configures it once
+/// and the template-bills cron issues an EXTRA bill per period. House-wide
+/// (tenancyId null → fans out to every ACTIVE tenancy in the house) or scoped
+/// to a single tenancy. Ownership is derived via house.ownerId — no denormalized
+/// ownerId. Deactivation is `active = false` (never deleted: generated bills
+/// keep their templateId FK); dueDay is 1-28, validated at the DTO/service.
+model BillTemplate {
+  id          String   @id @default(uuid())
+  houseId     String
+  tenancyId   String?
+  description String
+  amount      Decimal  @db.Decimal(10, 2)
+  dueDay      Int // 1-28, day of month the generated bill falls due
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  house   BoardingHouse @relation(fields: [houseId], references: [id])
+  tenancy Tenancy?      @relation(fields: [tenancyId], references: [id])
+  bills   Bill[]
+
+  @@index([houseId])
+  @@index([tenancyId])
 }

@@ -19,6 +19,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const INVITE_CODE_GRACE_DAYS = 30;
 export const READ_NOTIFICATION_RETENTION_DAYS = 90;
 export const DEVICE_TOKEN_STALE_DAYS = 180;
+/// One-time 6-digit codes (password reset, email verification) expire after
+/// 15 minutes; keep the dead rows a day for support/debugging, then purge.
+export const ONE_TIME_CODE_RETENTION_DAYS = 1;
 
 /**
  * Daily retention/cleanup for tables that only ever grow. Deletes are
@@ -74,10 +77,21 @@ export class MaintenanceCron {
       where: { updatedAt: { lt: daysAgo(DEVICE_TOKEN_STALE_DAYS) } },
     });
 
+    // One-time codes are unusable past expiresAt (auth rejects them); used
+    // rows are covered too, since usedAt always precedes expiry.
+    const codeCutoff = { expiresAt: { lt: daysAgo(ONE_TIME_CODE_RETENTION_DAYS) } };
+    const resetCodes = await this.prisma.passwordResetCode.deleteMany({
+      where: codeCutoff,
+    });
+    const verifyCodes = await this.prisma.emailVerificationCode.deleteMany({
+      where: codeCutoff,
+    });
+
     this.logger.log(
       `Retention cleanup: deleted ${refreshTokens.count} refresh token(s), ` +
         `${inviteCodes.count} invite code(s), ${notifications.count} ` +
-        `notification(s), ${deviceTokens.count} device token(s)`,
+        `notification(s), ${deviceTokens.count} device token(s), ` +
+        `${resetCodes.count} reset code(s), ${verifyCodes.count} verification code(s)`,
     );
   }
 }

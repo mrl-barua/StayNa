@@ -9,6 +9,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -46,12 +47,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final state = ref.read(authControllerProvider);
     if (state.hasError && mounted) {
       Haptics.warning();
-      setState(() => _error = apiErrorMessage(state.error!));
+      setState(() => _error = apiErrorMessage(state.error!, context.l10n));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isLoading = ref.watch(authControllerProvider).isLoading;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
@@ -77,18 +79,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const _BrandHeader(),
                               const SizedBox(height: 48),
                               LabeledTextField(
-                                label: 'Email',
+                                label: l10n.fieldEmailLabel,
                                 controller: _email,
-                                hint: 'you@example.com',
+                                hint: l10n.fieldEmailHint,
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [AutofillHints.email],
                                 onChanged: _clearError,
-                                validator: emailValidator,
+                                validator: (v) => emailValidator(l10n, v),
                               ),
                               const SizedBox(height: 12),
                               LabeledTextField(
-                                label: 'Password',
+                                label: l10n.fieldPasswordLabel,
                                 controller: _password,
                                 obscureText: !_showPassword,
                                 textInputAction: TextInputAction.done,
@@ -96,12 +98,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 onChanged: _clearError,
                                 onFieldSubmitted: (_) => _submit(),
                                 validator: (v) => v == null || v.isEmpty
-                                    ? 'Enter your password'
+                                    ? l10n.loginEnterYourPassword
                                     : null,
                                 suffixIcon: IconButton(
                                   tooltip: _showPassword
-                                      ? 'Hide password'
-                                      : 'Show password',
+                                      ? l10n.hidePassword
+                                      : l10n.showPassword,
                                   icon: Icon(
                                     _showPassword
                                         ? Icons.visibility_off_outlined
@@ -119,7 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ? null
                                       : () =>
                                           context.push('/forgot-password'),
-                                  child: const Text('Forgot password?'),
+                                  child: Text(l10n.loginForgotPassword),
                                 ),
                               ),
                               if (_error != null) ...[
@@ -138,7 +140,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Text('Log in'),
+                                    : Text(l10n.loginButton),
                               ),
                             ],
                           ),
@@ -169,13 +171,13 @@ class _BrandHeader extends StatelessWidget {
         const AppLogo(size: 88),
         const SizedBox(height: 20),
         Text(
-          'StayNa',
+          context.l10n.appTitle,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.displaySmall,
         ),
         const SizedBox(height: 4),
         Text(
-          'Rooms, rent, and repairs in one place',
+          context.l10n.brandTagline,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: colors.textSecondary,
@@ -210,11 +212,11 @@ class _RegisterBar extends StatelessWidget {
             ),
             child: Text.rich(
               TextSpan(
-                text: 'Have an invite code? ',
+                text: context.l10n.loginHaveInviteCode,
                 style: body.copyWith(color: colors.textSecondary),
                 children: [
                   TextSpan(
-                    text: 'Register',
+                    text: context.l10n.loginRegisterLink,
                     style: body.copyWith(
                       color: colors.accent,
                       fontWeight: FontWeight.w600,

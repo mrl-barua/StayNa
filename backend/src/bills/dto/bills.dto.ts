@@ -11,6 +11,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { CursorPageQueryDto } from '../../common/pagination';
 import type { BillStatus } from '../bill-status';
 
 export class CreateExtraBillDto {
@@ -18,12 +19,12 @@ export class CreateExtraBillDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
-  description: string;
+  description!: string;
 
   @ApiProperty({ example: 450 })
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  amount: number;
+  amount!: number;
 
   // Plain calendar date only (matches statements' parseDate): an offset
   // datetime like "2026-07-05T22:00:00+02:00" would silently shift the Manila
@@ -39,7 +40,7 @@ export class CreateExtraBillDto {
     { strict: true },
     { message: 'dueDate must be a valid calendar date' },
   )
-  dueDate: string;
+  dueDate!: string;
 }
 
 export class VoidBillDto {
@@ -50,10 +51,10 @@ export class VoidBillDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
-  reason: string;
+  reason!: string;
 }
 
-export class OwnerBillsQueryDto {
+export class OwnerBillsQueryDto extends CursorPageQueryDto {
   @ApiPropertyOptional({
     enum: ['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'],
     description: 'Filter by derived status (computed, not stored).',

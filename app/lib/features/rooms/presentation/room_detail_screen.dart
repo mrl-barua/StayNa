@@ -12,6 +12,8 @@ import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
+import '../../../l10n/l10n.dart';
+import '../../bills/application/bills_providers.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../subscription/application/subscription_providers.dart';
 import '../application/rooms_providers.dart';
@@ -225,7 +227,7 @@ class _TenancyRow extends ConsumerWidget {
               ),
               subtitle: Text(
                 '${formatPeso(tenancy.monthlyRent)} · due '
-                '${formatDueDay(tenancy.dueDay)}\n'
+                '${formatDueDay(sheetContext.l10n, tenancy.dueDay)}\n'
                 'Moved in ${formatDate(tenancy.moveIn)}'
                 '${tenancy.userEmail != null ? '\n${tenancy.userEmail}' : ''}',
               ),
@@ -327,46 +329,68 @@ class _TenancyRow extends ConsumerWidget {
   Future<void> _confirmMoveOut(BuildContext context, WidgetRef ref) async {
     final noteController = TextEditingController();
     final isInvite = tenancy.status == TenancyStatus.invited;
+    final heldTotal = tenancy.depositHeld + tenancy.advanceHeld;
+    final canApplyHeld = !isInvite && heldTotal > 0;
+    // Captured by the checkbox inside the dialog; read after it confirms.
+    var applyHeld = false;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          isInvite
-              ? 'Cancel invitation for ${tenancy.tenantName}?'
-              : 'Move out ${tenancy.tenantName}?',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isInvite
-                  ? 'The invite code stops working and the slot is freed.'
-                  : 'The tenancy is archived: the slot is freed and history '
-                        'is kept. Settle the deposit offline and note it here.',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(
+            isInvite
+                ? 'Cancel invitation for ${tenancy.tenantName}?'
+                : 'Move out ${tenancy.tenantName}?',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isInvite
+                    ? 'The invite code stops working and the slot is freed.'
+                    : 'The tenancy is archived: the slot is freed and history '
+                          'is kept. Settle the deposit offline and note it '
+                          'here.',
+              ),
+              if (canApplyHeld) ...[
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  value: applyHeld,
+                  onChanged: (value) =>
+                      setDialogState(() => applyHeld = value ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    'Apply held funds (${formatPeso(heldTotal)}) to '
+                    'outstanding bills',
+                  ),
+                  subtitle: _OutstandingHint(tenancyId: tenancy.id),
+                ),
+              ],
+              const SizedBox(height: 8),
+              LabeledTextField(
+                label: 'Note (optional)',
+                controller: noteController,
+                hint: isInvite ? null : 'e.g. Deposit returned in cash',
+                textCapitalization: TextCapitalization.sentences,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Keep'),
             ),
-            const SizedBox(height: 16),
-            LabeledTextField(
-              label: 'Note (optional)',
-              controller: noteController,
-              hint: isInvite ? null : 'e.g. Deposit returned in cash',
-              textCapitalization: TextCapitalization.sentences,
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogContext.colors.danger,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(isInvite ? 'Cancel invitation' : 'Move out'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: dialogContext.colors.danger,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isInvite ? 'Cancel invitation' : 'Move out'),
-          ),
-        ],
       ),
     );
     if (confirmed != true) {
@@ -374,21 +398,30 @@ class _TenancyRow extends ConsumerWidget {
       return;
     }
     try {
-      await ref
-          .read(roomsRepositoryProvider)
-          .archiveTenancy(tenancy.id, moveOutNote: noteController.text.trim());
+      final settlement = await ref.read(roomsRepositoryProvider).archiveTenancy(
+            tenancy.id,
+            moveOutNote: noteController.text.trim(),
+            applyHeldFunds: applyHeld,
+          );
       ref.invalidate(roomDetailProvider(roomId));
       ref.invalidate(roomsOverviewProvider);
       // Freeing a slot moves the occupancy KPI and the plan's tenant count.
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(subscriptionProvider);
+      // Ghost bills are voided and settlement payments may have landed.
+      ref.invalidate(tenancyBillsProvider(tenancy.id));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               isInvite
                   ? 'Invitation cancelled'
-                  : '${tenancy.tenantName} moved out',
+                  : settlement == null
+                      ? '${tenancy.tenantName} moved out'
+                      : '${tenancy.tenantName} moved out · '
+                          '${formatPeso(settlement.appliedTotal)} applied to '
+                          'bills'
+                          '${settlement.refundDue > 0 ? ', ${formatPeso(settlement.refundDue)} refund due' : ''}',
             ),
           ),
         );
@@ -449,6 +482,36 @@ class _TenancyRow extends ConsumerWidget {
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
+    );
+  }
+}
+
+/// Live "Outstanding: ₱X" line under the apply-held-funds checkbox, so the
+/// owner sees what the deposit would cover before confirming. Non-blocking:
+/// while loading or on error the choice is still available.
+class _OutstandingHint extends ConsumerWidget {
+  const _OutstandingHint({required this.tenancyId});
+
+  final String tenancyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bills = ref.watch(tenancyBillsProvider(tenancyId));
+    return Text(
+      bills.when(
+        loading: () => 'Checking outstanding bills…',
+        error: (_, __) => 'Applied to unpaid bills, oldest first.',
+        data: (list) {
+          final outstanding = list.fold<double>(
+            0,
+            (sum, bill) => sum + bill.remaining,
+          );
+          return outstanding > 0
+              ? 'Outstanding: ${formatPeso(outstanding)} — oldest bills are '
+                  'covered first; any remainder is refund due.'
+              : 'No outstanding bills — the full amount becomes refund due.';
+        },
+      ),
     );
   }
 }

@@ -10,6 +10,7 @@ import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/bills/domain/models.dart';
 import '../../features/bills/presentation/add_charge_screen.dart';
 import '../../features/bills/presentation/bill_detail_screen.dart';
@@ -21,6 +22,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/payments/domain/models.dart';
 import '../../features/payments/presentation/payment_review_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
+import '../../features/profile/presentation/delete_account_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/rooms/domain/models.dart';
@@ -49,6 +51,7 @@ import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../observability/sentry.dart';
 import '../widgets/swipeable_shell_body.dart';
 import 'bubble_transition.dart';
@@ -73,23 +76,35 @@ BillStatus? _billStatusFromQuery(String? value) => switch (value?.toUpperCase())
       _ => null,
     };
 
+// Tab labels resolve through the ARB at build time; constant tear-offs keep
+// the tab lists `const` (see [ShellTab.label]).
+String _homeLabel(AppLocalizations l10n) => l10n.tabHome;
+String _billsLabel(AppLocalizations l10n) => l10n.tabBills;
+String _ticketsLabel(AppLocalizations l10n) => l10n.tabTickets;
+String _alertsLabel(AppLocalizations l10n) => l10n.tabAlerts;
+String _profileLabel(AppLocalizations l10n) => l10n.tabProfile;
+String _dashboardLabel(AppLocalizations l10n) => l10n.tabDashboard;
+String _roomsLabel(AppLocalizations l10n) => l10n.tabRooms;
+String _paymentsLabel(AppLocalizations l10n) => l10n.tabPayments;
+
 const _tenantTabs = [
-  ShellTab(label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
   ShellTab(
-      label: 'Bills',
+      label: _homeLabel, icon: Icons.home_outlined, selectedIcon: Icons.home),
+  ShellTab(
+      label: _billsLabel,
       icon: Icons.receipt_long_outlined,
       selectedIcon: Icons.receipt_long),
   ShellTab(
-      label: 'Tickets',
+      label: _ticketsLabel,
       icon: Icons.support_agent_outlined,
       selectedIcon: Icons.support_agent),
   ShellTab(
-      label: 'Alerts',
+      label: _alertsLabel,
       icon: Icons.notifications_outlined,
       selectedIcon: Icons.notifications,
       showsUnreadBadge: true),
   ShellTab(
-      label: 'Profile',
+      label: _profileLabel,
       icon: Icons.person_outline,
       selectedIcon: Icons.person),
 ];
@@ -145,23 +160,23 @@ String? authRedirect({
 
 const _ownerTabs = [
   ShellTab(
-      label: 'Dashboard',
+      label: _dashboardLabel,
       icon: Icons.space_dashboard_outlined,
       selectedIcon: Icons.space_dashboard),
   ShellTab(
-      label: 'Rooms',
+      label: _roomsLabel,
       icon: Icons.meeting_room_outlined,
       selectedIcon: Icons.meeting_room),
   ShellTab(
-      label: 'Payments',
+      label: _paymentsLabel,
       icon: Icons.payments_outlined,
       selectedIcon: Icons.payments),
   ShellTab(
-      label: 'Tickets',
+      label: _ticketsLabel,
       icon: Icons.support_agent_outlined,
       selectedIcon: Icons.support_agent),
   ShellTab(
-      label: 'Profile',
+      label: _profileLabel,
       icon: Icons.person_outline,
       selectedIcon: Icons.person),
 ];
@@ -228,6 +243,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => const MaterialPage(
           fullscreenDialog: true,
           child: ChangePasswordScreen(),
+        ),
+      ),
+      // Neutral path so either role can verify their email — entered via
+      // go() right after registration (nothing to pop; "Skip for now" lands
+      // on the role home) or push()ed from the profile's unverified row.
+      GoRoute(
+        path: '/verify-email',
+        builder: (context, state) => const VerifyEmailScreen(),
+      ),
+      // Neutral path so either role can delete their own account.
+      GoRoute(
+        path: '/profile/delete-account',
+        pageBuilder: (context, state) => const MaterialPage(
+          fullscreenDialog: true,
+          child: DeleteAccountScreen(),
         ),
       ),
       // Neutral path so either role reaches Appearance settings; pushes over the

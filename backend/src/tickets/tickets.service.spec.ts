@@ -128,48 +128,87 @@ describe('TicketsService.create()', () => {
   });
 });
 
+// Minimal ticket row for list assertions — only the id matters to the cursor.
+const row = (id: string) => ({ id, status: TicketStatus.OPEN });
+
 describe('TicketsService.listForTenant()', () => {
-  it('scopes to the tenant userId with no status filter', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+  it('scopes to the tenant userId with no status filter, paginating with the sentinel over-fetch', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('a'), row('b')]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForTenant(TENANT_ID);
+    const result = await svc.listForTenant(TENANT_ID);
 
     const arg = findMany.mock.calls[0][0];
     expect(arg.where).toEqual({ tenancy: { userId: TENANT_ID } });
-    expect(arg.orderBy).toEqual({ createdAt: 'desc' });
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.skip).toBeUndefined();
+    expect(arg.cursor).toBeUndefined();
+    // Two rows, fewer than the page size → no further page.
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBeNull();
   });
 
   it('applies the optional status filter', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForTenant(TENANT_ID, TicketStatus.OPEN);
+    await svc.listForTenant(TENANT_ID, { status: TicketStatus.OPEN });
 
     expect(findMany.mock.calls[0][0].where).toEqual({
       tenancy: { userId: TENANT_ID },
       status: TicketStatus.OPEN,
     });
   });
+
+  it('honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([row('a'), row('b'), row('c')]);
+    const svc = await buildService({ ticket: { findMany } });
+
+    const result = await svc.listForTenant(TENANT_ID, { limit: 2 });
+
+    expect(findMany.mock.calls[0][0].take).toBe(3);
+    expect(result.items.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('advances past a cursor (cursor + skip:1) for the next page', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('c'), row('d')]);
+    const svc = await buildService({ ticket: { findMany } });
+
+    await svc.listForTenant(TENANT_ID, { limit: 2, cursor: 'b' });
+
+    const arg = findMany.mock.calls[0][0];
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+  });
 });
 
 describe('TicketsService.listForOwner()', () => {
-  it('scopes to the owner via room.house.ownerId', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+  it('scopes to the owner via room.house.ownerId, paginating with the sentinel over-fetch', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('a')]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForOwner(OWNER_ID);
+    const result = await svc.listForOwner(OWNER_ID);
 
-    expect(findMany.mock.calls[0][0].where).toEqual({
+    const arg = findMany.mock.calls[0][0];
+    expect(arg.where).toEqual({
       tenancy: { room: { house: { ownerId: OWNER_ID } } },
     });
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.take).toBe(21);
+    expect(result.items).toHaveLength(1);
+    expect(result.nextCursor).toBeNull();
   });
 
   it('applies the optional status filter alongside the ownership scope', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForOwner(OWNER_ID, TicketStatus.RESOLVED);
+    await svc.listForOwner(OWNER_ID, { status: TicketStatus.RESOLVED });
 
     expect(findMany.mock.calls[0][0].where).toEqual({
       tenancy: { room: { house: { ownerId: OWNER_ID } } },
@@ -181,7 +220,7 @@ describe('TicketsService.listForOwner()', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForOwner(OWNER_ID, undefined, 'house-uuid');
+    await svc.listForOwner(OWNER_ID, { houseId: 'house-uuid' });
 
     // A foreign houseId can only intersect to nothing — never widen access.
     expect(findMany.mock.calls[0][0].where).toEqual({
@@ -193,12 +232,39 @@ describe('TicketsService.listForOwner()', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({ ticket: { findMany } });
 
-    await svc.listForOwner(OWNER_ID, TicketStatus.OPEN, 'house-uuid');
+    await svc.listForOwner(OWNER_ID, {
+      status: TicketStatus.OPEN,
+      houseId: 'house-uuid',
+    });
 
     expect(findMany.mock.calls[0][0].where).toEqual({
       tenancy: { room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } } },
       status: TicketStatus.OPEN,
     });
+  });
+
+  it('clamps an over-max limit to 100 and returns nextCursor when a sentinel row comes back', async () => {
+    // 101 rows back (the clamped take) → a further page exists.
+    const rows = Array.from({ length: 101 }, (_, i) => row(`t${i}`));
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const svc = await buildService({ ticket: { findMany } });
+
+    const result = await svc.listForOwner(OWNER_ID, { limit: 9999 });
+
+    expect(findMany.mock.calls[0][0].take).toBe(101); // 100 + 1
+    expect(result.items).toHaveLength(100);
+    expect(result.nextCursor).toBe('t99'); // last returned id, not the sentinel
+  });
+
+  it('advances past a cursor (cursor + skip:1) for the next page', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('c')]);
+    const svc = await buildService({ ticket: { findMany } });
+
+    await svc.listForOwner(OWNER_ID, { limit: 2, cursor: 'b' });
+
+    const arg = findMany.mock.calls[0][0];
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1);
   });
 });
 

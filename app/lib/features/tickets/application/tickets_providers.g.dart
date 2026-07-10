@@ -6,44 +6,47 @@ part of 'tickets_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$myTicketsHash() => r'0cc706ffdf2cee28da5ba63286e6f5030b63025b';
+String _$myTicketsHash() => r'1a2b3c4d5e6f708192a3b4c5d6e7f80912345678';
 
-/// The logged-in tenant's tickets, newest first.
+/// Cursor-paginated feed of the logged-in tenant's tickets, newest first
+/// (the payment-history pattern). Pull-to-refresh re-runs [build]; the
+/// load-more affordance calls [loadMore].
 ///
-/// Copied from [myTickets].
-@ProviderFor(myTickets)
-final myTicketsProvider = AutoDisposeFutureProvider<List<Ticket>>.internal(
-  myTickets,
-  name: r'myTicketsProvider',
-  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-      ? null
-      : _$myTicketsHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
+/// Copied from [MyTickets].
+@ProviderFor(MyTickets)
+final myTicketsProvider =
+    AutoDisposeAsyncNotifierProvider<MyTickets, CursorPageState<Ticket>>.internal(
+      MyTickets.new,
+      name: r'myTicketsProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$myTicketsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
 
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-typedef MyTicketsRef = AutoDisposeFutureProviderRef<List<Ticket>>;
-String _$ownerTicketsHash() => r'be80ed38c3452c5423598d3d03d45d5bedcb2ba2';
+typedef _$MyTickets = AutoDisposeAsyncNotifier<CursorPageState<Ticket>>;
+String _$ownerTicketsHash() => r'9f8e7d6c5b4a39281706f5e4d3c2b1a098765432';
 
-/// Tickets across the owner's houses, newest first.
+/// Cursor-paginated feed of tickets across the owner's houses, newest first.
 ///
-/// Copied from [ownerTickets].
-@ProviderFor(ownerTickets)
-final ownerTicketsProvider = AutoDisposeFutureProvider<List<Ticket>>.internal(
-  ownerTickets,
-  name: r'ownerTicketsProvider',
-  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
-      ? null
-      : _$ownerTicketsHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
+/// Copied from [OwnerTickets].
+@ProviderFor(OwnerTickets)
+final ownerTicketsProvider =
+    AutoDisposeAsyncNotifierProvider<
+      OwnerTickets,
+      CursorPageState<Ticket>
+    >.internal(
+      OwnerTickets.new,
+      name: r'ownerTicketsProvider',
+      debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$ownerTicketsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
 
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-typedef OwnerTicketsRef = AutoDisposeFutureProviderRef<List<Ticket>>;
+typedef _$OwnerTickets = AutoDisposeAsyncNotifier<CursorPageState<Ticket>>;
 String _$ticketDetailHash() => r'4b7f36a9f7e7e652ce5d8a477338b55bae349c94';
 
 /// Copied from Dart SDK

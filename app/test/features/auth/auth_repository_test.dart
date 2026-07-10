@@ -115,6 +115,72 @@ void main() {
     });
   });
 
+  group('login: emailVerified flag', () {
+    test('defaults to TRUE when the key is absent (legacy payloads never nag)',
+        () async {
+      adapter.on('POST', '/auth/login', json: _session());
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.emailVerified, isTrue);
+    });
+
+    test('reads `emailVerified: false` from the login user payload', () async {
+      adapter.on(
+        'POST',
+        '/auth/login',
+        json: _session(user: {
+          'id': 'u1',
+          'role': 'OWNER',
+          'email': 'owner@example.com',
+          'name': 'Owen Owner',
+          'emailVerified': false,
+        }),
+      );
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.emailVerified, isFalse);
+    });
+
+    test('reads `emailVerified: true`', () async {
+      adapter.on(
+        'POST',
+        '/auth/login',
+        json: _session(user: {
+          'id': 'u1',
+          'role': 'OWNER',
+          'email': 'owner@example.com',
+          'name': 'Owen Owner',
+          'emailVerified': true,
+        }),
+      );
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.emailVerified, isTrue);
+    });
+
+    test('tolerates a non-boolean value (treated as verified — no nag)',
+        () async {
+      adapter.on(
+        'POST',
+        '/auth/login',
+        json: _session(user: {
+          'id': 'u1',
+          'role': 'OWNER',
+          'email': 'owner@example.com',
+          'name': 'Owen Owner',
+          'emailVerified': null,
+        }),
+      );
+
+      final user = await repo.login(email: 'o@x.com', password: 'pw');
+
+      expect(user.emailVerified, isTrue);
+    });
+  });
+
   group('register', () {
     test('includes phone when non-empty', () async {
       adapter.on('POST', '/auth/register', json: _session());
@@ -297,6 +363,136 @@ void main() {
         ),
         throwsA(isA<DioException>()),
       );
+    });
+  });
+
+  group('verifyEmail', () {
+    test('posts email and code', () async {
+      adapter.on('POST', '/auth/verify-email', json: {});
+
+      await repo.verifyEmail(email: 'a@b.com', code: '123456');
+
+      expect(adapter.lastRequest.path, '/auth/verify-email');
+      expect(adapter.lastRequest.body, {'email': 'a@b.com', 'code': '123456'});
+    });
+
+    test('on 400 (invalid code) rethrows for the UI to surface', () async {
+      adapter.on(
+        'POST',
+        '/auth/verify-email',
+        statusCode: 400,
+        json: {'message': 'Invalid or expired code'},
+      );
+
+      await expectLater(
+        repo.verifyEmail(email: 'a@b.com', code: '000000'),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
+  group('resendVerification', () {
+    test('posts the email', () async {
+      adapter.on('POST', '/auth/resend-verification', json: {});
+
+      await repo.resendVerification(email: 'a@b.com');
+
+      expect(adapter.lastRequest.path, '/auth/resend-verification');
+      expect(adapter.lastRequest.body, {'email': 'a@b.com'});
+    });
+  });
+
+  group('changeEmail', () {
+    test('posts newEmail+password and returns the flat user summary',
+        () async {
+      adapter.on('POST', '/auth/change-email', json: {
+        'id': 'u1',
+        'role': 'TENANT',
+        'email': 'right@x.com',
+        'name': 'Tina',
+        'emailVerified': false,
+      });
+
+      final user = await repo.changeEmail(
+        newEmail: 'right@x.com',
+        password: 'pw',
+      );
+
+      expect(adapter.lastRequest.path, '/auth/change-email');
+      expect(adapter.lastRequest.body, {
+        'newEmail': 'right@x.com',
+        'password': 'pw',
+      });
+      expect(user.email, 'right@x.com');
+      expect(user.emailVerified, isFalse);
+    });
+
+    test('on 409 (already verified / email taken) rethrows', () async {
+      adapter.on(
+        'POST',
+        '/auth/change-email',
+        statusCode: 409,
+        json: {'message': 'That email address is already in use'},
+      );
+
+      await expectLater(
+        repo.changeEmail(newEmail: 'taken@x.com', password: 'pw'),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
+  group('deleteAccount', () {
+    test('sends DELETE /auth/account with the password and wipes tokens on 204',
+        () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on('DELETE', '/auth/account', statusCode: 204, body: '');
+
+      await repo.deleteAccount(password: 'secret');
+
+      expect(adapter.lastRequest.method, 'DELETE');
+      expect(adapter.lastRequest.path, '/auth/account');
+      expect(adapter.lastRequest.body, {'password': 'secret'});
+      expect(await tokens.accessToken, isNull);
+      expect(await tokens.refreshToken, isNull);
+    });
+
+    test('on 400 (wrong password) rethrows and keeps the session', () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on(
+        'DELETE',
+        '/auth/account',
+        statusCode: 400,
+        json: {'message': 'Password is incorrect'},
+      );
+
+      await expectLater(
+        repo.deleteAccount(password: 'wrong'),
+        throwsA(isA<DioException>()),
+      );
+      expect(await tokens.accessToken, 'a');
+      expect(await tokens.refreshToken, 'r');
+    });
+
+    test('on 409 (move-out preconditions) rethrows and keeps the session',
+        () async {
+      await tokens.save(access: 'a', refresh: 'r');
+      adapter.on(
+        'DELETE',
+        '/auth/account',
+        statusCode: 409,
+        json: {
+          'message':
+              'You still have an active tenancy. Ask your owner to move you '
+                  'out first.',
+        },
+      );
+
+      await expectLater(
+        repo.deleteAccount(password: 'secret'),
+        throwsA(isA<DioException>()),
+      );
+      expect(await tokens.accessToken, 'a');
     });
   });
 

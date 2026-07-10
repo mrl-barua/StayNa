@@ -1,11 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { clampPageSize, toCursorPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationDeliveryService } from './notification-delivery.service';
 import { NotificationType } from './notification-types';
-
-/** How many notifications a list call returns (newest first). */
-const LIST_LIMIT = 100;
+import { ListNotificationsQueryDto } from './dto/notifications.dto';
 
 @Injectable()
 export class NotificationsService {
@@ -77,13 +76,23 @@ export class NotificationsService {
     return { unregistered: true };
   }
 
-  /** The user's own notifications, newest first; optionally unread only. */
-  list(userId: string, unreadOnly = false) {
-    return this.prisma.notification.findMany({
-      where: { userId, ...(unreadOnly ? { readAt: null } : {}) },
-      orderBy: { createdAt: 'desc' },
-      take: LIST_LIMIT,
+  /**
+   * The user's own notifications, newest first and cursor-paginated (the
+   * payments-list envelope: `{ items, nextCursor }`, `nextCursor` null on the
+   * last page). Ordering is `(createdAt desc, id desc)` so the cursor (a
+   * notification id) is stable even when timestamps tie. The optional
+   * `unread` filter composes with the pagination.
+   */
+  async list(userId: string, query: ListNotificationsQueryDto = {}) {
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.notification.findMany({
+      where: { userId, ...(query.unread ? { readAt: null } : {}) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
+    return toCursorPage(rows, limit);
   }
 
   /** Unread badge count for the nav bar / bell. */

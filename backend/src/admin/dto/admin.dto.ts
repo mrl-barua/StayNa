@@ -38,12 +38,12 @@ export class CreateOwnerDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   @ApiProperty({ example: 'owner@example.com', maxLength: 200 })
   @IsEmail()
   @MaxLength(200)
-  email: string;
+  email!: string;
 
   @ApiProperty({ required: false, example: '+639171234567', maxLength: 32 })
   @IsOptional()
@@ -213,7 +213,7 @@ export class LookupInviteCodeQueryDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(64)
-  code: string;
+  code!: string;
 }
 
 /** Pagination + optional target filter for the audit log (newest first). */

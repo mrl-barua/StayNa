@@ -164,6 +164,25 @@ class Tenancy {
   final Invite? activeInvite;
 }
 
+/// Result of applying held deposit/advance at move-out: what landed on bills
+/// and what the owner still owes the tenant back. Amounts arrive as fixed
+/// two-decimal strings from the server.
+class MoveOutSettlement {
+  const MoveOutSettlement({
+    required this.appliedTotal,
+    required this.refundDue,
+  });
+
+  factory MoveOutSettlement.fromJson(Map<String, dynamic> json) =>
+      MoveOutSettlement(
+        appliedTotal: parseDecimal(json['appliedTotal'] ?? 0),
+        refundDue: parseDecimal(json['refundDue'] ?? 0),
+      );
+
+  final double appliedTotal;
+  final double refundDue;
+}
+
 class RoomDetail {
   const RoomDetail({
     required this.room,

@@ -12,6 +12,11 @@ import {
 } from '@prisma/client';
 import { appendAudit, OwnerAuditAction } from '../common/audit';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import {
+  clampPageSize,
+  CursorPageQueryDto,
+  toCursorPage,
+} from '../common/pagination';
 import { NotificationType } from '../notifications/notification-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -22,6 +27,24 @@ import {
   VoidBillDto,
 } from './dto/bills.dto';
 import { manilaToday } from './manila-date';
+
+const OWNER_LIST_INCLUDE = {
+  payments: { orderBy: { createdAt: 'desc' } },
+  tenancy: {
+    select: {
+      id: true,
+      tenantName: true,
+      status: true,
+      room: { select: { name: true, house: { select: { name: true } } } },
+    },
+  },
+} satisfies Prisma.BillInclude;
+
+/** Stable list order: newest due first, id tiebreak so a cursor never skips. */
+const LIST_ORDER = [
+  { dueDate: 'desc' },
+  { id: 'desc' },
+] satisfies Prisma.BillOrderByWithRelationInput[];
 
 @Injectable()
 export class BillsService {
@@ -66,15 +89,28 @@ export class BillsService {
     return bills.map((bill) => withDerivedStatus(bill, today));
   }
 
-  /** All bills across the logged-in tenant's tenancies. */
-  async myBills(userId: string) {
+  /**
+   * All bills across the logged-in tenant's tenancies, newest due first and
+   * cursor-paginated (the payments envelope: `{ items, nextCursor }` where
+   * `nextCursor` is the id to pass back for the next page, or `null` on the
+   * last page). The list grows monthly forever, hence the cursor.
+   */
+  async myBills(userId: string, query: CursorPageQueryDto = {}) {
+    const limit = clampPageSize(query.limit);
     const bills = await this.prisma.bill.findMany({
       where: { voidedAt: null, tenancy: { userId } },
-      orderBy: { dueDate: 'desc' },
+      orderBy: LIST_ORDER,
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: { payments: { orderBy: { createdAt: 'desc' } } },
     });
     const today = manilaToday();
-    return bills.map((bill) => withDerivedStatus(bill, today));
+    const { items, nextCursor } = toCursorPage(bills, limit);
+    return {
+      items: items.map((bill) => withDerivedStatus(bill, today)),
+      nextCursor,
+    };
   }
 
   /**
@@ -86,42 +122,63 @@ export class BillsService {
    * overdue drill-down. Optional `from`/`to` (plain YYYY-MM-DD, validated at
    * the DTO) narrow by due date and `houseId` by house — a foreign houseId
    * simply matches nothing since the ownerId scope stays in the same where.
+   *
+   * Cursor-paginated (the payments envelope: `{ items, nextCursor }`).
+   * Because `status` derives post-fetch, a filtered page scans raw batches —
+   * advancing the DB cursor batch by batch — until a full page of MATCHING
+   * bills (plus one sentinel) is collected or the stream ends. The returned
+   * `nextCursor` is the last returned bill's id, which is a valid resume
+   * point in the raw `(dueDate desc, id desc)` stream since matching bills
+   * are a subsequence of it.
    */
   async listForOwner(ownerId: string, query: OwnerBillsQueryDto = {}) {
     const { status, from, to, houseId } = query;
-    const bills = await this.prisma.bill.findMany({
-      where: {
-        voidedAt: null,
-        tenancy: {
-          room: { ...(houseId ? { houseId } : {}), house: { ownerId } },
-        },
-        ...(from || to
-          ? {
-              dueDate: {
-                ...(from ? { gte: new Date(from) } : {}),
-                ...(to ? { lte: new Date(to) } : {}),
-              },
-            }
-          : {}),
+    const limit = clampPageSize(query.limit);
+    const where: Prisma.BillWhereInput = {
+      voidedAt: null,
+      tenancy: {
+        room: { ...(houseId ? { houseId } : {}), house: { ownerId } },
       },
-      orderBy: { dueDate: 'desc' },
-      include: {
-        payments: { orderBy: { createdAt: 'desc' } },
-        tenancy: {
-          select: {
-            id: true,
-            tenantName: true,
-            status: true,
-            room: { select: { name: true, house: { select: { name: true } } } },
-          },
-        },
-      },
-    });
+      ...(from || to
+        ? {
+            dueDate: {
+              ...(from ? { gte: new Date(from) } : {}),
+              ...(to ? { lte: new Date(to) } : {}),
+            },
+          }
+        : {}),
+    };
+
     const today = manilaToday();
-    const withStatus = bills.map((bill) => withDerivedStatus(bill, today));
-    return status
-      ? withStatus.filter((bill) => bill.status === status)
-      : withStatus;
+    type Derived = ReturnType<
+      typeof withDerivedStatus<
+        Prisma.BillGetPayload<{ include: typeof OWNER_LIST_INCLUDE }>
+      >
+    >;
+    const matched: Derived[] = [];
+    let cursor = query.cursor ?? null;
+    // One iteration when unfiltered (the batch is exact); with a derived
+    // status filter, keep scanning until limit+1 matches or a short batch.
+    for (;;) {
+      const batch = await this.prisma.bill.findMany({
+        where,
+        orderBy: LIST_ORDER,
+        // Over-fetch one row to detect whether a further page exists.
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        include: OWNER_LIST_INCLUDE,
+      });
+      const withStatus = batch.map((bill) => withDerivedStatus(bill, today));
+      matched.push(
+        ...(status
+          ? withStatus.filter((bill) => bill.status === status)
+          : withStatus),
+      );
+      // Short batch = stream exhausted; unfiltered = single exact fetch.
+      if (batch.length < limit + 1 || !status || matched.length > limit) break;
+      cursor = batch[batch.length - 1].id;
+    }
+    return toCursorPage(matched, limit);
   }
 
   /** Bill with payment history; visible to the bill's tenant and the house owner. */

@@ -8,17 +8,18 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import { CursorPageQueryDto } from '../../common/pagination';
 
 export class CreateTicketDto {
   @ApiProperty({ enum: TicketCategory, example: TicketCategory.MAINTENANCE })
   @IsEnum(TicketCategory)
-  category: TicketCategory;
+  category!: TicketCategory;
 
   @ApiProperty({ example: 'Leaking faucet in the bathroom' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  title: string;
+  title!: string;
 
   @ApiProperty({
     example: 'The cold-water faucet drips constantly since Monday.',
@@ -26,13 +27,13 @@ export class CreateTicketDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(2000)
-  description: string;
+  description!: string;
 }
 
 export class UpdateTicketStatusDto {
   @ApiProperty({ enum: TicketStatus, example: TicketStatus.IN_PROGRESS })
   @IsEnum(TicketStatus)
-  status: TicketStatus;
+  status!: TicketStatus;
 }
 
 export class AddCommentDto {
@@ -40,10 +41,10 @@ export class AddCommentDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(2000)
-  body: string;
+  body!: string;
 }
 
-export class ListTicketsQueryDto {
+export class ListTicketsQueryDto extends CursorPageQueryDto {
   @ApiProperty({ required: false, enum: TicketStatus })
   @IsOptional()
   @IsEnum(TicketStatus)

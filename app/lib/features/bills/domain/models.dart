@@ -114,6 +114,11 @@ class PaymentSubmission {
   final DateTime createdAt;
   final String? rejectReason;
   final DateTime? decidedAt;
+
+  /// Written by the server at move-out when the held deposit/advance is
+  /// applied to this bill — there is no proof photo to show. Real proofs are
+  /// always stored under `proofs/...`.
+  bool get isDepositSettlement => proofPath == 'deposit-settlement';
 }
 
 class Bill {

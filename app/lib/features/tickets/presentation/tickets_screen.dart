@@ -4,16 +4,48 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/tickets_providers.dart';
 import 'widgets/ticket_widgets.dart';
 
 /// Tenant's ticket list: active first, resolved below.
-class TicketsScreen extends ConsumerWidget {
+class TicketsScreen extends ConsumerStatefulWidget {
   const TicketsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TicketsScreen> createState() => _TicketsScreenState();
+}
+
+class _TicketsScreenState extends ConsumerState<TicketsScreen> {
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(myTicketsProvider.notifier).loadMore();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tickets = ref.watch(myTicketsProvider);
 
     return Scaffold(
@@ -27,13 +59,17 @@ class TicketsScreen extends ConsumerWidget {
           ),
         ],
       ),
+      // skipError keeps the loaded pages on a failed loadMore (the error
+      // surfaces inline in the footer instead).
       body: tickets.when(
+        skipError: true,
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(myTicketsProvider),
         ),
-        data: (all) {
+        data: (state) {
+          final all = state.items;
           if (all.isEmpty) {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myTicketsProvider.future),
@@ -52,6 +88,7 @@ class TicketsScreen extends ConsumerWidget {
           return RefreshIndicator(
             onRefresh: () => ref.refresh(myTicketsProvider.future),
             child: ListView(
+              controller: _controller,
               children: [
                 if (active.isNotEmpty) ...[
                   SectionHeader(
@@ -77,7 +114,14 @@ class TicketsScreen extends ConsumerWidget {
                           context.push('/t/tickets/ticket/${ticket.id}'),
                     ),
                 ],
-                const SizedBox(height: 24),
+                LoadMoreFooter(
+                  noun: context.l10n.nounTickets,
+                  hasMore: state.hasMore,
+                  loading: state.loadingMore,
+                  failed: tickets.hasError,
+                  onLoadMore: () =>
+                      ref.read(myTicketsProvider.notifier).loadMore(),
+                ),
               ],
             ),
           );

@@ -7,6 +7,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../application/my_room_providers.dart';
 import '../domain/models.dart';
 
@@ -174,7 +175,7 @@ class _RoomHeaderCard extends StatelessWidget {
                     ),
                   ),
                   StatusBadge(
-                    label: 'Due ${formatDueDay(room.dueDay)}',
+                    label: 'Due ${formatDueDay(context.l10n, room.dueDay)}',
                     color: context.colors.accent,
                   ),
                 ],

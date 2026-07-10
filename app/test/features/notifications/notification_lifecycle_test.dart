@@ -1,3 +1,4 @@
+import 'package:boarding_house/core/utils/cursor_page.dart';
 import 'package:boarding_house/features/auth/application/auth_controller.dart';
 import 'package:boarding_house/features/auth/domain/auth_user.dart';
 import 'package:boarding_house/features/notifications/application/notifications_providers.dart';
@@ -34,9 +35,9 @@ class _FakeNotificationsRepository implements NotificationsRepository {
   int unreadCalls = 0;
 
   @override
-  Future<List<AppNotification>> list() async {
+  Future<CursorPage<AppNotification>> list({String? cursor, int? limit}) async {
     listCalls++;
-    return const [];
+    return const CursorPage(items: []);
   }
 
   @override

@@ -15,6 +15,7 @@ import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../data/profiles_repository.dart';
@@ -34,14 +35,15 @@ class EditProfileScreen extends ConsumerWidget {
     final passed = user;
     if (passed != null) return _EditProfileBody(user: passed);
 
+    final l10n = context.l10n;
     final auth = ref.watch(authControllerProvider);
     return auth.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('Edit profile')),
+        appBar: AppBar(title: Text(l10n.profileEditTitle)),
         body: const SkeletonList(rows: 3),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Edit profile')),
+        appBar: AppBar(title: Text(l10n.profileEditTitle)),
         body: ErrorRetryView(
           error: error,
           onRetry: () =>
@@ -52,11 +54,11 @@ class EditProfileScreen extends ConsumerWidget {
       // soft rather than crash if it ever happens.
       data: (resolved) => resolved == null
           ? Scaffold(
-              appBar: AppBar(title: const Text('Edit profile')),
-              body: const EmptyStateView(
+              appBar: AppBar(title: Text(l10n.profileEditTitle)),
+              body: EmptyStateView(
                 icon: Icons.person_off_outlined,
-                title: 'Not signed in',
-                message: 'Log in to edit your profile.',
+                title: l10n.profileNotSignedIn,
+                message: l10n.profileLogInToEdit,
               ),
             )
           : _EditProfileBody(user: resolved),
@@ -97,12 +99,12 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photo'),
+              title: Text(sheetContext.l10n.profileTakePhoto),
               onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(sheetContext.l10n.profileChooseFromGallery),
               onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
             ),
           ],
@@ -135,9 +137,10 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
       await ref.read(authControllerProvider.notifier).refreshUser();
       if (mounted) {
         Haptics.success();
+        final message = context.l10n.profileUpdated;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile updated')),
+          SnackBar(content: Text(message)),
         );
       }
     } catch (e) {
@@ -145,7 +148,7 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
         Haptics.warning();
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -153,8 +156,9 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit profile')),
+      appBar: AppBar(title: Text(l10n.profileEditTitle)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -177,16 +181,17 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
                 ),
                 const SizedBox(height: 24),
                 LabeledTextField(
-                  label: 'Name',
+                  label: l10n.fieldNameLabel,
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? l10n.validatorNameRequired
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Phone (optional)',
+                  label: l10n.fieldPhoneOptionalLabel,
                   controller: _phone,
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.done,
@@ -206,7 +211,7 @@ class _EditProfileBodyState extends ConsumerState<_EditProfileBody> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Save changes'),
+                      : Text(l10n.profileSaveChanges),
                 ),
               ],
             ),

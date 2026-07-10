@@ -11,6 +11,11 @@ import { BillsService } from '../bills/bills.service';
 import { VoidBillDto } from '../bills/dto/bills.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-types';
+import {
+  CursorPageQueryDto,
+  clampPageSize,
+  toCursorPage,
+} from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogService } from './catalog.service';
 
@@ -253,27 +258,52 @@ export class OrdersService {
     );
   }
 
-  /** Owner: orders for one of their houses, newest first, with lines + bill status. */
-  async listForHouse(ownerId: string, houseId: string) {
-    return this.prisma.order.findMany({
+  /**
+   * Owner: orders for one of their houses, newest first and cursor-paginated
+   * (the payments envelope: `{ items, nextCursor }`), with lines + bill id.
+   * `(createdAt desc, id desc)` keeps the cursor stable when timestamps tie.
+   */
+  async listForHouse(
+    ownerId: string,
+    houseId: string,
+    query: CursorPageQueryDto = {},
+  ) {
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.order.findMany({
       where: { tenancy: { room: { house: { id: houseId, ownerId } } } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: { lines: true, bill: { select: { id: true } } },
     });
+    return toCursorPage(rows, limit);
   }
 
-  /** Tenant: their own orders for a tenancy, with lines + bill id (for the Pay deep-link). */
-  async listForTenancy(user: AuthUser, tenancyId: string) {
+  /**
+   * Tenant: their own orders for a tenancy, newest first and cursor-paginated,
+   * with lines + bill id (for the Pay deep-link). Same envelope as the owner
+   * list.
+   */
+  async listForTenancy(
+    user: AuthUser,
+    tenancyId: string,
+    query: CursorPageQueryDto = {},
+  ) {
     const tenancy = await this.prisma.tenancy.findFirst({
       where: { id: tenancyId, userId: user.id },
       select: { id: true },
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
-    return this.prisma.order.findMany({
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.order.findMany({
       where: { tenancyId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: { lines: true, bill: { select: { id: true } } },
     });
+    return toCursorPage(rows, limit);
   }
 
   /** Loads an order the owner owns (via house), with lines + tenant user id. */

@@ -5,17 +5,49 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../my_room/application/my_room_providers.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import 'widgets/badges.dart';
 
-class BillsScreen extends ConsumerWidget {
+class BillsScreen extends ConsumerStatefulWidget {
   const BillsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BillsScreen> createState() => _BillsScreenState();
+}
+
+class _BillsScreenState extends ConsumerState<BillsScreen> {
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(myBillsProvider.notifier).loadMore();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bills = ref.watch(myBillsProvider);
     // Tenancy id for the Statement of Account. The SOA screen surfaces a 403
     // gracefully when the owner isn't on Pro, so we always offer the action
@@ -34,13 +66,19 @@ class BillsScreen extends ConsumerWidget {
             ),
         ],
       ),
+      // A failed loadMore keeps the already-loaded items (AsyncError
+      // .copyWithPrevious): without skipError the whole screen would flip to
+      // the error view and lose scroll position. The tail failure surfaces
+      // inline in the footer instead.
       body: bills.when(
+        skipError: true,
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(myBillsProvider),
         ),
-        data: (all) {
+        data: (state) {
+          final all = state.items;
           if (all.isEmpty) {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myBillsProvider.future),
@@ -52,11 +90,14 @@ class BillsScreen extends ConsumerWidget {
               ),
             );
           }
+          // The Outstanding/Settled sectioning applies to the pages loaded so
+          // far; older settled bills stream in as the user loads more.
           final outstanding = [for (final b in all) if (!b.isSettled) b];
           final settled = [for (final b in all) if (b.isSettled) b];
           return RefreshIndicator(
             onRefresh: () => ref.refresh(myBillsProvider.future),
             child: ListView(
+              controller: _controller,
               children: [
                 if (outstanding.isNotEmpty) ...[
                   const SectionHeader(title: 'Outstanding'),
@@ -66,7 +107,14 @@ class BillsScreen extends ConsumerWidget {
                   const SectionHeader(title: 'Settled'),
                   for (final bill in settled) _BillRow(bill: bill),
                 ],
-                const SizedBox(height: 24),
+                LoadMoreFooter(
+                  noun: context.l10n.nounBills,
+                  hasMore: state.hasMore,
+                  loading: state.loadingMore,
+                  failed: bills.hasError,
+                  onLoadMore: () =>
+                      ref.read(myBillsProvider.notifier).loadMore(),
+                ),
               ],
             ),
           );

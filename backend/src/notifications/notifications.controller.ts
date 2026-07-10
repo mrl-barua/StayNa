@@ -50,12 +50,14 @@ export class NotificationsController {
   }
 
   @Get('me')
-  @ApiOperation({ summary: 'My notifications, newest first' })
+  @ApiOperation({
+    summary: 'My notifications (newest first, cursor-paginated)',
+  })
   list(
     @CurrentUser() user: AuthUser,
     @Query() query: ListNotificationsQueryDto,
   ) {
-    return this.notifications.list(user.id, query.unread ?? false);
+    return this.notifications.list(user.id, query);
   }
 
   @Get('unread-count')

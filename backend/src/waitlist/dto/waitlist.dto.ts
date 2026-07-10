@@ -17,12 +17,12 @@ export class CreateWaitlistLeadDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   @ApiProperty({ example: 'maria@example.com', maxLength: 200 })
   @IsEmail()
   @MaxLength(200)
-  email: string;
+  email!: string;
 
   @ApiProperty({
     example: 'Sunrise Boarding House, Mabini Annex',
@@ -32,7 +32,7 @@ export class CreateWaitlistLeadDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  houses: string;
+  houses!: string;
 
   @ApiProperty({ required: false, maxLength: 2000 })
   @IsOptional()

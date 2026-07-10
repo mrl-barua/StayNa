@@ -23,13 +23,18 @@ void main() {
         'bill': bill,
       };
 
-  test('ownerCatalog GETs the house catalog', () async {
-    adapter.on('GET', '/houses/h1/catalog', json: [
-      {'id': 'c1', 'houseId': 'h1', 'name': 'Water', 'price': '25.00',
-       'category': 'Drinks', 'available': true},
-    ]);
+  test('ownerCatalog GETs a full page of the house catalog', () async {
+    adapter.on('GET', '/houses/h1/catalog', json: {
+      'items': [
+        {'id': 'c1', 'houseId': 'h1', 'name': 'Water', 'price': '25.00',
+         'category': 'Drinks', 'available': true},
+      ],
+      'nextCursor': null,
+    });
     final items = await repo.ownerCatalog('h1');
     expect(adapter.lastRequest.path, '/houses/h1/catalog');
+    // Single max-size page keeps the short list complete without load-more.
+    expect(adapter.lastRequest.queryParameters['limit'], 100);
     expect(items.single.price, 25.0);
   });
 
@@ -63,8 +68,10 @@ void main() {
   });
 
   test('ownerOrders GETs house orders and maps linked bill id', () async {
-    adapter.on('GET', '/houses/h1/orders',
-        json: [orderJson(status: 'CONFIRMED', bill: {'id': 'b1'})]);
+    adapter.on('GET', '/houses/h1/orders', json: {
+      'items': [orderJson(status: 'CONFIRMED', bill: {'id': 'b1'})],
+      'nextCursor': null,
+    });
     final orders = await repo.ownerOrders('h1');
     expect(orders.single.status, OrderStatus.confirmed);
     expect(orders.single.linkedBillId, 'b1');
@@ -89,7 +96,8 @@ void main() {
   });
 
   test('tenantCatalog GETs the tenancy catalog', () async {
-    adapter.on('GET', '/tenancies/t1/catalog', json: []);
+    adapter.on('GET', '/tenancies/t1/catalog',
+        json: {'items': <Object>[], 'nextCursor': null});
     await repo.tenantCatalog('t1');
     expect(adapter.lastRequest.path, '/tenancies/t1/catalog');
   });

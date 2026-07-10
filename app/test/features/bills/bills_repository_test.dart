@@ -111,13 +111,17 @@ void main() {
   });
 
   group('myBills', () {
-    test('maps a JSON list to Bill domain models', () async {
-      adapter.on('GET', '/bills/me', json: [
-        _billJson(id: 'b1', type: 'RENT', status: 'UNPAID'),
-        _billJson(id: 'b2', type: 'GUEST', status: 'PAID'),
-      ]);
+    test('maps the paginated envelope to Bill domain models', () async {
+      adapter.on('GET', '/bills/me', json: {
+        'items': [
+          _billJson(id: 'b1', type: 'RENT', status: 'UNPAID'),
+          _billJson(id: 'b2', type: 'GUEST', status: 'PAID'),
+        ],
+        'nextCursor': 'b2',
+      });
 
-      final bills = await repo.myBills();
+      final page = await repo.myBills();
+      final bills = page.items;
 
       expect(bills, hasLength(2));
       expect(bills[0].id, 'b1');
@@ -125,17 +129,34 @@ void main() {
       expect(bills[0].status, BillStatus.unpaid);
       expect(bills[1].type, BillType.guest);
       expect(bills[1].status, BillStatus.paid);
+      expect(page.nextCursor, 'b2');
+      expect(page.hasMore, isTrue);
+    });
+
+    test('passes cursor and limit through as query params', () async {
+      adapter.on('GET', '/bills/me',
+          json: {'items': <Object>[], 'nextCursor': null});
+
+      final page = await repo.myBills(cursor: 'b2', limit: 20);
+
+      expect(adapter.lastRequest.queryParameters,
+          {'cursor': 'b2', 'limit': 20});
+      expect(page.items, isEmpty);
+      expect(page.hasMore, isFalse);
     });
 
     test('parses nested payment submissions with their statuses', () async {
-      adapter.on('GET', '/bills/me', json: [
-        _billJson(payments: [
-          _paymentJson(id: 'p1', amount: '1000', status: 'ACCEPTED'),
-          _paymentJson(id: 'p2', amount: '500.50', status: 'PENDING'),
-        ]),
-      ]);
+      adapter.on('GET', '/bills/me', json: {
+        'items': [
+          _billJson(payments: [
+            _paymentJson(id: 'p1', amount: '1000', status: 'ACCEPTED'),
+            _paymentJson(id: 'p2', amount: '500.50', status: 'PENDING'),
+          ]),
+        ],
+        'nextCursor': null,
+      });
 
-      final bill = (await repo.myBills()).single;
+      final bill = (await repo.myBills()).items.single;
 
       expect(bill.payments, hasLength(2));
       expect(bill.payments[0].status, PaymentStatus.accepted);
@@ -158,37 +179,46 @@ void main() {
   });
 
   group('ownerBills', () {
-    test('omits status query param when not provided', () async {
-      adapter.on('GET', '/bills/owner', json: []);
+    test('omits status/cursor/limit query params when not provided', () async {
+      adapter.on('GET', '/bills/owner',
+          json: {'items': <Object>[], 'nextCursor': null});
 
       await repo.ownerBills();
 
       expect(adapter.lastRequest.queryParameters, isEmpty);
     });
 
-    test('sends status=OVERDUE and maps owner context', () async {
-      adapter.on('GET', '/bills/owner', json: [
-        {
-          ..._billJson(id: 'ob1', status: 'OVERDUE'),
-          'tenancy': {
-            'id': 'ten1',
-            'tenantName': 'Tina Tenant',
-            'room': {
-              'name': 'Room 1',
-              'house': {'name': 'Sunrise House'},
+    test('sends status=OVERDUE with the cursor and maps owner context',
+        () async {
+      adapter.on('GET', '/bills/owner', json: {
+        'items': [
+          {
+            ..._billJson(id: 'ob1', status: 'OVERDUE'),
+            'tenancy': {
+              'id': 'ten1',
+              'tenantName': 'Tina Tenant',
+              'room': {
+                'name': 'Room 1',
+                'house': {'name': 'Sunrise House'},
+              },
             },
           },
-        },
-      ]);
+        ],
+        'nextCursor': null,
+      });
 
-      final bills = await repo.ownerBills(status: BillStatus.overdue);
+      final page =
+          await repo.ownerBills(status: BillStatus.overdue, cursor: 'ob0');
+      final bills = page.items;
 
       expect(adapter.lastRequest.queryParameters['status'], 'OVERDUE');
+      expect(adapter.lastRequest.queryParameters['cursor'], 'ob0');
       expect(bills.single.bill.id, 'ob1');
       expect(bills.single.bill.status, BillStatus.overdue);
       expect(bills.single.tenantName, 'Tina Tenant');
       expect(bills.single.roomName, 'Room 1');
       expect(bills.single.houseName, 'Sunrise House');
+      expect(page.hasMore, isFalse);
     });
   });
 

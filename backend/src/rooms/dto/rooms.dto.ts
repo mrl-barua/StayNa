@@ -16,13 +16,13 @@ export class CreateRoomDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   @ApiProperty({ minimum: 1, maximum: 20, example: 2 })
   @IsInt()
   @Min(1)
   @Max(20)
-  capacity: number;
+  capacity!: number;
 
   @ApiProperty({
     example: 4500,
@@ -30,7 +30,7 @@ export class CreateRoomDto {
   })
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  monthlyRate: number;
+  monthlyRate!: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
@@ -82,12 +82,12 @@ export class CreateRoomItemDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   @ApiProperty({ minimum: 1, example: 1 })
   @IsInt()
   @Min(1)
-  quantity: number;
+  quantity!: number;
 
   @ApiProperty({ required: false, example: 'Slight scratch on headboard' })
   @IsOptional()

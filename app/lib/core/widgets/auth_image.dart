@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../api/api_client.dart';
 import '../theme/app_colors.dart';
 import 'skeleton.dart';
@@ -97,7 +98,7 @@ void showAuthImageViewer(BuildContext context, String path) {
             right: 8,
             child: SafeArea(
               child: IconButton(
-                tooltip: 'Close',
+                tooltip: dialogContext.l10n.commonClose,
                 icon: const Icon(Icons.close, color: Colors.white),
                 onPressed: () => Navigator.pop(dialogContext),
               ),

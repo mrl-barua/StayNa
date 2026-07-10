@@ -2,6 +2,7 @@ import {
   DEVICE_TOKEN_STALE_DAYS,
   INVITE_CODE_GRACE_DAYS,
   MaintenanceCron,
+  ONE_TIME_CODE_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
 } from './maintenance.cron';
 
@@ -20,6 +21,10 @@ function buildCron(opts: { lockAcquired?: boolean } = {}) {
     inviteCode: { deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
     notification: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
     deviceToken: { deleteMany: jest.fn().mockResolvedValue({ count: 4 }) },
+    passwordResetCode: { deleteMany: jest.fn().mockResolvedValue({ count: 5 }) },
+    emailVerificationCode: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 6 }),
+    },
   };
   const cron = new MaintenanceCron(prisma as any);
   return { cron, prisma };
@@ -45,6 +50,8 @@ describe('MaintenanceCron.cleanup()', () => {
     expect(prisma.inviteCode.deleteMany).not.toHaveBeenCalled();
     expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
     expect(prisma.deviceToken.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.passwordResetCode.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.emailVerificationCode.deleteMany).not.toHaveBeenCalled();
   });
 
   it('deletes refresh tokens strictly past their expiry (no grace needed)', async () => {
@@ -92,5 +99,22 @@ describe('MaintenanceCron.cleanup()', () => {
 
     const where = whereOf(prisma.deviceToken.deleteMany);
     expectDaysAgo(where.updatedAt.lt as Date, DEVICE_TOKEN_STALE_DAYS);
+  });
+
+  it('purges one-time codes (reset + verification) a day past their expiry', async () => {
+    const { cron, prisma } = buildCron();
+
+    await cron.cleanup();
+
+    for (const fn of [
+      prisma.passwordResetCode.deleteMany,
+      prisma.emailVerificationCode.deleteMany,
+    ]) {
+      const where = whereOf(fn);
+      // expiresAt-keyed: covers used AND expired-unused rows (usedAt always
+      // precedes expiry) while a still-live code can never match.
+      expectDaysAgo(where.expiresAt.lt as Date, ONE_TIME_CODE_RETENTION_DAYS);
+      expect(Object.keys(where)).toEqual(['expiresAt']);
+    }
   });
 });

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../l10n/l10n.dart';
 import '../application/auth_controller.dart';
 
 /// Cold-start gate while the stored session restores.
@@ -18,22 +19,21 @@ class SplashScreen extends ConsumerWidget {
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
     final colors = context.colors;
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text(
-          'This discards the saved session on this device. '
-          'You can log back in any time.',
-        ),
+        title: Text(l10n.commonLogOutQuestion),
+        content: Text(l10n.splashLogOutConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Log out', style: TextStyle(color: colors.danger)),
+            child:
+                Text(l10n.commonLogOut, style: TextStyle(color: colors.danger)),
           ),
         ],
       ),
@@ -67,7 +67,7 @@ class SplashScreen extends ConsumerWidget {
             TextButton(
               onPressed: () => _confirmLogout(context, ref),
               child: Text(
-                'Log out',
+                context.l10n.commonLogOut,
                 style: TextStyle(color: context.colors.danger),
               ),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../l10n/l10n.dart';
 import '../../application/notifications_providers.dart';
 
 /// App-bar bell with an unread badge, the owner's notification surface (the
@@ -14,7 +15,7 @@ class NotificationBell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
     return IconButton(
-      tooltip: unread > 0 ? 'Notifications, $unread new' : 'Notifications',
+      tooltip: context.l10n.notificationsBellTooltip(unread),
       onPressed: () => context.push('/notifications'),
       icon: Badge(
         isLabelVisible: unread > 0,

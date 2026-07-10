@@ -14,7 +14,7 @@ export class CreateGuestDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   // Multipart fields arrive as strings; @Type coerces before validation.
   @ApiProperty({

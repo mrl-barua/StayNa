@@ -105,6 +105,43 @@ class AuthRepository {
     );
   }
 
+  /// Redeems the emailed 6-digit verification [code]. Failures are a 400 with
+  /// a generic "Invalid or expired code" message.
+  Future<void> verifyEmail({required String email, required String code}) async {
+    await _dio.post('/auth/verify-email', data: {'email': email, 'code': code});
+  }
+
+  /// Re-sends the verification code. The server always answers 200 so the
+  /// response never reveals whether the email is registered/unverified.
+  Future<void> resendVerification({required String email}) async {
+    await _dio.post('/auth/resend-verification', data: {'email': email});
+  }
+
+  /// Corrects a typo'd registration email (unverified accounts only). The
+  /// server re-sends the code to [newEmail] and answers with the updated flat
+  /// user summary (no tokens — the session stays as-is). 409 when the current
+  /// email is already verified or [newEmail] is taken; 400 on wrong password.
+  Future<AuthUser> changeEmail({
+    required String newEmail,
+    required String password,
+  }) async {
+    final response = await _dio.post(
+      '/auth/change-email',
+      data: {'newEmail': newEmail, 'password': password},
+    );
+    return AuthUser.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Deletes (anonymizes) the signed-in account, password-confirmed. On the
+  /// 204 the local tokens are wiped — the server has already revoked every
+  /// session, so keeping them could only produce confusing 401s. Failures
+  /// (400 wrong password, 409 move-out preconditions) rethrow with tokens
+  /// intact so the confirm screen can surface the message.
+  Future<void> deleteAccount({required String password}) async {
+    await _dio.delete('/auth/account', data: {'password': password});
+    await _tokens.clear();
+  }
+
   /// Signs out instantly: the local session is wiped first (fast, works
   /// offline) so navigation never waits on the network; server-side
   /// revocation then fires in the background, best-effort. The access token

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/notifications/application/notifications_providers.dart';
+import '../../l10n/l10n.dart';
 import '../widgets/pill_nav_bar.dart';
 
 class ShellTab {
@@ -13,7 +14,11 @@ class ShellTab {
     this.showsUnreadBadge = false,
   });
 
-  final String label;
+  /// Resolves the localized tab label (a constant tear-off like
+  /// `_homeLabel` where `String _homeLabel(AppLocalizations l10n) =>
+  /// l10n.tabHome;`), so tab lists stay `const` while the copy comes from the
+  /// ARB at build time.
+  final String Function(AppLocalizations l10n) label;
   final IconData icon;
   final IconData selectedIcon;
 
@@ -55,7 +60,7 @@ class RoleShell extends ConsumerWidget {
         items: [
           for (final tab in tabs)
             PillNavItem(
-              label: tab.label,
+              label: tab.label(context.l10n),
               icon: tab.icon,
               selectedIcon: tab.selectedIcon,
               badgeCount: tab.showsUnreadBadge ? unread : null,

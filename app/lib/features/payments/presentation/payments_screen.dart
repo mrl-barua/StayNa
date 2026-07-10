@@ -338,7 +338,14 @@ class _PaymentRow extends StatelessWidget {
             child: SizedBox(
               width: 44,
               height: 44,
-              child: AuthImage(path: payment.proofPath, cacheWidth: 44),
+              // Settlement rows have no proof photo behind their path.
+              child: payment.isDepositSettlement
+                  ? ColoredBox(
+                      color: colors.background,
+                      child: Icon(Icons.savings_outlined,
+                          color: colors.textSecondary),
+                    )
+                  : AuthImage(path: payment.proofPath, cacheWidth: 44),
             ),
           ),
           title: Text(

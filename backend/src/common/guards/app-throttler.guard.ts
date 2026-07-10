@@ -3,12 +3,14 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 
 /**
  * Credential endpoints where the resource under attack is the ACCOUNT, not
- * the caller's address. All three carry the target email in the body.
+ * the caller's address. All of them carry the target email in the body.
  */
 const EMAIL_KEYED_ROUTES = new Set([
   '/auth/login',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/verify-email',
+  '/auth/resend-verification',
 ]);
 
 /**

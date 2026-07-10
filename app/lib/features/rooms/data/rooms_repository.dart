@@ -169,11 +169,27 @@ class RoomsRepository {
     return Invite.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<void> archiveTenancy(String tenancyId, {String? moveOutNote}) {
-    return _dio.post('/tenancies/$tenancyId/archive', data: {
+  /// Move out (archive) a tenancy. When [applyHeldFunds] is set, the server
+  /// consumes the held deposit and advance against outstanding bills
+  /// (oldest first) and returns the settlement summary; otherwise null.
+  Future<MoveOutSettlement?> archiveTenancy(
+    String tenancyId, {
+    String? moveOutNote,
+    bool applyHeldFunds = false,
+  }) async {
+    final response = await _dio.post('/tenancies/$tenancyId/archive', data: {
       if (moveOutNote != null && moveOutNote.isNotEmpty)
         'moveOutNote': moveOutNote,
+      if (applyHeldFunds) ...{
+        'applyDeposit': true,
+        'applyAdvance': true,
+      },
     });
+    final settlement =
+        (response.data as Map<String, dynamic>?)?['settlement'];
+    return settlement == null
+        ? null
+        : MoveOutSettlement.fromJson(settlement as Map<String, dynamic>);
   }
 
   Future<TenancyDetail> tenancyDetail(String tenancyId) async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/models.dart';
 
 /// MASTER.md semantic mapping: Resolved = success, In progress = accent
@@ -56,8 +57,8 @@ class TicketRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final meta =
-        '${ticket.category.label} · ${formatRelativeDate(ticket.createdAt)}';
+    final meta = '${ticket.category.label} · '
+        '${formatRelativeDate(context.l10n, ticket.createdAt)}';
     return Column(
       children: [
         ListTile(

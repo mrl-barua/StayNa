@@ -11,7 +11,10 @@ import { BrandingService } from '../branding/branding.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { SubscriptionService } from '../subscription/subscription.service';
-import { TenanciesService } from './tenancies.service';
+import {
+  TenanciesService,
+  type SettlementSummary,
+} from './tenancies.service';
 
 const OWNER_ID = 'owner-uuid';
 const ROOM_ID = 'room-uuid';
@@ -429,6 +432,244 @@ describe('TenanciesService.archive() ghost-bill cleanup', () => {
   });
 });
 
+describe('TenanciesService.archive() deposit/advance settlement', () => {
+  const D = (n: number | string) => new Prisma.Decimal(n);
+
+  interface SettlementBill {
+    id: string;
+    description: string;
+    amount: Prisma.Decimal;
+    payments: { amount: Prisma.Decimal; status: string }[];
+  }
+
+  function buildSettlementMocks(opts: {
+    depositHeld: number;
+    advanceHeld: number;
+    bills: SettlementBill[];
+    ghostBills?: { id: string }[];
+  }) {
+    const tx = {
+      inviteCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      tenancy: {
+        update: jest
+          .fn()
+          .mockResolvedValue({ id: TENANCY_ID, status: 'ARCHIVED' }),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      bill: { findMany: jest.fn().mockResolvedValue(opts.bills) },
+      paymentSubmission: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          roomId: ROOM_ID,
+          status: TenancyStatus.ACTIVE,
+          depositHeld: D(opts.depositHeld),
+          advanceHeld: D(opts.advanceHeld),
+        }),
+      },
+      // Ghost-void query runs OUTSIDE the transaction on the plain client.
+      bill: { findMany: jest.fn().mockResolvedValue(opts.ghostBills ?? []) },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const bills = { voidBill: jest.fn().mockResolvedValue({}) };
+    return { prisma, tx, bills };
+  }
+
+  const bill = (
+    id: string,
+    amount: number,
+    accepted = 0,
+  ): SettlementBill => ({
+    id,
+    description: `Bill ${id}`,
+    amount: D(amount),
+    payments: accepted > 0 ? [{ amount: D(accepted), status: 'ACCEPTED' }] : [],
+  });
+
+  it('applies the deposit oldest-first as ACCEPTED sentinel payments, capped per bill', async () => {
+    // b1 outstanding 2000 (3000 - 1000 accepted), b2 outstanding 4500.
+    const { prisma, tx, bills } = buildSettlementMocks({
+      depositHeld: 5000,
+      advanceHeld: 0,
+      bills: [bill('b1', 3000, 1000), bill('b2', 4500)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    const result = (await svc.archive(OWNER_ID, TENANCY_ID, {
+      applyDeposit: true,
+    })) as { settlement: SettlementSummary };
+
+    const creates = tx.paymentSubmission.create.mock.calls.map(
+      (c) => (c[0] as { data: Record<string, unknown> }).data,
+    );
+    expect(creates).toHaveLength(2);
+    expect(creates[0]).toMatchObject({
+      billId: 'b1',
+      proofPath: 'deposit-settlement',
+      status: 'ACCEPTED',
+      decidedAt: expect.any(Date),
+    });
+    expect(String(creates[0].amount)).toBe('2000'); // never over-applied
+    expect(creates[1]).toMatchObject({ billId: 'b2' });
+    expect(String(creates[1].amount)).toBe('3000'); // pool exhausted, partial
+    expect(result.settlement).toMatchObject({
+      appliedTotal: '5000.00',
+      refundDue: '0.00',
+      depositApplied: '5000.00',
+      advanceApplied: '0.00',
+    });
+    // The consumed deposit leaves the held state.
+    const updateData = (
+      tx.tenancy.update.mock.calls[0][0] as { data: Record<string, unknown> }
+    ).data;
+    expect(String(updateData.depositHeld)).toBe('0');
+    expect(updateData.advanceHeld).toBeUndefined(); // not applied → untouched
+  });
+
+  it('records the unapplied remainder as refund-due in the audit payload', async () => {
+    // Pool 7000 (5000 deposit + 2000 advance) vs 4000 outstanding.
+    const { prisma, tx, bills } = buildSettlementMocks({
+      depositHeld: 5000,
+      advanceHeld: 2000,
+      bills: [bill('b1', 4000)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await svc.archive(OWNER_ID, TENANCY_ID, {
+      moveOut: '2026-07-06',
+      applyDeposit: true,
+      applyAdvance: true,
+    });
+
+    const metadata = (
+      tx.auditLog.create.mock.calls[0][0] as {
+        data: { metadata: Record<string, unknown> };
+      }
+    ).data.metadata;
+    expect(metadata.settlement).toEqual({
+      depositApplied: '4000.00',
+      advanceApplied: '0.00', // deposit consumed first — reporting split
+      appliedTotal: '4000.00',
+      refundDue: '3000.00',
+      applications: [
+        { billId: 'b1', description: 'Bill b1', amount: '4000.00' },
+      ],
+    });
+    // Both held amounts are released even when only partially applied.
+    const updateData = (
+      tx.tenancy.update.mock.calls[0][0] as { data: Record<string, unknown> }
+    ).data;
+    expect(String(updateData.depositHeld)).toBe('0');
+    expect(String(updateData.advanceHeld)).toBe('0');
+  });
+
+  it('skips fully-paid bills without writing a payment', async () => {
+    const { prisma, tx, bills } = buildSettlementMocks({
+      depositHeld: 1000,
+      advanceHeld: 0,
+      bills: [bill('paid', 3000, 3000), bill('due', 2000)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await svc.archive(OWNER_ID, TENANCY_ID, { applyDeposit: true });
+
+    const creates = tx.paymentSubmission.create.mock.calls.map(
+      (c) => (c[0] as { data: { billId: string } }).data,
+    );
+    expect(creates).toHaveLength(1);
+    expect(creates[0].billId).toBe('due');
+  });
+
+  it('409s when nothing is held, before opening a transaction', async () => {
+    const { prisma, bills } = buildSettlementMocks({
+      depositHeld: 0,
+      advanceHeld: 0,
+      bills: [bill('b1', 4000)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await expect(
+      svc.archive(OWNER_ID, TENANCY_ID, { applyDeposit: true }),
+    ).rejects.toThrow(
+      'Nothing to apply: this tenancy holds no deposit or advance',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('409s when only the flag for an empty pot is set (deposit 0, advance held)', async () => {
+    const { prisma, bills } = buildSettlementMocks({
+      depositHeld: 0,
+      advanceHeld: 2000,
+      bills: [bill('b1', 4000)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await expect(
+      svc.archive(OWNER_ID, TENANCY_ID, { applyDeposit: true }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('excludes soon-to-be-voided ghost bills from settlement and still voids them after', async () => {
+    const { prisma, tx, bills } = buildSettlementMocks({
+      depositHeld: 5000,
+      advanceHeld: 0,
+      bills: [bill('b1', 4000)],
+      ghostBills: [{ id: 'ghost-1' }],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await svc.archive(OWNER_ID, TENANCY_ID, {
+      moveOut: '2026-07-06',
+      applyDeposit: true,
+    });
+
+    // Settlement query (inside the tx) skips exactly the ghost-void shape.
+    const where = (
+      tx.bill.findMany.mock.calls[0][0] as { where: Record<string, unknown> }
+    ).where;
+    expect(where).toEqual({
+      tenancyId: TENANCY_ID,
+      voidedAt: null,
+      NOT: {
+        type: { in: [BillType.RENT, BillType.GUEST] },
+        dueDate: { gt: new Date('2026-07-06') },
+        payments: { none: { status: 'ACCEPTED' } },
+      },
+    });
+    // Ghost cleanup still runs afterwards, untouched by the settlement.
+    expect(bills.voidBill).toHaveBeenCalledWith(OWNER_ID, 'ghost-1', {
+      reason: 'Tenancy archived',
+    });
+  });
+
+  it('plain archive (no flags) writes no settlement payment and no settlement metadata', async () => {
+    const { prisma, tx, bills } = buildSettlementMocks({
+      depositHeld: 5000,
+      advanceHeld: 0,
+      bills: [bill('b1', 4000)],
+    });
+    const svc = await buildService(prisma, {}, {}, bills);
+
+    await svc.archive(OWNER_ID, TENANCY_ID, { moveOutNote: 'Settled offline' });
+
+    expect(tx.paymentSubmission.create).not.toHaveBeenCalled();
+    expect(tx.bill.findMany).not.toHaveBeenCalled();
+    const metadata = (
+      tx.auditLog.create.mock.calls[0][0] as {
+        data: { metadata: Record<string, unknown> };
+      }
+    ).data.metadata;
+    expect(metadata.settlement).toBeUndefined();
+    const updateData = (
+      tx.tenancy.update.mock.calls[0][0] as { data: Record<string, unknown> }
+    ).data;
+    expect(updateData.depositHeld).toBeUndefined();
+    expect(updateData.advanceHeld).toBeUndefined();
+  });
+});
+
 describe('TenanciesService.update() rent-change audit', () => {
   it('audits UPDATE_RENT with from/to when monthlyRent actually changes', async () => {
     const { prisma, tx, subscription } = buildUpdateMocks(); // stored: 4500
@@ -479,7 +720,7 @@ describe('TenanciesService.list() tenant-name search', () => {
       {},
       { assertRoomUnlocked: jest.fn() },
     );
-    await svc.list(OWNER_ID, query.status, query.q);
+    await svc.list(OWNER_ID, query);
     return (findMany.mock.calls[0][0] as { where: Record<string, unknown> })
       .where;
   }
@@ -496,6 +737,71 @@ describe('TenanciesService.list() tenant-name search', () => {
   it('no q → the where is unchanged (backward compatible)', async () => {
     const where = await runList({});
     expect(where).toEqual({ room: { house: { ownerId: OWNER_ID } } });
+  });
+});
+
+describe('TenanciesService.list() cursor pagination', () => {
+  const row = (id: string) => ({ id });
+  const firstArg = (findMany: jest.Mock): Prisma.TenancyFindManyArgs => {
+    const calls = findMany.mock.calls as Prisma.TenancyFindManyArgs[][];
+    return calls[0][0];
+  };
+  async function buildList(rows: { id: string }[]) {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const svc = await buildService(
+      { tenancy: { findMany } },
+      {},
+      { assertRoomUnlocked: jest.fn() },
+    );
+    return { svc, findMany };
+  }
+
+  it('defaults to a page size of 20, over-fetching one row to detect more', async () => {
+    const { svc, findMany } = await buildList([row('a'), row('b')]);
+
+    const result = await svc.list(OWNER_ID, {});
+
+    const arg = firstArg(findMany);
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.skip).toBeUndefined();
+    expect(arg.cursor).toBeUndefined();
+    // Two rows, fewer than the page size → no further page.
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it('honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const { svc, findMany } = await buildList([row('a'), row('b'), row('c')]);
+
+    const result = await svc.list(OWNER_ID, { limit: 2 });
+
+    expect(firstArg(findMany).take).toBe(3);
+    expect(result.items.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('clamps an over-max limit to 100', async () => {
+    const { svc, findMany } = await buildList([]);
+
+    await svc.list(OWNER_ID, { limit: 9999 });
+
+    expect(firstArg(findMany).take).toBe(101); // 100 + 1
+  });
+
+  it('advances past a cursor (cursor + skip:1) with q still in the where', async () => {
+    const { svc, findMany } = await buildList([row('c'), row('d')]);
+
+    await svc.list(OWNER_ID, { limit: 2, cursor: 'b', q: 'juan' });
+
+    const arg = firstArg(findMany);
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+    expect(arg.where).toEqual({
+      room: { house: { ownerId: OWNER_ID } },
+      tenantName: { contains: 'juan', mode: 'insensitive' },
+    });
   });
 });
 

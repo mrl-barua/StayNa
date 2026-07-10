@@ -10,6 +10,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../payments/application/payments_providers.dart';
 import '../application/bills_providers.dart';
@@ -430,13 +431,22 @@ class _PaymentRow extends StatelessWidget {
     return Column(
       children: [
         ListTile(
-          onTap: () => showAuthImageViewer(context, payment.proofPath),
+          // Settlement rows (deposit applied at move-out) have no proof photo.
+          onTap: payment.isDepositSettlement
+              ? null
+              : () => showAuthImageViewer(context, payment.proofPath),
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
               width: 44,
               height: 44,
-              child: AuthImage(path: payment.proofPath, cacheWidth: 44),
+              child: payment.isDepositSettlement
+                  ? ColoredBox(
+                      color: colors.background,
+                      child: Icon(Icons.savings_outlined,
+                          color: colors.textSecondary),
+                    )
+                  : AuthImage(path: payment.proofPath, cacheWidth: 44),
             ),
           ),
           title: Text(
@@ -446,10 +456,12 @@ class _PaymentRow extends StatelessWidget {
             ),
           ),
           subtitle: Text(
-            payment.decidedAt == null
-                ? 'Submitted ${formatRelativeDate(payment.createdAt)}'
-                : 'Submitted ${formatRelativeDate(payment.createdAt)} · '
-                    'Reviewed ${formatDate(payment.decidedAt!)}',
+            payment.isDepositSettlement
+                ? 'Held deposit/advance applied at move-out'
+                : payment.decidedAt == null
+                    ? 'Submitted ${formatRelativeDate(context.l10n, payment.createdAt)}'
+                    : 'Submitted ${formatRelativeDate(context.l10n, payment.createdAt)} · '
+                        'Reviewed ${formatDate(payment.decidedAt!)}',
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),

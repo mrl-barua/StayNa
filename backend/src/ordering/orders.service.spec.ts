@@ -321,21 +321,68 @@ describe('OrdersService.fulfill', () => {
   });
 });
 
+// The first `findMany` argument, typed so assertions on take/cursor/orderBy
+// stay safe (the bare mock-call tuple is `any`).
+const orderFindManyArg = (findMany: jest.Mock): Prisma.OrderFindManyArgs => {
+  const calls = findMany.mock.calls as Prisma.OrderFindManyArgs[][];
+  return calls[0][0];
+};
+
 describe('OrdersService.listForTenancy', () => {
-  it('returns orders scoped to the tenancy when the user owns it', async () => {
-    const findMany = jest.fn().mockResolvedValue([{ id: 'order-1' }]);
+  function buildList(rows: { id: string }[]) {
+    const findMany = jest.fn().mockResolvedValue(rows);
     const prisma = {
       tenancy: {
         findFirst: jest.fn().mockResolvedValue({ id: 'tenancy-1' }),
       },
       order: { findMany },
     };
-    const svc = build(prisma);
+    return { svc: build(prisma), findMany };
+  }
+
+  it('returns the { items, nextCursor } envelope scoped to an owned tenancy', async () => {
+    const { svc, findMany } = buildList([{ id: 'order-1' }]);
     const result = await svc.listForTenancy(TENANT, 'tenancy-1');
-    expect(result).toEqual([{ id: 'order-1' }]);
+    expect(result.items).toEqual([{ id: 'order-1' }]);
+    expect(result.nextCursor).toBeNull(); // one row < page size → last page
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { tenancyId: 'tenancy-1' } }),
     );
+  });
+
+  it('defaults to a page size of 20, over-fetching one row to detect more', async () => {
+    const { svc, findMany } = buildList([]);
+    await svc.listForTenancy(TENANT, 'tenancy-1');
+    const arg = orderFindManyArg(findMany);
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.cursor).toBeUndefined();
+    expect(arg.skip).toBeUndefined();
+  });
+
+  it('honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const { svc, findMany } = buildList([
+      { id: 'a' },
+      { id: 'b' },
+      { id: 'c' },
+    ]);
+    const result = await svc.listForTenancy(TENANT, 'tenancy-1', { limit: 2 });
+    expect(orderFindManyArg(findMany).take).toBe(3);
+    expect(result.items.map((o) => o.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('advances past a cursor (cursor + skip:1) and clamps an over-max limit', async () => {
+    const { svc, findMany } = buildList([]);
+    await svc.listForTenancy(TENANT, 'tenancy-1', {
+      limit: 9999,
+      cursor: 'b',
+    });
+    const arg = orderFindManyArg(findMany);
+    expect(arg.take).toBe(101); // 100 + 1
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
   });
 
   it('404s when the tenancy does not belong to the user (foreign tenancy)', async () => {
@@ -347,6 +394,44 @@ describe('OrdersService.listForTenancy', () => {
     await expect(svc.listForTenancy(TENANT, 'other-tenancy')).rejects.toThrow(
       /tenancy not found/i,
     );
+  });
+});
+
+describe('OrdersService.listForHouse', () => {
+  function buildList(rows: { id: string }[]) {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    return { svc: build({ order: { findMany } }), findMany };
+  }
+
+  it('scopes to the owned house and returns the paginated envelope', async () => {
+    const { svc, findMany } = buildList([{ id: 'order-1' }]);
+    const result = await svc.listForHouse('owner-1', 'house-1');
+    expect(result.items).toEqual([{ id: 'order-1' }]);
+    expect(result.nextCursor).toBeNull();
+    const arg = orderFindManyArg(findMany);
+    expect(arg.where).toEqual({
+      tenancy: { room: { house: { id: 'house-1', ownerId: 'owner-1' } } },
+    });
+    expect(arg.take).toBe(21);
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+  });
+
+  it('honors limit + cursor and returns nextCursor when more rows exist', async () => {
+    const { svc, findMany } = buildList([
+      { id: 'c' },
+      { id: 'd' },
+      { id: 'e' },
+    ]);
+    const result = await svc.listForHouse('owner-1', 'house-1', {
+      limit: 2,
+      cursor: 'b',
+    });
+    const arg = orderFindManyArg(findMany);
+    expect(arg.take).toBe(3);
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1);
+    expect(result.items.map((o) => o.id)).toEqual(['c', 'd']);
+    expect(result.nextCursor).toBe('d');
   });
 });
 

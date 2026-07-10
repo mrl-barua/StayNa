@@ -23,14 +23,14 @@ const PRICE_MESSAGE =
   'price must be a positive amount with up to 8 digits and 2 decimals';
 
 export class SetOrderingDto {
-  @ApiProperty() @IsBoolean() enabled: boolean;
+  @ApiProperty() @IsBoolean() enabled!: boolean;
 }
 
 export class CreateCatalogItemDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) name: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) name!: string;
   @ApiProperty({ description: '₱, up to 2dp, as a string e.g. "50.00"' })
   @Matches(PRICE_REGEX, { message: PRICE_MESSAGE })
-  price: string;
+  price!: string;
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
@@ -60,8 +60,8 @@ export class UpdateCatalogItemDto {
 }
 
 export class OrderLineDto {
-  @ApiProperty() @IsString() @IsNotEmpty() catalogItemId: string;
-  @ApiProperty() @IsInt() @Min(1) @Max(99) quantity: number;
+  @ApiProperty() @IsString() @IsNotEmpty() catalogItemId!: string;
+  @ApiProperty() @IsInt() @Min(1) @Max(99) quantity!: number;
 }
 
 export class PlaceOrderDto {
@@ -70,7 +70,7 @@ export class PlaceOrderDto {
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => OrderLineDto)
-  lines: OrderLineDto[];
+  lines!: OrderLineDto[];
 
   @ApiProperty({ required: false })
   @IsOptional()

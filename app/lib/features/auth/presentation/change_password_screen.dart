@@ -9,6 +9,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_user.dart';
@@ -77,7 +78,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           );
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Password changed')),
+          SnackBar(content: Text(context.l10n.changePasswordSuccess)),
         );
       }
     } catch (e) {
@@ -86,14 +87,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         Haptics.warning();
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
   }
 
   Widget _visibilityToggle(bool shown, VoidCallback onPressed) => IconButton(
-        tooltip: shown ? 'Hide password' : 'Show password',
+        tooltip: shown ? context.l10n.hidePassword : context.l10n.showPassword,
         icon: Icon(
           shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         ),
@@ -104,10 +105,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   Widget build(BuildContext context) {
     // Forced flow (admin-issued temporary password): the copy explains why
     // the user landed here instead of the shell.
+    final l10n = context.l10n;
     final forced = ref.watch(authControllerProvider
         .select((auth) => auth.valueOrNull?.mustChangePassword ?? false));
     return Scaffold(
-      appBar: AppBar(title: const Text('Change password')),
+      appBar: AppBar(title: Text(l10n.changePasswordTitle)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -120,25 +122,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               children: [
                 Text(
                   forced
-                      ? 'Your account was issued a temporary password, so a '
-                          'new password is required before you continue. '
-                          'Enter the temporary password as your current one.'
-                      : 'Changing your password signs you out of your other '
-                          'devices.',
+                      ? l10n.changePasswordForcedIntro
+                      : l10n.changePasswordIntro,
                   style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: context.colors.textSecondary,
                       ),
                 ),
                 const SizedBox(height: 24),
                 LabeledTextField(
-                  label: 'Current password',
+                  label: l10n.changePasswordCurrentLabel,
                   controller: _current,
                   obscureText: !_showCurrent,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.password],
                   onChanged: _clearError,
                   validator: (v) => v == null || v.isEmpty
-                      ? 'Enter your current password'
+                      ? l10n.changePasswordCurrentRequired
                       : null,
                   suffixIcon: _visibilityToggle(
                     _showCurrent,
@@ -147,14 +146,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'New password',
+                  label: l10n.authNewPasswordLabel,
                   controller: _new,
-                  helper: 'At least 8 characters',
+                  helper: l10n.authPasswordHelper,
                   obscureText: !_showNew,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.newPassword],
                   onChanged: _clearError,
-                  validator: newPasswordValidator,
+                  validator: (v) => newPasswordValidator(l10n, v),
                   suffixIcon: _visibilityToggle(
                     _showNew,
                     () => setState(() => _showNew = !_showNew),
@@ -162,7 +161,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Confirm new password',
+                  label: l10n.authConfirmNewPasswordLabel,
                   controller: _confirm,
                   obscureText: !_showConfirm,
                   textInputAction: TextInputAction.done,
@@ -170,7 +169,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   onChanged: _clearError,
                   onFieldSubmitted: (_) => _save(),
                   validator: (v) =>
-                      v != _new.text ? 'Passwords do not match' : null,
+                      v != _new.text ? l10n.authPasswordsDoNotMatch : null,
                   suffixIcon: _visibilityToggle(
                     _showConfirm,
                     () => setState(() => _showConfirm = !_showConfirm),
@@ -192,7 +191,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Change password'),
+                      : Text(l10n.changePasswordTitle),
                 ),
               ],
             ),

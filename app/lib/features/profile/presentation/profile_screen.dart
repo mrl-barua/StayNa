@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/package_info.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
-
-/// App name + version for the About row, resolved once per app run.
-final packageInfoProvider =
-    FutureProvider<PackageInfo>((_) => PackageInfo.fromPlatform());
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -30,7 +27,7 @@ class ProfileScreen extends ConsumerWidget {
     }
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the link.')),
+        SnackBar(content: Text(context.l10n.profileCouldNotOpenLink)),
       );
     }
   }
@@ -40,14 +37,15 @@ class ProfileScreen extends ConsumerWidget {
     final userAsync = ref.watch(authControllerProvider);
     final user = userAsync.valueOrNull;
     final colors = context.colors;
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile'),
+        title: Text(l10n.profileTitle),
         actions: [
           if (user != null)
             IconButton(
-              tooltip: 'Edit profile',
+              tooltip: l10n.profileEditTitle,
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => context.push('/profile/edit', extra: user),
             ),
@@ -70,16 +68,30 @@ class ProfileScreen extends ConsumerWidget {
                 : _ProfileHeader(user: user),
           ),
           const SizedBox(height: 24),
+          // Soft verification nudge: shown until the email is verified, never
+          // blocking. Opens the same verify screen the registration flow uses
+          // (which also offers "Wrong email?" → change email).
+          if (user != null && !user.emailVerified) ...[
+            ListTile(
+              leading:
+                  Icon(Icons.mark_email_unread_outlined, color: colors.warning),
+              title: Text(l10n.profileEmailNotVerified),
+              subtitle: Text(l10n.profileVerifyNudge),
+              trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+              onTap: () => context.push('/verify-email'),
+            ),
+            Divider(height: 1, color: colors.divider),
+          ],
           ListTile(
             leading: Icon(Icons.palette_outlined, color: colors.textPrimary),
-            title: const Text('Appearance'),
+            title: Text(l10n.profileAppearance),
             trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
             onTap: () => context.push('/appearance'),
           ),
           Divider(height: 1, color: colors.divider),
           ListTile(
             leading: Icon(Icons.lock_outline, color: colors.textPrimary),
-            title: const Text('Change password'),
+            title: Text(l10n.changePasswordTitle),
             trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
             onTap: () => context.push('/profile/change-password'),
           ),
@@ -87,7 +99,7 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           ListTile(
             leading: Icon(Icons.mail_outline, color: colors.textPrimary),
-            title: const Text('Help & support'),
+            title: Text(l10n.profileHelpSupport),
             subtitle: const Text('hello@stayna.app'),
             trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
             onTap: () => _openExternal(
@@ -99,7 +111,7 @@ class ProfileScreen extends ConsumerWidget {
           ListTile(
             leading:
                 Icon(Icons.description_outlined, color: colors.textPrimary),
-            title: const Text('Terms of service'),
+            title: Text(l10n.profileTerms),
             trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
             onTap: () => _openExternal(
               context,
@@ -110,7 +122,7 @@ class ProfileScreen extends ConsumerWidget {
           ListTile(
             leading:
                 Icon(Icons.privacy_tip_outlined, color: colors.textPrimary),
-            title: const Text('Privacy policy'),
+            title: Text(l10n.profilePrivacy),
             trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
             onTap: () => _openExternal(
               context,
@@ -120,11 +132,11 @@ class ProfileScreen extends ConsumerWidget {
           Divider(height: 1, color: colors.divider),
           ListTile(
             leading: Icon(Icons.info_outline, color: colors.textPrimary),
-            title: const Text('About'),
+            title: Text(l10n.profileAbout),
             // Resolves to "StayNa 1.0.0 (1)" once PackageInfo loads.
             subtitle: ref.watch(packageInfoProvider).when(
                   loading: () => const Text('…'),
-                  error: (_, __) => const Text('StayNa'),
+                  error: (_, __) => Text(l10n.appTitle),
                   data: (info) => Text(
                     '${info.appName} ${info.version} (${info.buildNumber})',
                   ),
@@ -136,7 +148,7 @@ class ProfileScreen extends ConsumerWidget {
           ListTile(
             leading: Icon(Icons.logout, color: colors.danger),
             title: Text(
-              'Log out',
+              l10n.commonLogOut,
               style: Theme.of(context)
                   .textTheme
                   .bodyLarge!
@@ -146,17 +158,17 @@ class ProfileScreen extends ConsumerWidget {
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (context) => AlertDialog(
-                  title: const Text('Log out?'),
-                  content: const Text('You can log back in any time.'),
+                  title: Text(l10n.commonLogOutQuestion),
+                  content: Text(l10n.profileLogOutBody),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
+                      child: Text(l10n.commonCancel),
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(context, true),
                       child: Text(
-                        'Log out',
+                        l10n.commonLogOut,
                         style: TextStyle(color: colors.danger),
                       ),
                     ),
@@ -167,6 +179,21 @@ class ProfileScreen extends ConsumerWidget {
                 await ref.read(authControllerProvider.notifier).logout();
               }
             },
+          ),
+          Divider(height: 1, color: colors.divider),
+          // Google Play requires in-app account deletion. The row only opens
+          // the dedicated confirm screen — password + type-to-confirm live
+          // there, along with the consequences explainer.
+          ListTile(
+            leading: Icon(Icons.delete_forever_outlined, color: colors.danger),
+            title: Text(
+              l10n.deleteAccountTitle,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge!
+                  .copyWith(color: colors.danger),
+            ),
+            onTap: () => context.push('/profile/delete-account'),
           ),
         ],
       ),
@@ -274,7 +301,7 @@ class _ProfileHeaderError extends StatelessWidget {
           Icon(Icons.person_off_outlined, size: 40, color: colors.textSecondary),
           const SizedBox(height: 12),
           Text(
-            apiErrorMessage(error),
+            apiErrorMessage(error, context.l10n),
             textAlign: TextAlign.center,
             style: Theme.of(context)
                 .textTheme
@@ -282,7 +309,8 @@ class _ProfileHeaderError extends StatelessWidget {
                 .copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 8),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
+          TextButton(
+              onPressed: onRetry, child: Text(context.l10n.commonRetry)),
         ],
       ),
     );

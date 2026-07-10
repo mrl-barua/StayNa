@@ -5,7 +5,7 @@ import { IsEnum, IsOptional, Matches } from 'class-validator';
 export class UpdateBrandingDto {
   @ApiProperty({ enum: BrandPreset, example: BrandPreset.JAPANESE })
   @IsEnum(BrandPreset)
-  preset: BrandPreset;
+  preset!: BrandPreset;
 
   @ApiProperty({
     required: false,

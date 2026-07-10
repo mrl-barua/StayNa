@@ -157,6 +157,178 @@ describe('BillsService.listForOwner()', () => {
   });
 });
 
+describe('BillsService list pagination', () => {
+  // Rows must survive withDerivedStatus: amount + dueDate + payments needed.
+  // Far-future due date keeps unpaid rows UNPAID (not OVERDUE).
+  const FUTURE = new Date('2100-01-01');
+  const unpaidRow = (id: string) => ({
+    id,
+    amount: new Prisma.Decimal(100),
+    dueDate: FUTURE,
+    payments: [],
+  });
+  const paidRow = (id: string) => ({
+    id,
+    amount: new Prisma.Decimal(100),
+    dueDate: FUTURE,
+    payments: [
+      { status: PaymentStatus.ACCEPTED, amount: new Prisma.Decimal(100) },
+    ],
+  });
+  const argOf = (findMany: jest.Mock, call = 0) =>
+    findMany.mock.calls[call][0] as Prisma.BillFindManyArgs;
+
+  it('listForOwner defaults to a page size of 20, over-fetching one row to detect more', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([unpaidRow('a'), unpaidRow('b')]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.listForOwner(OWNER_ID, {});
+
+    const arg = argOf(findMany);
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.orderBy).toEqual([{ dueDate: 'desc' }, { id: 'desc' }]);
+    expect(arg.skip).toBeUndefined();
+    expect(arg.cursor).toBeUndefined();
+    expect(findMany).toHaveBeenCalledTimes(1); // unfiltered: one exact fetch
+    // Two rows, fewer than the page size → no further page.
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it('listForOwner honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([unpaidRow('a'), unpaidRow('b'), unpaidRow('c')]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.listForOwner(OWNER_ID, { limit: 2 });
+
+    expect(argOf(findMany).take).toBe(3);
+    expect(result.items.map((b) => b.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('listForOwner clamps an over-max limit to 100', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, { limit: 9999 });
+
+    expect(argOf(findMany).take).toBe(101); // 100 + 1
+  });
+
+  it('listForOwner advances past a cursor (cursor + skip:1) for the next page', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([unpaidRow('c'), unpaidRow('d')]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, { limit: 2, cursor: 'b' });
+
+    const arg = argOf(findMany);
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+  });
+
+  it('listForOwner with a derived-status filter scans further batches until a full page matches', async () => {
+    // limit 2 → take 3 per batch. Batch 1 has only two PAID among three rows
+    // (a full batch, so more rows may exist); the loop must fetch batch 2 —
+    // resuming from the last RAW row 'c' — to find the sentinel match.
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce([paidRow('a'), unpaidRow('b'), paidRow('c')])
+      .mockResolvedValueOnce([paidRow('d')]); // short batch: stream exhausted
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.listForOwner(OWNER_ID, {
+      limit: 2,
+      status: 'PAID',
+    });
+
+    expect(findMany).toHaveBeenCalledTimes(2);
+    // The scan cursor is the last raw row of batch 1, not the last match.
+    expect(argOf(findMany, 1).cursor).toEqual({ id: 'c' });
+    expect(argOf(findMany, 1).skip).toBe(1);
+    // The where (ownership scope) is identical across batches.
+    expect(argOf(findMany, 1).where).toEqual(argOf(findMany, 0).where);
+    // Three matches (a, c, d) against limit 2 → page [a, c], resume at 'c'.
+    expect(result.items.map((b) => b.id)).toEqual(['a', 'c']);
+    expect(result.items.every((b) => b.status === 'PAID')).toBe(true);
+    expect(result.nextCursor).toBe('c');
+  });
+
+  it('listForOwner status filter stops on a short batch and reports no further page', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([paidRow('a'), unpaidRow('b')]); // short: 2 < take 3
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.listForOwner(OWNER_ID, {
+      limit: 2,
+      status: 'PAID',
+    });
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(result.items.map((b) => b.id)).toEqual(['a']);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it('listForOwner still composes from/to/houseId into the where when paginating', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    await svc.listForOwner(OWNER_ID, {
+      limit: 5,
+      from: '2026-07-01',
+      houseId: 'house-uuid',
+    });
+
+    const arg = argOf(findMany);
+    expect(arg.take).toBe(6);
+    expect(arg.where!.dueDate).toEqual({ gte: new Date('2026-07-01') });
+    expect(arg.where!.tenancy).toEqual({
+      room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } },
+    });
+  });
+
+  it('myBills paginates the same way and keeps the derived status on items', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([paidRow('a'), unpaidRow('b'), paidRow('c')]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.myBills('tenant-user', { limit: 2 });
+
+    const arg = argOf(findMany);
+    expect(arg.where).toEqual({
+      voidedAt: null,
+      tenancy: { userId: 'tenant-user' },
+    });
+    expect(arg.orderBy).toEqual([{ dueDate: 'desc' }, { id: 'desc' }]);
+    expect(arg.take).toBe(3);
+    expect(result.items.map((b) => b.id)).toEqual(['a', 'b']);
+    expect(result.items.map((b) => b.status)).toEqual(['PAID', 'UNPAID']);
+    expect(result.nextCursor).toBe('b');
+  });
+
+  it('myBills defaults to page size 20 and passes the cursor through', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ bill: { findMany } }, {});
+
+    const result = await svc.myBills('tenant-user', { cursor: 'x' });
+
+    const arg = argOf(findMany);
+    expect(arg.take).toBe(21);
+    expect(arg.cursor).toEqual({ id: 'x' });
+    expect(arg.skip).toBe(1);
+    expect(result.items).toEqual([]);
+    expect(result.nextCursor).toBeNull();
+  });
+});
+
 describe('BillsService.voidBill()', () => {
   const BILL_ID = 'bill-uuid';
   const TENANT_USER = 'tenant-user-uuid';

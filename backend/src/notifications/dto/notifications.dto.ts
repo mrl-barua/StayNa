@@ -7,8 +7,9 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
+import { CursorPageQueryDto } from '../../common/pagination';
 
-export class ListNotificationsQueryDto {
+export class ListNotificationsQueryDto extends CursorPageQueryDto {
   @ApiPropertyOptional({ description: 'Return only unread notifications' })
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
@@ -20,9 +21,9 @@ export class RegisterDeviceDto {
   @ApiProperty({ description: 'FCM/APNs device registration token' })
   @IsString()
   @IsNotEmpty()
-  token: string;
+  token!: string;
 
   @ApiProperty({ enum: ['android', 'ios', 'web'] })
   @IsIn(['android', 'ios', 'web'])
-  platform: string;
+  platform!: string;
 }

@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import '../domain/owner_bill.dart';
@@ -40,12 +42,31 @@ class OwnerBillsScreen extends ConsumerStatefulWidget {
 class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
   late BillStatus? _status = widget.initialStatus;
   final _search = TextEditingController();
+  final _controller = ScrollController();
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(ownerBillsProvider(status: _status).notifier).loadMore();
+    }
   }
 
   @override
@@ -67,13 +88,17 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
             onChanged: (status) => setState(() => _status = status),
           ),
           Expanded(
+            // skipError keeps the loaded pages on a failed loadMore (the
+            // error surfaces inline in the footer instead).
             child: bills.when(
+              skipError: true,
               loading: () => const SkeletonList(),
               error: (error, _) => ErrorRetryView(
                 error: error,
                 onRetry: () => ref.invalidate(provider),
               ),
-              data: (all) {
+              data: (state) {
+                final all = state.items;
                 if (all.isEmpty) {
                   return RefreshableEmpty(
                     onRefresh: () => ref.refresh(provider.future),
@@ -103,9 +128,18 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(provider.future),
                   child: ListView.builder(
+                    controller: _controller,
                     itemCount: filtered.length + 1,
                     itemBuilder: (context, i) => i == filtered.length
-                        ? const SizedBox(height: 24)
+                        ? LoadMoreFooter(
+                            noun: context.l10n.nounBills,
+                            hasMore: state.hasMore,
+                            loading: state.loadingMore,
+                            failed: bills.hasError,
+                            onLoadMore: () => ref
+                                .read(provider.notifier)
+                                .loadMore(),
+                          )
                         : _OwnerBillRow(item: filtered[i]),
                   ),
                 );

@@ -1,0 +1,221 @@
+{
+  "@@locale": "en",
+
+  "appTitle": "StayNa",
+  "@appTitle": {"description": "App name. Brand — do not translate."},
+  "brandTagline": "Rooms, rent, and repairs in one place",
+  "@brandTagline": {"description": "Tagline under the logo on the login screen"},
+
+  "commonRetry": "Try again",
+  "@commonRetry": {"description": "Generic retry button on error states"},
+  "commonRetryShort": "Retry",
+  "commonCancel": "Cancel",
+  "commonClose": "Close",
+  "commonEdit": "Edit",
+  "commonDelete": "Delete",
+  "commonLogOut": "Log out",
+  "commonLogOutQuestion": "Log out?",
+  "commonLoadMore": "Load more",
+  "commonLoadMoreFailed": "Couldn't load more {noun}",
+  "@commonLoadMoreFailed": {
+    "description": "Failed page fetch at the tail of a paginated list; noun is a plural item noun like 'bills'",
+    "placeholders": {"noun": {"type": "String", "example": "bills"}}
+  },
+  "commonNoMore": "No more {noun}",
+  "@commonNoMore": {
+    "description": "End-of-list marker of a paginated list; noun is a plural item noun like 'bills'",
+    "placeholders": {"noun": {"type": "String", "example": "bills"}}
+  },
+  "commonClearSearch": "Clear search",
+  "@commonClearSearch": {"description": "Tooltip on the clear (x) button of a search field"},
+
+  "nounItems": "items",
+  "@nounItems": {"description": "Plural noun for generic paginated lists (see commonNoMore)"},
+  "nounBills": "bills",
+  "nounTickets": "tickets",
+  "nounNotifications": "notifications",
+  "nounPayments": "payments",
+
+  "tabHome": "Home",
+  "tabBills": "Bills",
+  "tabTickets": "Tickets",
+  "tabAlerts": "Alerts",
+  "tabProfile": "Profile",
+  "tabDashboard": "Dashboard",
+  "tabRooms": "Rooms",
+  "tabPayments": "Payments",
+
+  "errorNetwork": "Cannot reach the server. Check your connection and try again.",
+  "@errorNetwork": {"description": "Fallback message for connection/timeout API failures"},
+  "errorGeneric": "Something went wrong. Please try again.",
+  "@errorGeneric": {"description": "Fallback message for unexpected API failures"},
+
+  "unknownRouteTitle": "Page not found",
+  "unknownRouteMessage": "That link doesn't match any screen. It may be old or mistyped.",
+  "unknownRouteGoHome": "Go home",
+
+  "validatorEmail": "Enter a valid email address",
+  "validatorNewPassword": "Password must be at least 8 characters",
+  "validatorNameRequired": "Name is required",
+  "validatorPasswordRequired": "Password is required",
+
+  "relativeJustNow": "Just now",
+  "@relativeJustNow": {"description": "Activity-feed timestamp under a minute old"},
+  "relativeMinutesAgo": "{minutes}m ago",
+  "@relativeMinutesAgo": {
+    "description": "Compact activity-feed timestamp, e.g. '5m ago'",
+    "placeholders": {"minutes": {"type": "int"}}
+  },
+  "relativeHoursAgo": "{hours}h ago",
+  "@relativeHoursAgo": {
+    "placeholders": {"hours": {"type": "int"}}
+  },
+  "relativeDaysAgo": "{days}d ago",
+  "@relativeDaysAgo": {
+    "placeholders": {"days": {"type": "int"}}
+  },
+  "dueDayOfEachMonth": "{dayOrdinal} of each month",
+  "@dueDayOfEachMonth": {
+    "description": "Monthly due day, e.g. '5th of each month'; dayOrdinal is the pre-formatted ordinal day ('5th')",
+    "placeholders": {"dayOrdinal": {"type": "String", "example": "5th"}}
+  },
+  "dueInDays": "{days, plural, =0{Due today} =1{Due tomorrow} other{Due in {days} days}}",
+  "@dueInDays": {
+    "description": "Days until a bill is due",
+    "placeholders": {"days": {"type": "int"}}
+  },
+  "daysOverdue": "{days, plural, =1{1 day overdue} other{{days} days overdue}}",
+  "@daysOverdue": {
+    "placeholders": {"days": {"type": "int"}}
+  },
+
+  "imagePickCameraDenied": "Camera access is turned off. Allow camera access in Settings, then try again.",
+  "imagePickPhotosDenied": "Photo access is turned off. Allow photo access in Settings, then try again.",
+  "imagePickCameraFailed": "Could not open the camera. Please try again.",
+  "imagePickPhotosFailed": "Could not open your photos. Please try again.",
+
+  "fieldEmailLabel": "Email",
+  "fieldEmailHint": "you@example.com",
+  "fieldPasswordLabel": "Password",
+  "fieldNameLabel": "Name",
+  "fieldPhoneOptionalLabel": "Phone (optional)",
+  "showPassword": "Show password",
+  "@showPassword": {"description": "Tooltip on the password visibility toggle"},
+  "hidePassword": "Hide password",
+
+  "loginEnterYourPassword": "Enter your password",
+  "loginForgotPassword": "Forgot password?",
+  "loginButton": "Log in",
+  "loginHaveInviteCode": "Have an invite code? ",
+  "@loginHaveInviteCode": {"description": "First half of the register footer; the 'Register' link follows on the same line, hence the trailing space"},
+  "loginRegisterLink": "Register",
+
+  "registerTitle": "Create account",
+  "registerInviteCodeLabel": "Invite code",
+  "registerInviteCodeHint": "Code from your boarding house owner",
+  "registerInviteCodeHelper": "Ask the owner for your invite code",
+  "registerInviteCodeRequired": "Invite code is required",
+  "registerFullNameLabel": "Full name",
+  "authPasswordHelper": "At least 8 characters",
+
+  "forgotPasswordTitle": "Forgot password",
+  "forgotIntro": "Enter your account email and we'll send you a 6-digit reset code.",
+  "forgotSendCode": "Send code",
+  "authCodeSentTo": "We sent a 6-digit code to {email}. It expires in 15 minutes.",
+  "@authCodeSentTo": {
+    "placeholders": {"email": {"type": "String", "example": "you@example.com"}}
+  },
+  "authCodeLabel": "Code",
+  "authCodeHint": "6-digit code",
+  "authCodeValidator": "Enter the 6-digit code from the email",
+  "authNewPasswordLabel": "New password",
+  "authConfirmNewPasswordLabel": "Confirm new password",
+  "authPasswordsDoNotMatch": "Passwords do not match",
+  "forgotResetButton": "Reset password",
+  "forgotResetSuccess": "Password reset — log in with your new password",
+  "authResendCode": "Resend code",
+  "authNewCodeSent": "New code sent — check your email",
+
+  "changePasswordTitle": "Change password",
+  "changePasswordForcedIntro": "Your account was issued a temporary password, so a new password is required before you continue. Enter the temporary password as your current one.",
+  "changePasswordIntro": "Changing your password signs you out of your other devices.",
+  "changePasswordCurrentLabel": "Current password",
+  "changePasswordCurrentRequired": "Enter your current password",
+  "changePasswordSuccess": "Password changed",
+
+  "verifyEmailTitle": "Verify your email",
+  "verifyButton": "Verify",
+  "verifyResendCooldown": "Resend code ({seconds}s)",
+  "@verifyResendCooldown": {
+    "description": "Resend button label while the cooldown runs, e.g. 'Resend code (25s)'",
+    "placeholders": {"seconds": {"type": "int"}}
+  },
+  "verifyWrongEmail": "Wrong email?",
+  "verifySkipForNow": "Skip for now",
+  "verifySuccess": "Email verified — thanks!",
+  "verifyChangeEmailIntro": "Typo'd your email? Enter the correct address and your password — we'll send the code there instead.",
+  "verifyNewEmailLabel": "New email",
+  "verifyPasswordHelper": "Confirms it is really you changing the address",
+  "verifyUpdateEmailButton": "Update email & resend code",
+  "verifyBackToCodeEntry": "Back to code entry",
+  "verifyCodeSentTo": "Code sent to {email}",
+  "@verifyCodeSentTo": {
+    "placeholders": {"email": {"type": "String", "example": "you@example.com"}}
+  },
+
+  "splashLogOutConfirmBody": "This discards the saved session on this device. You can log back in any time.",
+
+  "profileTitle": "Profile",
+  "profileEditTitle": "Edit profile",
+  "profileEmailNotVerified": "Email not verified",
+  "profileVerifyNudge": "Verify to secure your account",
+  "profileAppearance": "Appearance",
+  "profileHelpSupport": "Help & support",
+  "profileTerms": "Terms of service",
+  "profilePrivacy": "Privacy policy",
+  "profileAbout": "About",
+  "profileLogOutBody": "You can log back in any time.",
+  "profileCouldNotOpenLink": "Could not open the link.",
+  "profileNotSignedIn": "Not signed in",
+  "profileLogInToEdit": "Log in to edit your profile.",
+  "profileTakePhoto": "Take photo",
+  "profileChooseFromGallery": "Choose from gallery",
+  "profileSaveChanges": "Save changes",
+  "profileUpdated": "Profile updated",
+
+  "deleteAccountTitle": "Delete account",
+  "deleteAccountHeadline": "This permanently deletes your account",
+  "deleteAccountConsequenceSignIn": "Signing in is disabled permanently — this cannot be undone.",
+  "deleteAccountConsequencePersonal": "Your personal information (name, email, phone, photos) is removed.",
+  "deleteAccountConsequenceRecords": "Payment and billing records are retained, as described in the privacy policy.",
+  "deleteAccountPasswordHelper": "Confirms it is really you",
+  "deleteAccountTypeToConfirm": "Type {word} to confirm",
+  "@deleteAccountTypeToConfirm": {
+    "description": "Field label; word is the literal confirmation word 'DELETE' (not translated)",
+    "placeholders": {"word": {"type": "String", "example": "DELETE"}}
+  },
+  "deleteAccountTypeToConfirmError": "Type {word} (in capitals) to confirm",
+  "@deleteAccountTypeToConfirmError": {
+    "placeholders": {"word": {"type": "String", "example": "DELETE"}}
+  },
+  "deleteAccountSubmit": "Delete my account",
+  "deleteAccountDone": "Your account has been deleted.",
+
+  "notificationsTitle": "Notifications",
+  "notificationsBellTooltip": "{unread, plural, =0{Notifications} other{Notifications, {unread} new}}",
+  "@notificationsBellTooltip": {
+    "description": "App-bar bell tooltip; unread is the unread count",
+    "placeholders": {"unread": {"type": "int"}}
+  },
+  "notificationsMarkAllRead": "Mark all read",
+  "notificationsMarkRead": "Mark read",
+  "notificationsDismiss": "Dismiss",
+  "notificationsDismissTitle": "Dismiss this notification?",
+  "notificationsDismissBody": "It is removed from the list permanently.",
+  "notificationsDismissed": "Notification dismissed",
+  "notificationsEmptyTitle": "No notifications",
+  "notificationsEmptyBody": "Reminders, payment updates and ticket activity will show up here.",
+  "notificationsSearchHint": "Search notifications",
+  "notificationsNoMatchesBody": "No notifications match your search.",
+  "searchNoMatchesTitle": "No matches"
+}

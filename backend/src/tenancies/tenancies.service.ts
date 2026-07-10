@@ -15,10 +15,12 @@ import {
   ArchiveTenancyDto,
   CreateTenancyDto,
   ListInvitesQueryDto,
+  ListTenanciesQueryDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
 import type { InviteStatus } from './dto/tenancies.dto';
 import { appendAudit, OwnerAuditAction } from '../common/audit';
+import { clampPageSize, toCursorPage } from '../common/pagination';
 import {
   countRoomOccupants,
   OCCUPANT_TENANCIES,
@@ -31,6 +33,34 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
 /** Fallback when INVITE_CODE_TTL_HOURS is unset/invalid: 7 days, as before. */
 const DEFAULT_INVITE_TTL_HOURS = 7 * 24;
+
+const ZERO = new Prisma.Decimal(0);
+
+/**
+ * Sentinel proofPath for payments created by the move-out settlement (deposit/
+ * advance applied to outstanding bills). Real proofs are always stored under
+ * "proofs/<uuid>.<ext>" (see uploads/storage.ts), so this value is
+ * unambiguous: it never resolves to a file and clients use it to render a
+ * "paid from held funds" row instead of a proof photo.
+ */
+export const DEPOSIT_SETTLEMENT_PROOF = 'deposit-settlement';
+
+/** Per-bill application recorded in the ARCHIVE_TENANCY audit payload. */
+interface SettlementApplication {
+  billId: string;
+  description: string;
+  amount: string;
+}
+
+export interface SettlementSummary {
+  depositApplied: string;
+  advanceApplied: string;
+  appliedTotal: string;
+  /** Held money left over after covering every outstanding bill — owed back
+   * to the tenant. Recorded only; no money movement is modeled. */
+  refundDue: string;
+  applications: SettlementApplication[];
+}
 
 @Injectable()
 export class TenanciesService {
@@ -203,16 +233,28 @@ export class TenanciesService {
     return invite.expiresAt > now ? 'active' : 'expired';
   }
 
-  async list(ownerId: string, status?: TenancyStatus, q?: string) {
-    return this.prisma.tenancy.findMany({
+  /**
+   * Tenancies across the owner's houses, newest first and cursor-paginated
+   * (the payments envelope: `{ items, nextCursor }`). The `status` and `q`
+   * filters stay additive inside the same owner-scoped where; `(createdAt
+   * desc, id desc)` keeps the cursor stable when timestamps tie.
+   */
+  async list(ownerId: string, query: ListTenanciesQueryDto = {}) {
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.tenancy.findMany({
       where: {
         room: { house: { ownerId } },
-        ...(status ? { status } : {}),
+        ...(query.status ? { status: query.status } : {}),
         // Tenant-name search (case-insensitive substring), additive to the
         // status filter — powers the owner's "find my tenant" box.
-        ...(q ? { tenantName: { contains: q, mode: 'insensitive' } } : {}),
+        ...(query.q
+          ? { tenantName: { contains: query.q, mode: 'insensitive' } }
+          : {}),
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: {
         room: {
           select: {
@@ -224,6 +266,7 @@ export class TenanciesService {
         user: { select: { id: true, email: true, name: true } },
       },
     });
+    return toCursorPage(rows, limit);
   }
 
   async detail(ownerId: string, tenancyId: string) {
@@ -322,23 +365,57 @@ export class TenanciesService {
    * RENT/GUEST bills already generated (the cron runs up to 7 days ahead) for
    * periods due AFTER the move-out date are voided — unless they carry
    * accepted money. Past-due debt is untouched: they still owe it.
+   *
+   * Optional settlement (applyDeposit/applyAdvance): the held deposit and/or
+   * advance is consumed against outstanding bills oldest-first, recorded as
+   * ACCEPTED PaymentSubmission rows (proofPath = DEPOSIT_SETTLEMENT_PROOF) so
+   * the derived bill status and the SOA stay consistent with every other
+   * accepted payment. The unapplied remainder is refund-due: recorded in the
+   * audit payload and returned to the caller, never modeled as money movement.
+   * Everything commits atomically with the archive itself.
    */
   async archive(ownerId: string, tenancyId: string, dto: ArchiveTenancyDto) {
     const tenancy = await this.assertOwned(ownerId, tenancyId);
     if (tenancy.status === TenancyStatus.ARCHIVED) {
       throw new ConflictException('Tenancy is already archived');
     }
+    const applyDeposit = dto.applyDeposit === true;
+    const applyAdvance = dto.applyAdvance === true;
+    if (applyDeposit || applyAdvance) {
+      const pool = (applyDeposit ? tenancy.depositHeld : ZERO).add(
+        applyAdvance ? tenancy.advanceHeld : ZERO,
+      );
+      if (pool.lte(0)) {
+        throw new ConflictException(
+          'Nothing to apply: this tenancy holds no deposit or advance',
+        );
+      }
+    }
     const moveOut = dto.moveOut ? new Date(dto.moveOut) : new Date();
     const archived = await this.prisma.$transaction(async (tx) => {
       await tx.inviteCode.deleteMany({
         where: { tenancyId, usedAt: null },
       });
+      // Settle BEFORE flipping the status so the payments land while the
+      // outstanding-bill snapshot is read in the same transaction.
+      const settlement =
+        applyDeposit || applyAdvance
+          ? await this.settleHeldFunds(tx, tenancy, {
+              applyDeposit,
+              applyAdvance,
+              moveOut,
+            })
+          : null;
       const updated = await tx.tenancy.update({
         where: { id: tenancyId },
         data: {
           status: TenancyStatus.ARCHIVED,
           moveOut,
           moveOutNote: dto.moveOutNote,
+          // Consumed funds leave the "held" state: applied to bills or
+          // refund-due — either way no longer held by the owner.
+          ...(applyDeposit ? { depositHeld: ZERO } : {}),
+          ...(applyAdvance ? { advanceHeld: ZERO } : {}),
         },
       });
       // Move-out is a money-path action (frees the slot, voids future bills):
@@ -351,12 +428,95 @@ export class TenanciesService {
         metadata: {
           moveOut: moveOut.toISOString(),
           ...(dto.moveOutNote ? { moveOutNote: dto.moveOutNote } : {}),
+          ...(settlement
+            ? { settlement: settlement as unknown as Prisma.InputJsonValue }
+            : {}),
         },
       });
-      return updated;
+      return settlement ? { ...updated, settlement } : updated;
     });
     await this.voidBillsAfterMoveOut(ownerId, tenancyId, moveOut);
     return archived;
+  }
+
+  /**
+   * Consume the held deposit (first) and/or advance against the tenancy's
+   * outstanding bills, oldest due date first, inside the archive transaction.
+   * Each application is an ACCEPTED PaymentSubmission — the same ledger rows
+   * an owner-accepted payment writes — capped at the bill's remaining balance
+   * (never over-applied) and at the remaining pool, all in Decimal arithmetic.
+   *
+   * Bills the archive is ABOUT to void (future-period RENT/GUEST with no
+   * accepted money — the exact ghost query in voidBillsAfterMoveOut) are
+   * excluded: applying held money to them would both waste the deposit and
+   * shield them from the void.
+   */
+  private async settleHeldFunds(
+    tx: Prisma.TransactionClient,
+    tenancy: { id: string; depositHeld: Prisma.Decimal; advanceHeld: Prisma.Decimal },
+    opts: { applyDeposit: boolean; applyAdvance: boolean; moveOut: Date },
+  ): Promise<SettlementSummary> {
+    const depositPool = opts.applyDeposit ? tenancy.depositHeld : ZERO;
+    const advancePool = opts.applyAdvance ? tenancy.advanceHeld : ZERO;
+    const pool = depositPool.add(advancePool);
+
+    const bills = await tx.bill.findMany({
+      where: {
+        tenancyId: tenancy.id,
+        voidedAt: null,
+        // NOT(ghost): skip the bills voidBillsAfterMoveOut will void anyway.
+        NOT: {
+          type: { in: [BillType.RENT, BillType.GUEST] },
+          dueDate: { gt: opts.moveOut },
+          payments: { none: { status: PaymentStatus.ACCEPTED } },
+        },
+      },
+      orderBy: { dueDate: 'asc' },
+      include: {
+        payments: { select: { amount: true, status: true } },
+      },
+    });
+
+    const now = new Date();
+    const applications: SettlementApplication[] = [];
+    let remaining = pool;
+    for (const bill of bills) {
+      if (remaining.lte(0)) break;
+      const accepted = bill.payments
+        .filter((p) => p.status === PaymentStatus.ACCEPTED)
+        .reduce((sum, p) => sum.add(p.amount), ZERO);
+      const outstanding = bill.amount.sub(accepted);
+      if (outstanding.lte(0)) continue;
+      const applied = outstanding.lte(remaining) ? outstanding : remaining;
+      await tx.paymentSubmission.create({
+        data: {
+          billId: bill.id,
+          amount: applied,
+          proofPath: DEPOSIT_SETTLEMENT_PROOF,
+          status: PaymentStatus.ACCEPTED,
+          decidedAt: now,
+        },
+      });
+      applications.push({
+        billId: bill.id,
+        description: bill.description,
+        amount: applied.toFixed(2),
+      });
+      remaining = remaining.sub(applied);
+    }
+
+    const appliedTotal = pool.sub(remaining);
+    // Deposit is consumed before advance — pure reporting split.
+    const depositApplied = appliedTotal.lte(depositPool)
+      ? appliedTotal
+      : depositPool;
+    return {
+      depositApplied: depositApplied.toFixed(2),
+      advanceApplied: appliedTotal.sub(depositApplied).toFixed(2),
+      appliedTotal: appliedTotal.toFixed(2),
+      refundDue: remaining.toFixed(2),
+      applications,
+    };
   }
 
   /**

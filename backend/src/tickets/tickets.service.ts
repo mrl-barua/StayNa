@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, TenancyStatus, TicketStatus } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { clampPageSize, toCursorPage } from '../common/pagination';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +13,8 @@ import { UploadsService } from '../uploads/uploads.service';
 import {
   AddCommentDto,
   CreateTicketDto,
+  ListOwnerTicketsQueryDto,
+  ListTicketsQueryDto,
   UpdateTicketStatusDto,
 } from './dto/tickets.dto';
 
@@ -110,31 +113,52 @@ export class TicketsService {
     return ticket;
   }
 
-  /** The logged-in tenant's tickets, newest first. */
-  async listForTenant(userId: string, status?: TicketStatus) {
-    return this.prisma.ticket.findMany({
-      where: { tenancy: { userId }, ...(status ? { status } : {}) },
-      orderBy: { createdAt: 'desc' },
+  /**
+   * The logged-in tenant's tickets, newest first and cursor-paginated (the
+   * payments envelope: `{ items, nextCursor }`, ordered `(createdAt desc,
+   * id desc)` so the cursor is stable even when timestamps tie). The optional
+   * `status` filter composes in the same where.
+   */
+  async listForTenant(userId: string, query: ListTicketsQueryDto = {}) {
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.ticket.findMany({
+      where: {
+        tenancy: { userId },
+        ...(query.status ? { status: query.status } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: LIST_INCLUDE,
     });
+    return toCursorPage(rows, limit);
   }
 
   /**
-   * Tickets across all of the owner's houses, newest first. Optional `houseId`
-   * narrows to one house — a foreign houseId simply matches nothing since the
-   * ownerId scope stays in the same where.
+   * Tickets across all of the owner's houses, newest first and
+   * cursor-paginated like {@link listForTenant}. Optional `houseId` narrows to
+   * one house — a foreign houseId simply matches nothing since the ownerId
+   * scope stays in the same where.
    */
-  async listForOwner(ownerId: string, status?: TicketStatus, houseId?: string) {
-    return this.prisma.ticket.findMany({
+  async listForOwner(ownerId: string, query: ListOwnerTicketsQueryDto = {}) {
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.ticket.findMany({
       where: {
         tenancy: {
-          room: { ...(houseId ? { houseId } : {}), house: { ownerId } },
+          room: {
+            ...(query.houseId ? { houseId: query.houseId } : {}),
+            house: { ownerId },
+          },
         },
-        ...(status ? { status } : {}),
+        ...(query.status ? { status: query.status } : {}),
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       include: LIST_INCLUDE,
     });
+    return toCursorPage(rows, limit);
   }
 
   /** Full ticket with photos and the comment thread. */

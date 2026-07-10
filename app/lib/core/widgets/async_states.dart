@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../api/api_client.dart';
 import '../theme/app_colors.dart';
 
@@ -22,14 +23,14 @@ class ErrorRetryView extends StatelessWidget {
                 size: 48, color: context.colors.textSecondary),
             const SizedBox(height: 16),
             Text(
-              apiErrorMessage(error),
+              apiErrorMessage(error, context.l10n),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: context.colors.textSecondary,
                   ),
             ),
             const SizedBox(height: 16),
-            TextButton(onPressed: onRetry, child: const Text('Try again')),
+            TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
           ],
         ),
       ),

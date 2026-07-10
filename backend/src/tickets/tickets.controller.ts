@@ -73,26 +73,26 @@ export class TicketsController {
 
   @Roles(Role.TENANT)
   @Get('me')
-  @ApiOperation({ summary: "The logged-in tenant's tickets" })
+  @ApiOperation({
+    summary: "The logged-in tenant's tickets (newest first, cursor-paginated)",
+  })
   myTickets(
     @CurrentUser() user: AuthUser,
     @Query() query: ListTicketsQueryDto,
   ) {
-    return this.ticketsService.listForTenant(user.id, query.status);
+    return this.ticketsService.listForTenant(user.id, query);
   }
 
   @Roles(Role.OWNER)
   @Get()
-  @ApiOperation({ summary: 'Tickets across my houses' })
+  @ApiOperation({
+    summary: 'Tickets across my houses (newest first, cursor-paginated)',
+  })
   list(
     @CurrentUser() user: AuthUser,
     @Query() query: ListOwnerTicketsQueryDto,
   ) {
-    return this.ticketsService.listForOwner(
-      user.id,
-      query.status,
-      query.houseId,
-    );
+    return this.ticketsService.listForOwner(user.id, query);
   }
 
   @Roles(Role.OWNER, Role.TENANT)

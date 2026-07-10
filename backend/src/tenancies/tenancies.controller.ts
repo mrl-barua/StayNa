@@ -41,9 +41,11 @@ export class TenanciesController {
 
   @Roles(Role.OWNER)
   @Get('tenancies')
-  @ApiOperation({ summary: 'List tenancies across my houses' })
+  @ApiOperation({
+    summary: 'List tenancies across my houses (newest first, cursor-paginated)',
+  })
   list(@CurrentUser() user: AuthUser, @Query() query: ListTenanciesQueryDto) {
-    return this.tenanciesService.list(user.id, query.status, query.q);
+    return this.tenanciesService.list(user.id, query);
   }
 
   // Declared before 'tenancies/:id' so 'invites' is never captured as an id.

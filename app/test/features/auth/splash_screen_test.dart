@@ -2,6 +2,7 @@ import 'package:boarding_house/features/auth/application/auth_controller.dart';
 import 'package:boarding_house/features/auth/data/auth_repository.dart';
 import 'package:boarding_house/features/auth/domain/auth_user.dart';
 import 'package:boarding_house/features/auth/presentation/splash_screen.dart';
+import 'package:boarding_house/l10n/gen/app_localizations.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,6 +76,25 @@ class _StubAuthRepository implements AuthRepository {
     required String newPassword,
   }) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> verifyEmail({required String email, required String code}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> resendVerification({required String email}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> changeEmail({
+    required String newEmail,
+    required String password,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteAccount({required String password}) =>
+      throw UnimplementedError();
 }
 
 void main() {
@@ -89,7 +109,12 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: testLightTheme(), home: const SplashScreen()),
+        child: MaterialApp(
+          theme: testLightTheme(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SplashScreen(),
+        ),
       ),
     );
     // Let the restore future settle and the splash rebuild.

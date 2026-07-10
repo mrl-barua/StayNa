@@ -79,6 +79,8 @@ void main() {
       expect(_go(_signedOut, '/splash'), '/login');
       expect(_go(_signedOut, '/t/home'), '/login');
       expect(_go(_signedOut, '/profile/change-password'), '/login');
+      expect(_go(_signedOut, '/verify-email'), '/login');
+      expect(_go(_signedOut, '/profile/delete-account'), '/login');
       expect(_go(_signedOut, '/login'), isNull);
       expect(_go(_signedOut, '/register'), isNull);
     });
@@ -97,6 +99,31 @@ void main() {
     test('auth screens bounce to the role home', () {
       expect(_go(_ownerIn, '/login'), '/o/dashboard');
       expect(_go(_tenantIn, '/forgot-password'), '/t/home');
+    });
+
+    test('neutral account routes stay put for either role', () {
+      expect(_go(_ownerIn, '/verify-email'), isNull);
+      expect(_go(_tenantIn, '/verify-email'), isNull);
+      expect(_go(_ownerIn, '/profile/delete-account'), isNull);
+      expect(_go(_tenantIn, '/profile/delete-account'), isNull);
+    });
+
+    test('an unverified email never forces a redirect (verification is soft)',
+        () {
+      const unverifiedTenant = AuthUser(
+        id: 'u2',
+        role: UserRole.tenant,
+        email: 't@x.com',
+        name: 'Tina',
+        emailVerified: false,
+      );
+      const unverifiedIn = AsyncData<AuthUser?>(unverifiedTenant);
+      expect(_go(unverifiedIn, '/t/home'), isNull);
+      expect(_go(unverifiedIn, '/t/bills'), isNull);
+      expect(_go(unverifiedIn, '/verify-email'), isNull);
+      // Auth screens still bounce to the role home, not to verify-email —
+      // the register screen itself routes to /verify-email on success.
+      expect(_go(unverifiedIn, '/splash'), '/t/home');
     });
 
     test('cross-role locations bounce home; own routes stay', () {

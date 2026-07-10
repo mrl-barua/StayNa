@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../api/api_client.dart';
 import '../theme/app_colors.dart';
 
@@ -43,7 +44,7 @@ class SectionError extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              apiErrorMessage(error),
+              apiErrorMessage(error, context.l10n),
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium!
@@ -51,7 +52,7 @@ class SectionError extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
+          TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
         ],
       ),
     );

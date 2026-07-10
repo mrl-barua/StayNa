@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/domain/auth_user.dart';
+import '../../l10n/l10n.dart';
 import '../widgets/async_states.dart';
 
 /// Branded unknown-route screen for GoRouter's `errorBuilder` — shown for a
@@ -20,14 +21,14 @@ class UnknownRouteScreen extends ConsumerWidget {
       UserRole.tenant => '/t/home',
       null => '/login',
     };
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('StayNa')),
+      appBar: AppBar(title: Text(l10n.appTitle)),
       body: EmptyStateView(
         icon: Icons.explore_off_outlined,
-        title: 'Page not found',
-        message: 'That link doesn\'t match any screen. '
-            'It may be old or mistyped.',
-        actionLabel: 'Go home',
+        title: l10n.unknownRouteTitle,
+        message: l10n.unknownRouteMessage,
+        actionLabel: l10n.unknownRouteGoHome,
         onAction: () => context.go(home),
       ),
     );

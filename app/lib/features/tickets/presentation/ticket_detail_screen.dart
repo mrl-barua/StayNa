@@ -7,6 +7,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../application/tickets_providers.dart';
@@ -346,7 +347,7 @@ class _CommentBubble extends StatelessWidget {
           Text(comment.body, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 2),
           Text(
-            formatRelativeDate(comment.createdAt),
+            formatRelativeDate(context.l10n, comment.createdAt),
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),

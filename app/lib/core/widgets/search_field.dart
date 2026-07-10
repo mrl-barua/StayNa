@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 
 /// Compact search field under an app bar for client-side list filtering.
@@ -42,7 +43,7 @@ class SearchField extends StatelessWidget {
             suffixIcon: value.text.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Clear search',
+                    tooltip: context.l10n.commonClearSearch,
                     icon: Icon(Icons.close, color: colors.textSecondary),
                     onPressed: () {
                       controller.clear();

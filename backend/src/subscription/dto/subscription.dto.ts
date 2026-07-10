@@ -6,7 +6,7 @@ import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 export class RequestUpgradeDto {
   @ApiProperty({ enum: Tier, example: Tier.STANDARD })
   @IsEnum(Tier)
-  requestedTier: Tier;
+  requestedTier!: Tier;
 
   @ApiProperty({
     required: false,

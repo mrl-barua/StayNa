@@ -1,7 +1,10 @@
 import 'package:boarding_house/core/utils/validators.dart';
+import 'package:boarding_house/l10n/gen/app_localizations_en.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  final l10n = AppLocalizationsEn();
+
   group('isValidEmail', () {
     test('accepts ordinary addresses', () {
       expect(isValidEmail('you@example.com'), isTrue);
@@ -34,15 +37,15 @@ void main() {
 
   group('emailValidator (FormFieldValidator<String>)', () {
     test('returns null for a valid email', () {
-      expect(emailValidator('you@example.com'), isNull);
+      expect(emailValidator(l10n, 'you@example.com'), isNull);
     });
 
     test('returns an error message for null / invalid input', () {
-      expect(emailValidator(null), isNotNull);
-      expect(emailValidator(''), isNotNull);
-      expect(emailValidator('@'), isNotNull);
-      expect(emailValidator('a@'), isNotNull);
-      expect(emailValidator('not-an-email'), isNotNull);
+      expect(emailValidator(l10n, null), isNotNull);
+      expect(emailValidator(l10n, ''), isNotNull);
+      expect(emailValidator(l10n, '@'), isNotNull);
+      expect(emailValidator(l10n, 'a@'), isNotNull);
+      expect(emailValidator(l10n, 'not-an-email'), isNotNull);
     });
   });
 

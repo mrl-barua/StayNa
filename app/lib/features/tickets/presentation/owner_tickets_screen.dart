@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/async_states.dart';
+import '../../../l10n/l10n.dart';
+import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
@@ -38,20 +40,39 @@ class OwnerTicketsScreen extends ConsumerStatefulWidget {
 class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
   _Filter _filter = _Filter.active;
   final _search = TextEditingController();
+  final _controller = ScrollController();
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(ownerTicketsProvider.notifier).loadMore();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final tickets = ref.watch(ownerTicketsProvider);
-    // Counts surface the queue size in the filter itself; plain labels
+    // Counts surface the loaded queue size in the filter itself; plain labels
     // while loading so the control never jumps.
-    final loaded = tickets.valueOrNull;
+    final loaded = tickets.valueOrNull?.items;
     final activeCount = loaded?.where((t) => !t.isResolved).length;
     final resolvedCount = loaded?.where((t) => t.isResolved).length;
 
@@ -90,13 +111,17 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
             ),
           ),
           Expanded(
+            // skipError keeps the loaded pages on a failed loadMore (the
+            // error surfaces inline in the footer instead).
             child: tickets.when(
+              skipError: true,
               loading: () => const SkeletonList(),
               error: (error, _) => ErrorRetryView(
                 error: error,
                 onRetry: () => ref.invalidate(ownerTicketsProvider),
               ),
-              data: (all) {
+              data: (state) {
+                final all = state.items;
                 final rows = _filter == _Filter.active
                     ? [for (final t in all) if (!t.isResolved) t]
                     : [for (final t in all) if (t.isResolved) t];
@@ -139,6 +164,7 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                   child: ListView(
+                    controller: _controller,
                     children: [
                       for (final ticket in filtered)
                         TicketRow(
@@ -147,7 +173,15 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                           onTap: () =>
                               context.push('/o/tickets/ticket/${ticket.id}'),
                         ),
-                      const SizedBox(height: 24),
+                      LoadMoreFooter(
+                        noun: context.l10n.nounTickets,
+                        hasMore: state.hasMore,
+                        loading: state.loadingMore,
+                        failed: tickets.hasError,
+                        onLoadMore: () => ref
+                            .read(ownerTicketsProvider.notifier)
+                            .loadMore(),
+                      ),
                     ],
                   ),
                 );

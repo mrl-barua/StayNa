@@ -8,6 +8,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../data/auth_repository.dart';
 
 /// Self-service password reset, two steps on one screen:
@@ -66,7 +67,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       });
       if (resend) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('New code sent — check your email')),
+          SnackBar(content: Text(context.l10n.authNewCodeSent)),
         );
       }
     } catch (e) {
@@ -74,7 +75,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       Haptics.warning();
       setState(() {
         _submitting = false;
-        _error = apiErrorMessage(e);
+        _error = apiErrorMessage(e, context.l10n);
       });
     }
   }
@@ -97,8 +98,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         context.go('/login');
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset — log in with your new password'),
+        SnackBar(
+          content: Text(context.l10n.forgotResetSuccess),
         ),
       );
     } catch (e) {
@@ -106,13 +107,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       Haptics.warning();
       setState(() {
         _submitting = false;
-        _error = apiErrorMessage(e);
+        _error = apiErrorMessage(e, context.l10n);
       });
     }
   }
 
   Widget _visibilityToggle(bool shown, VoidCallback onPressed) => IconButton(
-        tooltip: shown ? 'Hide password' : 'Show password',
+        tooltip: shown ? context.l10n.hidePassword : context.l10n.showPassword,
         icon: Icon(
           shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         ),
@@ -135,63 +136,62 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   List<Widget> _stepOne(BuildContext context) => [
         Text(
-          "Enter your account email and we'll send you a 6-digit reset code.",
+          context.l10n.forgotIntro,
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: context.colors.textSecondary,
               ),
         ),
         const SizedBox(height: 24),
         LabeledTextField(
-          label: 'Email',
+          label: context.l10n.fieldEmailLabel,
           controller: _email,
-          hint: 'you@example.com',
+          hint: context.l10n.fieldEmailHint,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.email],
           onChanged: _clearError,
           onFieldSubmitted: (_) => _sendCode(),
-          validator: emailValidator,
+          validator: (v) => emailValidator(context.l10n, v),
         ),
         if (_error != null) ...[
           const SizedBox(height: 16),
           ErrorBanner(message: _error!),
         ],
         const SizedBox(height: 24),
-        _submitButton('Send code', _sendCode),
+        _submitButton(context.l10n.forgotSendCode, _sendCode),
       ];
 
   List<Widget> _stepTwo(BuildContext context) => [
         Text(
-          'We sent a 6-digit code to ${_email.text.trim()}. '
-          'It expires in 15 minutes.',
+          context.l10n.authCodeSentTo(_email.text.trim()),
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: context.colors.textSecondary,
               ),
         ),
         const SizedBox(height: 24),
         LabeledTextField(
-          label: 'Code',
+          label: context.l10n.authCodeLabel,
           controller: _code,
-          hint: '6-digit code',
+          hint: context.l10n.authCodeHint,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.oneTimeCode],
           onChanged: _clearError,
           validator: (v) =>
               v == null || !RegExp(r'^\d{6}$').hasMatch(v.trim())
-                  ? 'Enter the 6-digit code from the email'
+                  ? context.l10n.authCodeValidator
                   : null,
         ),
         const SizedBox(height: 16),
         LabeledTextField(
-          label: 'New password',
+          label: context.l10n.authNewPasswordLabel,
           controller: _password,
-          helper: 'At least 8 characters',
+          helper: context.l10n.authPasswordHelper,
           obscureText: !_showPassword,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.newPassword],
           onChanged: _clearError,
-          validator: newPasswordValidator,
+          validator: (v) => newPasswordValidator(context.l10n, v),
           suffixIcon: _visibilityToggle(
             _showPassword,
             () => setState(() => _showPassword = !_showPassword),
@@ -199,15 +199,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         ),
         const SizedBox(height: 16),
         LabeledTextField(
-          label: 'Confirm new password',
+          label: context.l10n.authConfirmNewPasswordLabel,
           controller: _confirm,
           obscureText: !_showConfirm,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.newPassword],
           onChanged: _clearError,
           onFieldSubmitted: (_) => _resetPassword(),
-          validator: (v) =>
-              v != _password.text ? 'Passwords do not match' : null,
+          validator: (v) => v != _password.text
+              ? context.l10n.authPasswordsDoNotMatch
+              : null,
           suffixIcon: _visibilityToggle(
             _showConfirm,
             () => setState(() => _showConfirm = !_showConfirm),
@@ -218,18 +219,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           ErrorBanner(message: _error!),
         ],
         const SizedBox(height: 24),
-        _submitButton('Reset password', _resetPassword),
+        _submitButton(context.l10n.forgotResetButton, _resetPassword),
         const SizedBox(height: 8),
         TextButton(
           onPressed: _submitting ? null : () => _sendCode(resend: true),
-          child: const Text('Resend code'),
+          child: Text(context.l10n.authResendCode),
         ),
       ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Forgot password')),
+      appBar: AppBar(title: Text(context.l10n.forgotPasswordTitle)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

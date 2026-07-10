@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
+import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../utils/haptics.dart';
 
@@ -16,9 +17,9 @@ class SwipeActions extends StatelessWidget {
     required this.child,
     this.onEdit,
     this.onDestructive,
-    this.editLabel = 'Edit',
+    this.editLabel,
     this.editIcon = Icons.edit_outlined,
-    this.destructiveLabel = 'Delete',
+    this.destructiveLabel,
     this.destructiveIcon = Icons.delete_outline,
   });
 
@@ -30,9 +31,11 @@ class SwipeActions extends StatelessWidget {
   /// reversible shortcut (e.g. Mark read) by overriding [editLabel]/[editIcon].
   final VoidCallback? onEdit;
   final VoidCallback? onDestructive;
-  final String editLabel;
+
+  /// Localized labels; null falls back to "Edit" / "Delete" (`context.l10n`).
+  final String? editLabel;
   final IconData editIcon;
-  final String destructiveLabel;
+  final String? destructiveLabel;
   final IconData destructiveIcon;
 
   ActionPane _pane({
@@ -82,7 +85,7 @@ class SwipeActions extends StatelessWidget {
               handler: onEdit!,
               color: colors.accent,
               icon: editIcon,
-              label: editLabel,
+              label: editLabel ?? context.l10n.commonEdit,
             ),
       endActionPane: onDestructive == null
           ? null
@@ -90,7 +93,7 @@ class SwipeActions extends StatelessWidget {
               handler: onDestructive!,
               color: colors.danger,
               icon: destructiveIcon,
-              label: destructiveLabel,
+              label: destructiveLabel ?? context.l10n.commonDelete,
             ),
       child: child,
     );

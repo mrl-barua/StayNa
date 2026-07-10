@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/auth_controller.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -50,20 +52,32 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           name: _name.text.trim(),
           phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
         );
+    if (!mounted) return;
     final state = ref.read(authControllerProvider);
-    if (state.hasError && mounted) {
+    if (state.hasError) {
       Haptics.warning();
-      setState(() => _error = apiErrorMessage(state.error!));
+      setState(() => _error = apiErrorMessage(state.error!, context.l10n));
+      return;
+    }
+    // Soft verification nudge: a fresh account is unverified, so route the
+    // happy path through the verify-email screen ("Skip for now" is always
+    // available there). go() via the router provider — the auth-state change
+    // also triggers the router's own redirect off /register, and whichever
+    // runs first, /verify-email is a stay-put location for signed-in users.
+    final user = state.valueOrNull;
+    if (user != null && !user.emailVerified) {
+      ref.read(routerProvider).go('/verify-email');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isLoading = ref.watch(authControllerProvider).isLoading;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create account'),
+        title: Text(l10n.registerTitle),
         leading: BackButton(onPressed: () => context.go('/login')),
       ),
       body: SafeArea(
@@ -79,42 +93,42 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     LabeledTextField(
-                      label: 'Invite code',
+                      label: l10n.registerInviteCodeLabel,
                       controller: _inviteCode,
-                      hint: 'Code from your boarding house owner',
-                      helper: 'Ask the owner for your invite code',
+                      hint: l10n.registerInviteCodeHint,
+                      helper: l10n.registerInviteCodeHelper,
                       textCapitalization: TextCapitalization.characters,
                       textInputAction: TextInputAction.next,
                       onChanged: _clearError,
                       validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Invite code is required'
+                          ? l10n.registerInviteCodeRequired
                           : null,
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(
-                      label: 'Full name',
+                      label: l10n.registerFullNameLabel,
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
                       onChanged: _clearError,
                       validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Name is required'
+                          ? l10n.validatorNameRequired
                           : null,
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(
-                      label: 'Email',
+                      label: l10n.fieldEmailLabel,
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
                       onChanged: _clearError,
-                      validator: emailValidator,
+                      validator: (v) => emailValidator(l10n, v),
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(
-                      label: 'Phone (optional)',
+                      label: l10n.fieldPhoneOptionalLabel,
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
@@ -123,18 +137,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 16),
                     LabeledTextField(
-                      label: 'Password',
+                      label: l10n.fieldPasswordLabel,
                       controller: _password,
-                      helper: 'At least 8 characters',
+                      helper: l10n.authPasswordHelper,
                       obscureText: !_showPassword,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.newPassword],
                       onChanged: _clearError,
                       onFieldSubmitted: (_) => _submit(),
-                      validator: newPasswordValidator,
+                      validator: (v) => newPasswordValidator(l10n, v),
                       suffixIcon: IconButton(
                         tooltip:
-                            _showPassword ? 'Hide password' : 'Show password',
+                            _showPassword ? l10n.hidePassword : l10n.showPassword,
                         icon: Icon(
                           _showPassword
                               ? Icons.visibility_off_outlined
@@ -160,7 +174,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Create account'),
+                          : Text(l10n.registerTitle),
                     ),
                   ],
                 ),

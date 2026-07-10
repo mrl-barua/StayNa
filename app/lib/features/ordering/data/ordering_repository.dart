@@ -12,13 +12,28 @@ class OrderingRepository {
   OrderingRepository(this._dio);
   final Dio _dio;
 
+  // These list endpoints are cursor-paginated server-side (`{ items,
+  // nextCursor }`). The catalog and per-house/per-tenancy order lists are
+  // short, so a single max-size page keeps them complete without a
+  // load-more UI.
+  static const _fullPage = 100;
+
+  static List<T> _items<T>(
+    Response<dynamic> res,
+    T Function(Map<String, dynamic>) parse,
+  ) =>
+      [
+        for (final j in (res.data as Map<String, dynamic>)['items'] as List)
+          parse(j as Map<String, dynamic>),
+      ];
+
   // --- Owner: catalog ---
   Future<List<CatalogItem>> ownerCatalog(String houseId) async {
-    final res = await _dio.get('/houses/$houseId/catalog');
-    return [
-      for (final j in res.data as List)
-        CatalogItem.fromJson(j as Map<String, dynamic>),
-    ];
+    final res = await _dio.get(
+      '/houses/$houseId/catalog',
+      queryParameters: {'limit': _fullPage},
+    );
+    return _items(res, CatalogItem.fromJson);
   }
 
   Future<CatalogItem> createItem(
@@ -57,11 +72,11 @@ class OrderingRepository {
 
   // --- Owner: orders ---
   Future<List<Order>> ownerOrders(String houseId) async {
-    final res = await _dio.get('/houses/$houseId/orders');
-    return [
-      for (final j in res.data as List)
-        Order.fromJson(j as Map<String, dynamic>),
-    ];
+    final res = await _dio.get(
+      '/houses/$houseId/orders',
+      queryParameters: {'limit': _fullPage},
+    );
+    return _items(res, Order.fromJson);
   }
 
   Future<Order> confirm(String orderId) async {
@@ -83,11 +98,11 @@ class OrderingRepository {
 
   // --- Tenant ---
   Future<List<CatalogItem>> tenantCatalog(String tenancyId) async {
-    final res = await _dio.get('/tenancies/$tenancyId/catalog');
-    return [
-      for (final j in res.data as List)
-        CatalogItem.fromJson(j as Map<String, dynamic>),
-    ];
+    final res = await _dio.get(
+      '/tenancies/$tenancyId/catalog',
+      queryParameters: {'limit': _fullPage},
+    );
+    return _items(res, CatalogItem.fromJson);
   }
 
   Future<Order> placeOrder(
@@ -106,11 +121,11 @@ class OrderingRepository {
   }
 
   Future<List<Order>> tenantOrders(String tenancyId) async {
-    final res = await _dio.get('/tenancies/$tenancyId/orders');
-    return [
-      for (final j in res.data as List)
-        Order.fromJson(j as Map<String, dynamic>),
-    ];
+    final res = await _dio.get(
+      '/tenancies/$tenancyId/orders',
+      queryParameters: {'limit': _fullPage},
+    );
+    return _items(res, Order.fromJson);
   }
 
   // --- Shared ---

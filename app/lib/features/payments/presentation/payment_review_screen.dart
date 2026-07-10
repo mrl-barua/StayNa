@@ -155,13 +155,36 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
       appBar: AppBar(title: const Text('Review payment')),
       body: ListView(
         children: [
-          GestureDetector(
-            onTap: () => showAuthImageViewer(context, payment.proofPath),
-            child: AspectRatio(
+          // Settlement rows (deposit/advance applied at move-out) carry no
+          // proof photo — show a labeled placeholder instead of a broken image.
+          if (payment.isDepositSettlement)
+            AspectRatio(
               aspectRatio: 4 / 3,
-              child: AuthImage(path: payment.proofPath),
+              child: ColoredBox(
+                color: colors.background,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.savings_outlined,
+                        size: 48, color: colors.textSecondary),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Held deposit/advance applied at move-out',
+                      style: theme.textTheme.bodyMedium!
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            GestureDetector(
+              onTap: () => showAuthImageViewer(context, payment.proofPath),
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: AuthImage(path: payment.proofPath),
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Row(

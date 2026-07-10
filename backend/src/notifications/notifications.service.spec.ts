@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationDeliveryService } from './notification-delivery.service';
 import { NotificationType } from './notification-types';
@@ -144,29 +145,74 @@ describe('NotificationsService.unregisterDevice()', () => {
 });
 
 describe('NotificationsService.list()', () => {
-  it('lists newest-first, capped at 100, no read filter by default', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+  const row = (id: string) => ({ id, userId: USER_ID });
+  // The first `findMany` argument, typed so assertions on take/cursor/where
+  // stay safe (the bare mock-call tuple is `any`).
+  const firstArg = (findMany: jest.Mock): Prisma.NotificationFindManyArgs => {
+    const calls = findMany.mock.calls as Prisma.NotificationFindManyArgs[][];
+    return calls[0][0];
+  };
+
+  it('defaults to a page size of 20, over-fetching one row to detect more', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('a'), row('b')]);
     const svc = await buildService({ notification: { findMany } });
 
-    await svc.list(USER_ID);
+    const result = await svc.list(USER_ID);
 
-    expect(findMany).toHaveBeenCalledWith({
-      where: { userId: USER_ID },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const arg = firstArg(findMany);
+    expect(arg.where).toEqual({ userId: USER_ID });
+    expect(arg.take).toBe(21); // limit (20) + 1 sentinel
+    expect(arg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(arg.skip).toBeUndefined();
+    expect(arg.cursor).toBeUndefined();
+    // Two rows, fewer than the page size → no further page.
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBeNull();
   });
 
-  it('adds readAt:null when unreadOnly is set', async () => {
+  it('honors a custom limit and returns nextCursor when more rows exist', async () => {
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([row('a'), row('b'), row('c')]);
+    const svc = await buildService({ notification: { findMany } });
+
+    const result = await svc.list(USER_ID, { limit: 2 });
+
+    expect(firstArg(findMany).take).toBe(3);
+    expect(result.items.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
+  });
+
+  it('clamps an over-max limit to 100', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const svc = await buildService({ notification: { findMany } });
 
-    await svc.list(USER_ID, true);
+    await svc.list(USER_ID, { limit: 9999 });
 
-    expect(findMany.mock.calls[0][0].where).toEqual({
-      userId: USER_ID,
-      readAt: null,
-    });
+    expect(firstArg(findMany).take).toBe(101); // 100 + 1
+  });
+
+  it('advances past a cursor (cursor + skip:1) for the next page', async () => {
+    const findMany = jest.fn().mockResolvedValue([row('c'), row('d')]);
+    const svc = await buildService({ notification: { findMany } });
+
+    await svc.list(USER_ID, { limit: 2, cursor: 'b' });
+
+    const arg = firstArg(findMany);
+    expect(arg.cursor).toEqual({ id: 'b' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+  });
+
+  it('adds readAt:null when unread is set, composing with the pagination', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ notification: { findMany } });
+
+    await svc.list(USER_ID, { unread: true, cursor: 'b' });
+
+    const arg = firstArg(findMany);
+    expect(arg.where).toEqual({ userId: USER_ID, readAt: null });
+    expect(arg.cursor).toEqual({ id: 'b' });
   });
 });
 

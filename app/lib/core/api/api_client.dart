@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/application/auth_controller.dart';
+import '../../l10n/gen/app_localizations.dart';
 
 /// Dev-only default: the Android emulator's host loopback. Unreachable from a
 /// physical device or a store build.
@@ -221,7 +222,12 @@ class AuthInterceptor extends QueuedInterceptor {
 }
 
 /// Human-readable message from an API error, for inline form errors.
-String apiErrorMessage(Object error) {
+///
+/// Server-provided messages pass through verbatim (they are English today);
+/// the network/generic fallbacks localize when an [AppLocalizations] is
+/// supplied (`apiErrorMessage(e, context.l10n)`). The parameter is optional so
+/// non-widget call sites keep working; they fall back to the English copy.
+String apiErrorMessage(Object error, [AppLocalizations? l10n]) {
   if (error is DioException) {
     final data = error.response?.data;
     if (data is Map && data['message'] != null) {
@@ -232,8 +238,9 @@ String apiErrorMessage(Object error) {
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.connectionError) {
-      return 'Cannot reach the server. Check your connection and try again.';
+      return l10n?.errorNetwork ??
+          'Cannot reach the server. Check your connection and try again.';
     }
   }
-  return 'Something went wrong. Please try again.';
+  return l10n?.errorGeneric ?? 'Something went wrong. Please try again.';
 }

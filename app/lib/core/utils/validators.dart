@@ -1,3 +1,5 @@
+import '../../l10n/gen/app_localizations.dart';
+
 /// Pragmatic email shape: `local@domain.tld`. Not RFC-pedantic — it rejects the
 /// obvious junk the old `!v.contains('@')` check let through (bare `@`, missing
 /// TLD, embedded whitespace) without trying to validate every legal RFC address.
@@ -15,22 +17,23 @@ final RegExp _emailPattern = RegExp(
 /// whitespace is trimmed first (matching how the forms submit `.trim()`ed text).
 bool isValidEmail(String value) => _emailPattern.hasMatch(value.trim());
 
-/// A [FormFieldValidator] for email fields: returns null when valid, otherwise
-/// a short error message. Reused by the login and register screens so the rule
-/// stays in one place.
-String? emailValidator(String? value) {
+/// Email-field validation shared by the auth screens: returns null when valid,
+/// otherwise a short localized error message. Use inside a form as
+/// `validator: (v) => emailValidator(context.l10n, v)` so the rule stays in
+/// one place while the copy comes from the ARB.
+String? emailValidator(AppLocalizations l10n, String? value) {
   if (value == null || !isValidEmail(value)) {
-    return 'Enter a valid email address';
+    return l10n.validatorEmail;
   }
   return null;
 }
 
-/// A [FormFieldValidator] for choosing a NEW password (register, reset and
-/// change-password flows): mirrors the server's minimum rule so all three
-/// screens stay in sync.
-String? newPasswordValidator(String? value) {
+/// Validation for choosing a NEW password (register, reset and change-password
+/// flows): mirrors the server's minimum rule so all three screens stay in
+/// sync. `validator: (v) => newPasswordValidator(context.l10n, v)`.
+String? newPasswordValidator(AppLocalizations l10n, String? value) {
   if (value == null || value.length < 8) {
-    return 'Password must be at least 8 characters';
+    return l10n.validatorNewPassword;
   }
   return null;
 }

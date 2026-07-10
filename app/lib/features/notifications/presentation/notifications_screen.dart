@@ -7,10 +7,12 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/swipe_actions.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../application/notifications_providers.dart';
@@ -48,12 +50,31 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   final _search = TextEditingController();
+  final _controller = ScrollController();
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _controller
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    final position = _controller.position;
+    // Pre-fetch the next page slightly before the very end for a seamless feel.
+    if (position.pixels >= position.maxScrollExtent - 240) {
+      ref.read(notificationsProvider.notifier).loadMore();
+    }
   }
 
   Future<void> _markRead(String id) async {
@@ -76,19 +97,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Dismiss this notification?'),
-        content: const Text('It is removed from the list permanently.'),
+        title: Text(dialogContext.l10n.notificationsDismissTitle),
+        content: Text(dialogContext.l10n.notificationsDismissBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(dialogContext.l10n.commonCancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: dialogContext.colors.danger,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Dismiss'),
+            child: Text(dialogContext.l10n.notificationsDismiss),
           ),
         ],
       ),
@@ -101,13 +122,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ref.invalidate(unreadCountProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Notification dismissed')),
+          SnackBar(content: Text(context.l10n.notificationsDismissed)),
         );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(apiErrorMessage(e, context.l10n))));
       }
     }
   }
@@ -127,36 +148,40 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final notifications = ref.watch(notificationsProvider);
     final hasUnread =
-        notifications.valueOrNull?.any((n) => n.isUnread) ?? false;
+        notifications.valueOrNull?.items.any((n) => n.isUnread) ?? false;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(l10n.notificationsTitle),
         actions: [
           if (hasUnread)
             TextButton(
               onPressed: _markAllRead,
-              child: const Text('Mark all read'),
+              child: Text(l10n.notificationsMarkAllRead),
             ),
         ],
       ),
+      // skipError keeps the loaded pages on a failed loadMore (the error
+      // surfaces inline in the footer instead).
       body: notifications.when(
+        skipError: true,
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(notificationsProvider),
         ),
-        data: (all) {
+        data: (state) {
+          final all = state.items;
           if (all.isEmpty) {
             return RefreshableEmpty(
               onRefresh: _refresh,
-              child: const EmptyStateView(
+              child: EmptyStateView(
                 icon: Icons.notifications_none_outlined,
-                title: 'No notifications',
-                message: 'Reminders, payment updates and ticket activity '
-                    'will show up here.',
+                title: l10n.notificationsEmptyTitle,
+                message: l10n.notificationsEmptyBody,
               ),
             );
           }
@@ -165,35 +190,47 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             children: [
               SearchField(
                 controller: _search,
-                hint: 'Search notifications',
+                hint: l10n.notificationsSearchHint,
                 onChanged: (value) => setState(() => _query = value),
               ),
               Expanded(
                 child: filtered.isEmpty
                     ? RefreshableEmpty(
                         onRefresh: _refresh,
-                        child: const EmptyStateView(
+                        child: EmptyStateView(
                           icon: Icons.search_off_outlined,
-                          title: 'No matches',
-                          message: 'No notifications match your search.',
+                          title: l10n.searchNoMatchesTitle,
+                          message: l10n.notificationsNoMatchesBody,
                         ),
                       )
                     : RefreshIndicator(
                         onRefresh: _refresh,
                         child: SwipeActionsGroup(
                           child: ListView.builder(
+                            controller: _controller,
                             padding: EdgeInsets.only(
                                 bottom: navBarInset(context) + 24),
-                            itemCount: filtered.length,
+                            itemCount: filtered.length + 1,
                             itemBuilder: (context, i) {
+                              if (i == filtered.length) {
+                                return LoadMoreFooter(
+                                  noun: context.l10n.nounNotifications,
+                                  hasMore: state.hasMore,
+                                  loading: state.loadingMore,
+                                  failed: notifications.hasError,
+                                  onLoadMore: () => ref
+                                      .read(notificationsProvider.notifier)
+                                      .loadMore(),
+                                );
+                              }
                               final n = filtered[i];
                               return SwipeActions(
                                 id: n.id,
-                                editLabel: 'Mark read',
+                                editLabel: l10n.notificationsMarkRead,
                                 editIcon: Icons.done_all,
                                 onEdit:
                                     n.isUnread ? () => _markRead(n.id) : null,
-                                destructiveLabel: 'Dismiss',
+                                destructiveLabel: l10n.notificationsDismiss,
                                 destructiveIcon: Icons.clear,
                                 onDestructive: () => _dismiss(context, n.id),
                                 child: _NotificationRow(
@@ -255,7 +292,7 @@ class _NotificationRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 '${notification.body}\n'
-                '${formatRelativeDate(notification.createdAt)}',
+                '${formatRelativeDate(context.l10n, notification.createdAt)}',
                 style: theme.textTheme.bodySmall!
                     .copyWith(color: colors.textSecondary),
               ),

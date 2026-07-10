@@ -11,6 +11,7 @@ import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../../bills/presentation/widgets/tenancy_bills_section.dart';
 import '../../subscription/application/subscription_providers.dart';
 import '../../subscription/domain/models.dart';
@@ -154,7 +155,7 @@ class _ContactCard extends StatelessWidget {
             _InfoTile(
               label: 'Rent',
               value: '${formatPeso(detail.tenancy.monthlyRent)} · due '
-                  '${formatDueDay(detail.tenancy.dueDay)}',
+                  '${formatDueDay(context.l10n, detail.tenancy.dueDay)}',
             ),
             _InfoTile(
               label: 'Moved in',

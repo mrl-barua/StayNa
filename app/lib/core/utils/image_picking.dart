@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../l10n/l10n.dart';
+
 /// Wraps [ImagePicker.pickImage] so a platform failure (denied camera/photo
 /// permission, no camera app, ...) surfaces as a helpful snackbar instead of
 /// an unhandled crash. Returns null when nothing was picked or picking failed.
@@ -20,7 +22,7 @@ Future<XFile?> pickImageSafely(
   } on PlatformException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(imagePickerErrorMessage(e, source))),
+        SnackBar(content: Text(imagePickerErrorMessage(context.l10n, e, source))),
       );
     }
     return null;
@@ -31,17 +33,16 @@ Future<XFile?> pickImageSafely(
 /// (image_picker codes like `camera_access_denied` / `photo_access_denied`)
 /// point at Settings; anything else gets a generic retry hint.
 @visibleForTesting
-String imagePickerErrorMessage(PlatformException e, ImageSource source) {
+String imagePickerErrorMessage(
+    AppLocalizations l10n, PlatformException e, ImageSource source) {
   final code = e.code.toLowerCase();
   final denied = code.contains('denied') || code.contains('permission');
   if (denied) {
     return source == ImageSource.camera
-        ? 'Camera access is turned off. Allow camera access in Settings, '
-            'then try again.'
-        : 'Photo access is turned off. Allow photo access in Settings, '
-            'then try again.';
+        ? l10n.imagePickCameraDenied
+        : l10n.imagePickPhotosDenied;
   }
   return source == ImageSource.camera
-      ? 'Could not open the camera. Please try again.'
-      : 'Could not open your photos. Please try again.';
+      ? l10n.imagePickCameraFailed
+      : l10n.imagePickPhotosFailed;
 }

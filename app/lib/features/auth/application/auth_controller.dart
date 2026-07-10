@@ -79,11 +79,28 @@ class AuthController extends _$AuthController {
     ref.invalidate(authImageBytesProvider);
   }
 
+  /// Deletes the signed-in account (password-confirmed) and then purges local
+  /// state exactly like [logout] — the repository has already wiped the
+  /// tokens on the 204, and the server revoked every session. Failures
+  /// rethrow with the session intact so the confirm screen shows the error.
+  Future<void> deleteAccount({required String password}) async {
+    await ref.read(authRepositoryProvider).deleteAccount(password: password);
+    state = const AsyncData(null);
+    _purgeAccountScopedCaches();
+  }
+
   /// Applies the fresh user a successful password change returns (the server
   /// answers with a login-shaped payload), so the forced change-password
   /// redirect (`mustChangePassword`) releases without an extra /auth/me
   /// round-trip.
   void applyPasswordChanged(AuthUser user) {
+    state = AsyncData(user);
+  }
+
+  /// Applies a server-returned user summary directly (e.g. the flat payload
+  /// /auth/change-email answers with), so UI bound to the current user updates
+  /// without an extra /auth/me round-trip.
+  void applyUser(AuthUser user) {
     state = AsyncData(user);
   }
 

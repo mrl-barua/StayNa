@@ -1,3 +1,4 @@
+import 'package:boarding_house/core/utils/cursor_page.dart';
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
 import 'package:boarding_house/features/bills/domain/models.dart';
 import 'package:boarding_house/features/bills/domain/owner_bill.dart';
@@ -82,10 +83,16 @@ class FakeBillsRepository implements BillsRepository {
       billDetailResult ?? makeBill(id: billId);
 
   @override
-  Future<List<Bill>> myBills() async => [];
+  Future<CursorPage<Bill>> myBills({String? cursor, int? limit}) async =>
+      const CursorPage(items: []);
 
   @override
-  Future<List<OwnerBill>> ownerBills({BillStatus? status}) async => [];
+  Future<CursorPage<OwnerBill>> ownerBills({
+    BillStatus? status,
+    String? cursor,
+    int? limit,
+  }) async =>
+      const CursorPage(items: []);
 
   @override
   Future<void> submitPayment(

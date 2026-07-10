@@ -13,13 +13,13 @@ export class CreateHouseDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  name: string;
+  name!: string;
 
   @ApiProperty({ example: '123 Mabini St, Quezon City' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
-  address: string;
+  address!: string;
 }
 
 export class UpdateHouseDto {

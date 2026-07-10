@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -14,6 +15,7 @@ import {
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CursorPageQueryDto } from '../common/pagination';
 import { CatalogService } from './catalog.service';
 import { OrdersService } from './orders.service';
 import {
@@ -46,8 +48,12 @@ export class OrderingController {
 
   @Roles(Role.OWNER)
   @Get('houses/:houseId/catalog')
-  listCatalog(@CurrentUser() u: AuthUser, @Param('houseId') houseId: string) {
-    return this.catalog.listForHouse(u.id, houseId);
+  listCatalog(
+    @CurrentUser() u: AuthUser,
+    @Param('houseId') houseId: string,
+    @Query() query: CursorPageQueryDto,
+  ) {
+    return this.catalog.listForHouse(u.id, houseId, query);
   }
 
   @Roles(Role.OWNER)
@@ -79,8 +85,12 @@ export class OrderingController {
   // --- Owner: order inbox + actions ---
   @Roles(Role.OWNER)
   @Get('houses/:houseId/orders')
-  ownerOrders(@CurrentUser() u: AuthUser, @Param('houseId') houseId: string) {
-    return this.orders.listForHouse(u.id, houseId);
+  ownerOrders(
+    @CurrentUser() u: AuthUser,
+    @Param('houseId') houseId: string,
+    @Query() query: CursorPageQueryDto,
+  ) {
+    return this.orders.listForHouse(u.id, houseId, query);
   }
 
   @Roles(Role.OWNER)
@@ -111,8 +121,9 @@ export class OrderingController {
   tenantCatalog(
     @CurrentUser() u: AuthUser,
     @Param('tenancyId') tenancyId: string,
+    @Query() query: CursorPageQueryDto,
   ) {
-    return this.catalog.listAvailableForTenancy(u, tenancyId);
+    return this.catalog.listAvailableForTenancy(u, tenancyId, query);
   }
 
   @Roles(Role.TENANT)
@@ -127,8 +138,12 @@ export class OrderingController {
 
   @Roles(Role.TENANT)
   @Get('tenancies/:tenancyId/orders')
-  myOrders(@CurrentUser() u: AuthUser, @Param('tenancyId') tenancyId: string) {
-    return this.orders.listForTenancy(u, tenancyId);
+  myOrders(
+    @CurrentUser() u: AuthUser,
+    @Param('tenancyId') tenancyId: string,
+    @Query() query: CursorPageQueryDto,
+  ) {
+    return this.orders.listForTenancy(u, tenancyId, query);
   }
 
   // --- Shared cancel (role + state authorized in the service) ---

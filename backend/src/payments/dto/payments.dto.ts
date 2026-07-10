@@ -20,7 +20,7 @@ export class SubmitPaymentDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  amount: number;
+  amount!: number;
 }
 
 export class RejectPaymentDto {
@@ -31,7 +31,7 @@ export class RejectPaymentDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
-  reason: string;
+  reason!: string;
 }
 
 export class ListPaymentsQueryDto {

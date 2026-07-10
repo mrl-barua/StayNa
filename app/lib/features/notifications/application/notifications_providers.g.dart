@@ -6,15 +6,20 @@ part of 'notifications_providers.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$notificationsHash() => r'32c1d66f11a5567bc59eca64c78f19e48ab9c564';
+String _$notificationsHash() => r'7d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e';
 
-/// The logged-in user's notifications, newest first.
+/// Cursor-paginated feed of the logged-in user's notifications, newest first
+/// (the payment-history pattern). Pull-to-refresh re-runs [build]; the
+/// load-more affordance calls [loadMore].
 ///
-/// Copied from [notifications].
-@ProviderFor(notifications)
+/// Copied from [Notifications].
+@ProviderFor(Notifications)
 final notificationsProvider =
-    AutoDisposeFutureProvider<List<AppNotification>>.internal(
-      notifications,
+    AutoDisposeAsyncNotifierProvider<
+      Notifications,
+      CursorPageState<AppNotification>
+    >.internal(
+      Notifications.new,
       name: r'notificationsProvider',
       debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
           ? null
@@ -23,9 +28,8 @@ final notificationsProvider =
       allTransitiveDependencies: null,
     );
 
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-typedef NotificationsRef = AutoDisposeFutureProviderRef<List<AppNotification>>;
+typedef _$Notifications =
+    AutoDisposeAsyncNotifier<CursorPageState<AppNotification>>;
 String _$unreadCountHash() => r'53604fd66c8cc2e459a9c846a6f2c0954b9a0f6c';
 
 /// Unread count feeding the nav-tab badge (tenant) and bell (owner).

@@ -28,6 +28,8 @@ describe('AppThrottlerGuard.getTracker()', () => {
     ['/auth/login'],
     ['/auth/forgot-password'],
     ['/auth/reset-password'],
+    ['/auth/verify-email'],
+    ['/auth/resend-verification'],
   ])('keys %s by the normalized body email, not the IP', async (path) => {
     await expect(
       track(post(path, { email: '  Tenant@Example.COM ' })),

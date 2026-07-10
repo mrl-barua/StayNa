@@ -6,6 +6,11 @@ import {
 } from '@nestjs/common';
 import { Prisma, Tier } from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import {
+  CursorPageQueryDto,
+  clampPageSize,
+  toCursorPage,
+} from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
@@ -99,15 +104,33 @@ export class CatalogService {
     return { id: itemId };
   }
 
-  async listForHouse(ownerId: string, houseId: string) {
+  /**
+   * Owner: the house's live catalog, oldest first (stable menu order) and
+   * cursor-paginated (the payments envelope: `{ items, nextCursor }`). The
+   * `id asc` tiebreak keeps the cursor stable when timestamps tie.
+   */
+  async listForHouse(
+    ownerId: string,
+    houseId: string,
+    query: CursorPageQueryDto = {},
+  ) {
     await this.assertHouseOwned(ownerId, houseId);
-    return this.prisma.catalogItem.findMany({
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.catalogItem.findMany({
       where: { houseId, archivedAt: null },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      // Over-fetch one row to detect whether a further page exists.
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
+    return toCursorPage(rows, limit);
   }
 
-  async listAvailableForTenancy(user: AuthUser, tenancyId: string) {
+  async listAvailableForTenancy(
+    user: AuthUser,
+    tenancyId: string,
+    query: CursorPageQueryDto = {},
+  ) {
     // Only tenants reach this endpoint (controller enforces Role.TENANT).
     // Admin ordering API access is deferred to a later phase along with
     // admin-web ordering (out of scope v1); admins support via admin-web.
@@ -129,10 +152,14 @@ export class CatalogService {
     if (!house.orderingEnabled) {
       throw new ForbiddenException('Ordering is not enabled for this house.');
     }
-    return this.prisma.catalogItem.findMany({
+    const limit = clampPageSize(query.limit);
+    const rows = await this.prisma.catalogItem.findMany({
       where: { houseId: house.id, archivedAt: null, available: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
+    return toCursorPage(rows, limit);
   }
 
   private async assertHouseOwned(ownerId: string, houseId: string) {

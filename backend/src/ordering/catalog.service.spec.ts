@@ -204,8 +204,17 @@ describe('CatalogService.archiveItem', () => {
   });
 });
 
+// The first `findMany` argument, typed so assertions on take/cursor/orderBy
+// stay safe (the bare mock-call tuple is `any`).
+const catalogFindManyArg = (
+  findMany: jest.Mock,
+): Prisma.CatalogItemFindManyArgs => {
+  const calls = findMany.mock.calls as Prisma.CatalogItemFindManyArgs[][];
+  return calls[0][0];
+};
+
 describe('CatalogService.listForHouse', () => {
-  it('lists non-archived items for an owned house', async () => {
+  it('lists non-archived items for an owned house, cursor-paginated', async () => {
     const findFirst = jest.fn().mockResolvedValue({ id: 'house-1' });
     const findMany = jest.fn().mockResolvedValue([{ id: 'item-1' }]);
     const svc = build(
@@ -217,9 +226,35 @@ describe('CatalogService.listForHouse', () => {
 
     expect(findMany).toHaveBeenCalledWith({
       where: { houseId: 'house-1', archivedAt: null },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 21, // limit (20) + 1 sentinel
     });
-    expect(result).toEqual([{ id: 'item-1' }]);
+    expect(result.items).toEqual([{ id: 'item-1' }]);
+    expect(result.nextCursor).toBeNull(); // one row < page size → last page
+  });
+
+  it('honors limit + cursor and returns nextCursor when more rows exist', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'house-1' });
+    // limit 2 → take 3; three rows back means a third page item exists.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    const svc = build(
+      { boardingHouse: { findFirst }, catalogItem: { findMany } },
+      Tier.PRO,
+    );
+
+    const result = await svc.listForHouse('owner-1', 'house-1', {
+      limit: 2,
+      cursor: 'z',
+    });
+
+    const arg = catalogFindManyArg(findMany);
+    expect(arg.take).toBe(3);
+    expect(arg.cursor).toEqual({ id: 'z' });
+    expect(arg.skip).toBe(1); // skip the cursor row itself
+    expect(result.items.map((i) => i.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b'); // last returned id, not the sentinel
   });
 
   it('404s when the house is not owned', async () => {
@@ -255,9 +290,35 @@ describe('CatalogService.listAvailableForTenancy', () => {
     );
     expect(findMany).toHaveBeenCalledWith({
       where: { houseId: 'house-1', archivedAt: null, available: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 21, // limit (20) + 1 sentinel
     });
-    expect(result).toEqual([{ id: 'item-1' }]);
+    expect(result.items).toEqual([{ id: 'item-1' }]);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it('honors limit + cursor and returns nextCursor when more rows exist', async () => {
+    const findFirst = jest.fn().mockResolvedValue(tenancy);
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    const svc = build(
+      { tenancy: { findFirst }, catalogItem: { findMany } },
+      Tier.PRO,
+    );
+
+    const user = { id: 'user-1', role: Role.TENANT };
+    const result = await svc.listAvailableForTenancy(user, 'tenancy-1', {
+      limit: 2,
+      cursor: 'z',
+    });
+
+    const arg = catalogFindManyArg(findMany);
+    expect(arg.take).toBe(3);
+    expect(arg.cursor).toEqual({ id: 'z' });
+    expect(arg.skip).toBe(1);
+    expect(result.items.map((i) => i.id)).toEqual(['a', 'b']);
+    expect(result.nextCursor).toBe('b');
   });
 
   it('throws ForbiddenException when ordering is not enabled for the house', async () => {

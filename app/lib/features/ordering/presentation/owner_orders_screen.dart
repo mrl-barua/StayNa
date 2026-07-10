@@ -8,6 +8,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../bills/application/bills_providers.dart';
 import '../../dashboard/application/dashboard_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -180,7 +181,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               orderStatusBadge(context, o.status),
-              Text(formatRelativeDate(o.createdAt),
+              Text(formatRelativeDate(context.l10n, o.createdAt),
                   style: theme.textTheme.bodySmall),
             ],
           ),

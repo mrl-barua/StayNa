@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CursorPageQueryDto } from '../common/pagination';
 import { BillsService } from './bills.service';
 import {
   CreateExtraBillDto,
@@ -40,16 +41,18 @@ export class BillsController {
 
   @Roles(Role.TENANT)
   @Get('bills/me')
-  @ApiOperation({ summary: "The logged-in tenant's bills" })
-  myBills(@CurrentUser() user: AuthUser) {
-    return this.billsService.myBills(user.id);
+  @ApiOperation({
+    summary: "The logged-in tenant's bills (cursor-paginated)",
+  })
+  myBills(@CurrentUser() user: AuthUser, @Query() query: CursorPageQueryDto) {
+    return this.billsService.myBills(user.id, query);
   }
 
   @Roles(Role.OWNER)
   @Get('bills/owner')
   @ApiOperation({
     summary:
-      "All bills across the owner's tenancies (filterable by status, due-date range and house)",
+      "All bills across the owner's tenancies (filterable by status, due-date range and house; cursor-paginated)",
   })
   listForOwner(@CurrentUser() user: AuthUser, @Query() query: OwnerBillsQueryDto) {
     return this.billsService.listForOwner(user.id, query);

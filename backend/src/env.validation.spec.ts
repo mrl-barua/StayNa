@@ -50,6 +50,29 @@ describe('validateEnv()', () => {
     ).toThrow(/placeholder.*DATABASE_URL/);
   });
 
+  describe('INVITE_CODE_TTL_HOURS (optional)', () => {
+    it('absent or empty → accepted (the service uses its default)', () => {
+      expect(validateEnv({ ...VALID })).toMatchObject(VALID);
+      expect(() =>
+        validateEnv({ ...VALID, INVITE_CODE_TTL_HOURS: '' }),
+      ).not.toThrow();
+    });
+
+    it('positive integer → accepted', () => {
+      const config = { ...VALID, INVITE_CODE_TTL_HOURS: '48' };
+      expect(validateEnv(config)).toBe(config);
+    });
+
+    it.each([['abc'], ['-5'], ['0'], ['1.5']])(
+      'rejects %p at boot (and names the variable)',
+      (value) => {
+        expect(() =>
+          validateEnv({ ...VALID, INVITE_CODE_TTL_HOURS: value }),
+        ).toThrow(/INVITE_CODE_TTL_HOURS.*positive integer/);
+      },
+    );
+  });
+
   it('outside production the placeholders are allowed (local dev uses them)', () => {
     const config = {
       ...VALID,

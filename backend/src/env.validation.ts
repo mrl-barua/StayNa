@@ -18,6 +18,19 @@ export function validateEnv(
     );
   }
 
+  // Optional knobs: absent/empty means "use the built-in default", but a
+  // value that IS set must make sense — a typo'd TTL should fail the boot,
+  // not silently fall back.
+  const inviteTtl = config.INVITE_CODE_TTL_HOURS;
+  if (inviteTtl !== undefined && inviteTtl !== '') {
+    const hours = Number(inviteTtl);
+    if (!Number.isInteger(hours) || hours <= 0) {
+      throw new Error(
+        `INVITE_CODE_TTL_HOURS must be a positive integer number of hours when set (got "${String(inviteTtl)}")`,
+      );
+    }
+  }
+
   if (config.NODE_ENV === 'production') {
     // The committed .env templates ship "change-me-*" placeholders; booting
     // production with one still in place is always a mistake.

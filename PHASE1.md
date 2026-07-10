@@ -1,5 +1,12 @@
 # Phase 1 — Tiers, Guest System & Profiles
 
+> **Historical document (superseded).** Written 2026-06-15; the product has moved on — see [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) and the code for current behavior. Tiers, guests, and profiles shipped essentially as specced; the drift is in what this doc defers or leaves open:
+>
+> - The "Deferred to Phase 2" list has all shipped: SOA (`GET /tenancies/:id/soa[.pdf]`, `backend/src/statements/`), Ordering (Phase 3.1, `984a5ed`), and reporting (arrears aging `a231b72` + export `5b00da3`).
+> - §2's over-cap "choose active" design (prompt on next login, default keep-most-tenanted) was superseded by the shipped Phase 3.3 model: voluntary inline lock/unlock toggles, vacant-only locking, cap-gated unlock — no login prompt, no auto-default (`PHASE3.md` §4; `eb1ff83`, `3e02fe6`).
+> - Open item "Request upgrade mechanism" is resolved: the `UpgradeRequest` table + admin queue shipped (`116b93a`, `d3e944e`).
+> - Open item "DESIGN.md update" is done: the single-owner framing was rewritten (`968fe45`; `DESIGN.md` rewritten again 2026-06-22).
+
 Date: 2026-06-15. Produced from a grilling interview; each decision below was explicitly agreed. Companion to [`DESIGN.md`](./DESIGN.md) (the architecture source of truth) — read that first.
 
 ## Scope

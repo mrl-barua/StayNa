@@ -24,6 +24,7 @@ import { IMAGE_MAX_BYTES } from '../uploads/uploads.service';
 import {
   AddCommentDto,
   CreateTicketDto,
+  ListOwnerTicketsQueryDto,
   ListTicketsQueryDto,
   UpdateTicketStatusDto,
 } from './dto/tickets.dto';
@@ -83,8 +84,15 @@ export class TicketsController {
   @Roles(Role.OWNER)
   @Get()
   @ApiOperation({ summary: 'Tickets across my houses' })
-  list(@CurrentUser() user: AuthUser, @Query() query: ListTicketsQueryDto) {
-    return this.ticketsService.listForOwner(user.id, query.status);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListOwnerTicketsQueryDto,
+  ) {
+    return this.ticketsService.listForOwner(
+      user.id,
+      query.status,
+      query.houseId,
+    );
   }
 
   @Roles(Role.OWNER, Role.TENANT)

@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BillType, Prisma, TenancyStatus } from '@prisma/client';
 import { BillsService } from '../bills/bills.service';
@@ -28,6 +29,7 @@ async function buildService(
   roomsMock: object,
   subscriptionMock: object,
   billsMock: object = { voidBill: jest.fn() },
+  env: Record<string, unknown> = {},
 ): Promise<TenanciesService> {
   const module: TestingModule = await Test.createTestingModule({
     providers: [
@@ -40,6 +42,10 @@ async function buildService(
         useValue: { resolveForOwner: jest.fn().mockResolvedValue({}) },
       },
       { provide: BillsService, useValue: billsMock },
+      {
+        provide: ConfigService,
+        useValue: { get: (key: string) => env[key] },
+      },
     ],
   }).compile();
   return module.get<TenanciesService>(TenanciesService);
@@ -590,5 +596,122 @@ describe('TenanciesService invite lifecycle', () => {
         ConflictException,
       );
     });
+  });
+});
+
+describe('TenanciesService invite TTL (INVITE_CODE_TTL_HOURS)', () => {
+  const NOW = new Date('2026-07-10T12:00:00Z').getTime();
+  const HOUR_MS = 60 * 60 * 1000;
+  const DEFAULT_TTL_MS = 7 * 24 * HOUR_MS; // historical hardcoded 7 days
+
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /** Regenerates an invite and returns the expiresAt the service computed. */
+  async function expiryWithEnv(env: Record<string, unknown>): Promise<Date> {
+    const tx = {
+      inviteCode: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'inv' }),
+      },
+    };
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          status: TenancyStatus.INVITED,
+        }),
+      },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const svc = await buildService(
+      prisma,
+      {},
+      {},
+      { voidBill: jest.fn() },
+      env,
+    );
+    await svc.regenerateInvite(OWNER_ID, TENANCY_ID);
+    const data = (
+      tx.inviteCode.create.mock.calls[0][0] as { data: { expiresAt: Date } }
+    ).data;
+    return data.expiresAt;
+  }
+
+  it('unset → keeps the historical 7-day default', async () => {
+    const expiresAt = await expiryWithEnv({});
+    expect(expiresAt.getTime()).toBe(NOW + DEFAULT_TTL_MS);
+  });
+
+  it('set to a positive integer → that many hours', async () => {
+    const expiresAt = await expiryWithEnv({ INVITE_CODE_TTL_HOURS: '48' });
+    expect(expiresAt.getTime()).toBe(NOW + 48 * HOUR_MS);
+  });
+
+  it.each([['abc'], ['-5'], ['0'], ['1.5'], ['']])(
+    'invalid value %p → falls back to the default (never a broken expiry)',
+    async (raw) => {
+      const expiresAt = await expiryWithEnv({ INVITE_CODE_TTL_HOURS: raw });
+      expect(expiresAt.getTime()).toBe(NOW + DEFAULT_TTL_MS);
+    },
+  );
+});
+
+describe('TenanciesService.detail() gov-ID/address scoping', () => {
+  const USER = {
+    id: 'user-uuid',
+    email: 'juan@example.com',
+    name: 'Juan',
+    phone: '0917',
+    avatarPath: 'avatars/juan.jpg',
+    permanentAddress: '123 Mabini St',
+    idType: 'Drivers License',
+    idNumber: 'N01-23-456789',
+  };
+
+  async function runDetail(status: TenancyStatus, user: object | null = USER) {
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          status,
+          tenantName: 'Juan',
+          room: { id: ROOM_ID, name: 'Room 1', house: { id: 'h', name: 'C' } },
+          user,
+          invites: [],
+        }),
+      },
+    };
+    const svc = await buildService(prisma, {}, {});
+    return svc.detail(OWNER_ID, TENANCY_ID);
+  }
+
+  it('ACTIVE tenancy → owner sees permanentAddress and idNumber', async () => {
+    const result = await runDetail(TenancyStatus.ACTIVE);
+    expect(result.user).toMatchObject({
+      permanentAddress: '123 Mabini St',
+      idNumber: 'N01-23-456789',
+    });
+  });
+
+  it('ARCHIVED tenancy → permanentAddress/idNumber are nulled, name/contact kept for the ledger', async () => {
+    const result = await runDetail(TenancyStatus.ARCHIVED);
+    expect(result.user).toMatchObject({
+      permanentAddress: null,
+      idNumber: null,
+      // Ledger labeling survives the scoping.
+      name: 'Juan',
+      email: 'juan@example.com',
+      phone: '0917',
+    });
+  });
+
+  it('unregistered (user: null) tenancy → user stays null, no crash', async () => {
+    const result = await runDetail(TenancyStatus.INVITED, null);
+    expect(result.user).toBeNull();
   });
 });

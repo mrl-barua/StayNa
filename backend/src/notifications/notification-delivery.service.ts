@@ -10,11 +10,23 @@ import { PushDriver } from './delivery/push.driver';
  * registered. Best-effort and self-contained — it swallows and logs its own
  * errors so a delivery failure never breaks the request that triggered it. Both
  * channels are env-gated and no-op until credentials are configured, so this is
- * safe to ship dark and activate later.
+ * safe to ship dark and activate later. Transient send errors are retried
+ * in-process with a short bounded backoff (the caller fire-and-forgets
+ * `dispatch`, so the waits never block a request); config absence is never
+ * retried — a disabled channel short-circuits before any send.
  */
 @Injectable()
 export class NotificationDeliveryService {
   private readonly logger = new Logger(NotificationDeliveryService.name);
+
+  /**
+   * Backoff before the 2nd and 3rd send attempts (so 3 attempts total).
+   * Instance fields rather than constants so tests can swap them out and
+   * assert the schedule without actually sleeping.
+   */
+  retryDelaysMs: readonly number[] = [1_000, 5_000];
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
 
   constructor(
     private readonly prisma: PrismaService,
@@ -31,17 +43,19 @@ export class NotificationDeliveryService {
       });
 
       if (tokens.length > 0 && this.push.enabled) {
-        const dead = await this.push.send(
-          tokens.map((t) => t.token),
-          {
-            title: notification.title,
-            body: notification.body,
-            data: this.toStringData(notification),
-          },
+        const sent = await this.sendWithRetry('push', notification, () =>
+          this.push.send(
+            tokens.map((t) => t.token),
+            {
+              title: notification.title,
+              body: notification.body,
+              data: this.toStringData(notification),
+            },
+          ),
         );
-        if (dead.length > 0) {
+        if (sent.ok && sent.value.length > 0) {
           await this.prisma.deviceToken.deleteMany({
-            where: { token: { in: dead } },
+            where: { token: { in: sent.value } },
           });
         }
         return;
@@ -54,10 +68,13 @@ export class NotificationDeliveryService {
           select: { email: true },
         });
         if (user?.email) {
-          await this.email.send(user.email, {
-            subject: notification.title,
-            text: notification.body,
-          });
+          const to = user.email;
+          await this.sendWithRetry('email', notification, () =>
+            this.email.send(to, {
+              subject: notification.title,
+              text: notification.body,
+            }),
+          );
         }
       }
     } catch (e) {
@@ -65,6 +82,39 @@ export class NotificationDeliveryService {
         `Delivery failed for notification ${notification.id}: ${(e as Error).message}`,
       );
     }
+  }
+
+  /**
+   * Run one channel's send with bounded retries (transient FCM/SMTP hiccups
+   * only — the enabled/config gates are checked by the caller and never loop
+   * here). Exhaustion logs the final failure with context and gives up; it
+   * never throws, so a dead channel can't take down the rest of dispatch.
+   */
+  private async sendWithRetry<T>(
+    channel: 'push' | 'email',
+    notification: Notification,
+    send: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false }> {
+    const maxAttempts = this.retryDelaysMs.length + 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return { ok: true, value: await send() };
+      } catch (e) {
+        const message = (e as Error).message;
+        if (attempt < maxAttempts) {
+          const delayMs = this.retryDelaysMs[attempt - 1];
+          this.logger.warn(
+            `${channel} delivery attempt ${attempt}/${maxAttempts} failed for notification ${notification.id}: ${message} — retrying in ${delayMs}ms`,
+          );
+          await this.sleep(delayMs);
+        } else {
+          this.logger.error(
+            `${channel} delivery failed after ${maxAttempts} attempts for notification ${notification.id} (user ${notification.userId}, type ${notification.type}): ${message}`,
+          );
+        }
+      }
+    }
+    return { ok: false };
   }
 
   /** FCM data values must be strings; flatten the JSON payload for deep-links. */

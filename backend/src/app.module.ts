@@ -17,6 +17,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
 import { HousesModule } from './houses/houses.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { MetaModule } from './meta/meta.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -59,6 +60,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     OrderingModule,
     ReportsModule,
     MaintenanceModule,
+    MetaModule,
   ],
   controllers: [AppController],
   providers: [

@@ -4,7 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Inbox, KeyRound, LogOut, Menu, ScrollText, Users } from "lucide-react";
+import {
+  Inbox,
+  KeyRound,
+  LogOut,
+  Menu,
+  ScrollText,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { AppLogo } from "@/components/app-logo";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -20,6 +28,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { href: "/owners", label: "Owners", icon: Users },
   { href: "/waitlist", label: "Access requests", icon: Inbox },
+  { href: "/invites", label: "Invite codes", icon: Ticket },
   { href: "/audit-logs", label: "Audit log", icon: ScrollText },
 ];
 

@@ -1,10 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TicketCategory, TicketStatus } from '@prisma/client';
 import {
   IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
 } from 'class-validator';
 
@@ -47,4 +48,13 @@ export class ListTicketsQueryDto {
   @IsOptional()
   @IsEnum(TicketStatus)
   status?: TicketStatus;
+}
+
+export class ListOwnerTicketsQueryDto extends ListTicketsQueryDto {
+  @ApiPropertyOptional({
+    description: "Only tickets in this house (scoped to the caller's houses).",
+  })
+  @IsOptional()
+  @IsUUID()
+  houseId?: string;
 }

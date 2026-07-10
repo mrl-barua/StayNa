@@ -175,7 +175,6 @@ model RoomItem {
   name          String
   quantity      Int      @default(1)
   conditionNote String?
-  photoPath     String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

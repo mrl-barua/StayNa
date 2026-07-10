@@ -1,5 +1,13 @@
 # StayNa — System Assessment & Phased Roadmap
 
+> **Historical document (superseded).** Written 2026-06-18; the product has moved on — see [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) and the code for current behavior. Known drift:
+>
+> - Most §3 gaps have since shipped: automated backups + DR runbook (`31b188b`, `247e29c`), pluggable S3 upload storage (`f15ae30`), auth throttling + pinned CORS + prod-gated Swagger (`backend/src/main.ts`), bill void (`POST /bills/:id/void`), Sentry + structured logging (`921c04e`, `6d3a0b4`), and a money-path e2e wired into the deploy gate (`d98b751`, `247e29c`).
+> - A2 — describes Ordering as "not begun"; shipped as Phase 3.1 (backend `daddaf4`…`984a5ed`, app `9404157`/`f06a345`).
+> - A3 — the over-cap lock flow ("no endpoint, no toggle UI") shipped as Phase 3.3 lock/unlock (`eb1ff83`, `3aff4ec`, `262233b`, app `3e02fe6`).
+> - A1 — backend notification delivery (FCM push + email fallback) shipped (`d5b3b42`); the app still doesn't register FCM tokens, so in-app polling remains the bridge.
+> - A9/A10 — CI now covers all four surfaces and is blocking (`680098c`, `6ad6012`); admin drill-down, tenant SOA, search/pagination, and the audit log shipped (`64b42ef`).
+
 **Date:** 2026-06-18
 **Scope:** Whole system — `backend/` (NestJS + Prisma + PostgreSQL), `app/` (Flutter, owner + tenant), `admin/` (Next.js super-admin), `web/` (Next.js marketing), and infra (Docker + Caddy + EC2 + GitHub Actions).
 **Method:** Four parallel deep audits (backend, app, admin/web/design, infra/CI/security) cross-checked against direct reads of the Prisma schema, `PHASE1.md`/`PHASE2.md`, `DEPLOY.md`, the deploy stack, and the 56-commit history. The backend route surface was verified empirically (app booted, all **74 routes** dumped), which disproved two false-positive findings (see [Appendix](#appendix--methodology--evidence)).

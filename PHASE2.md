@@ -1,5 +1,11 @@
 # Phase 2 — Pro Power Features
 
+> **Historical document (superseded).** Written 2026-06-15; the product has moved on — see [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) and the code for current behavior. Known drift:
+>
+> - The SOA spec (§1) shipped as written — `GET /tenancies/:id/soa` and `…/soa.pdf` are live in `backend/src/statements/`.
+> - "Reporting — not yet specced" and "Ordering — not yet specced" are stale: both were specced in `PHASE3.md` and shipped (Ordering 3.1 `984a5ed`; arrears aging `a231b72` + PDF/CSV export `5b00da3`).
+> - Open item "Admin-web SOA — deferred" is resolved: the admin console has a tenant-SOA viewer for support (`64b42ef`; `admin/components/tenancy-soa-dialog.tsx`).
+
 Date: 2026-06-15. Companion to [`PHASE1.md`](./PHASE1.md) and [`DESIGN.md`](./DESIGN.md) (read those first). Phase 1 built the tier scaffolding (`FREE`/`STANDARD`/`PRO`); Phase 2 adds the **Pro-only** power features that gate on it.
 
 Phase 2 has three independent subsystems, each specced and built on its own:

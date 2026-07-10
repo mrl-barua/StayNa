@@ -120,6 +120,38 @@ export type PaymentsSummary = {
   total: PaymentBucket;
 };
 
+/**
+ * Derived invite-code state from GET /admin/invite-codes: USED once consumed
+ * by a registration, EXPIRED past `expiresAt` (voiding sets `expiresAt` to
+ * now, so a voided code reads EXPIRED), ACTIVE otherwise.
+ */
+export type InviteCodeStatus = "ACTIVE" | "USED" | "EXPIRED";
+
+/** Invite-code support lookup: the code row + tenancy/house/owner context. */
+export type InviteCodeLookup = {
+  id: string;
+  code: string;
+  tenancyId: string;
+  expiresAt: string;
+  usedAt: string | null;
+  createdAt: string;
+  status: InviteCodeStatus;
+  tenancy: {
+    id: string;
+    tenantName: string;
+    status: TenancyStatus;
+    room: {
+      id: string;
+      name: string;
+      house: {
+        id: string;
+        name: string;
+        owner: { id: string; name: string; email: string };
+      };
+    };
+  };
+};
+
 /** One admin action audit-trail row. */
 export type AuditLog = {
   id: string;

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BillType, PaymentStatus, Prisma, TenancyStatus } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { BillsService } from '../bills/bills.service';
@@ -28,7 +29,8 @@ import { runSerializable } from '../common/serializable-transaction';
 // No 0/O/1/I/L — codes are read aloud or retyped from a chat message.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
-const INVITE_TTL_DAYS = 7;
+/** Fallback when INVITE_CODE_TTL_HOURS is unset/invalid: 7 days, as before. */
+const DEFAULT_INVITE_TTL_HOURS = 7 * 24;
 
 @Injectable()
 export class TenanciesService {
@@ -38,6 +40,7 @@ export class TenanciesService {
     private readonly subscription: SubscriptionService,
     private readonly branding: BrandingService,
     private readonly bills: BillsService,
+    private readonly config: ConfigService,
   ) {}
 
   async create(ownerId: string, roomId: string, dto: CreateTenancyDto) {
@@ -248,8 +251,15 @@ export class TenanciesService {
       },
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
-    const { invites, ...rest } = tenancy;
-    return { ...rest, activeInvite: invites[0] ?? null };
+    const { invites, user, ...rest } = tenancy;
+    // Gov-ID number + permanent address are scoped to the CURRENT tenancy:
+    // once archived, the ex-landlord keeps name/contact for ledger labeling
+    // but loses the sensitive identity fields.
+    const scopedUser =
+      user && tenancy.status !== TenancyStatus.ACTIVE
+        ? { ...user, permanentAddress: null, idNumber: null }
+        : user;
+    return { ...rest, user: scopedUser, activeInvite: invites[0] ?? null };
   }
 
   async update(ownerId: string, tenancyId: string, dto: UpdateTenancyDto) {
@@ -425,7 +435,25 @@ export class TenanciesService {
     ).join('');
   }
 
+  /**
+   * Invite lifetime in hours: INVITE_CODE_TTL_HOURS when set to a positive
+   * integer, otherwise the historical 7-day default. Boot validation rejects
+   * bad values, but this stays defensive so a bypassed/partial env can never
+   * produce an already-expired or never-expiring code.
+   */
+  private inviteTtlHours(): number {
+    const raw = this.config.get<string | number>('INVITE_CODE_TTL_HOURS');
+    if (raw === undefined || raw === null || raw === '') {
+      return DEFAULT_INVITE_TTL_HOURS;
+    }
+    const hours = Number(raw);
+    if (!Number.isInteger(hours) || hours <= 0) {
+      return DEFAULT_INVITE_TTL_HOURS;
+    }
+    return hours;
+  }
+
   private inviteExpiry(): Date {
-    return new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
+    return new Date(Date.now() + this.inviteTtlHours() * 60 * 60 * 1000);
   }
 }

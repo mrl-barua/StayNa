@@ -176,6 +176,30 @@ describe('TicketsService.listForOwner()', () => {
       status: TicketStatus.RESOLVED,
     });
   });
+
+  it('houseId narrows the room scope while ownerId stays in the same where (IDOR-safe)', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ ticket: { findMany } });
+
+    await svc.listForOwner(OWNER_ID, undefined, 'house-uuid');
+
+    // A foreign houseId can only intersect to nothing — never widen access.
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      tenancy: { room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } } },
+    });
+  });
+
+  it('composes houseId with the status filter', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = await buildService({ ticket: { findMany } });
+
+    await svc.listForOwner(OWNER_ID, TicketStatus.OPEN, 'house-uuid');
+
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      tenancy: { room: { houseId: 'house-uuid', house: { ownerId: OWNER_ID } } },
+      status: TicketStatus.OPEN,
+    });
+  });
 });
 
 describe('TicketsService.detail()', () => {

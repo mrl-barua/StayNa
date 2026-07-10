@@ -119,11 +119,17 @@ export class TicketsService {
     });
   }
 
-  /** Tickets across all of the owner's houses, newest first. */
-  async listForOwner(ownerId: string, status?: TicketStatus) {
+  /**
+   * Tickets across all of the owner's houses, newest first. Optional `houseId`
+   * narrows to one house — a foreign houseId simply matches nothing since the
+   * ownerId scope stays in the same where.
+   */
+  async listForOwner(ownerId: string, status?: TicketStatus, houseId?: string) {
     return this.prisma.ticket.findMany({
       where: {
-        tenancy: { room: { house: { ownerId } } },
+        tenancy: {
+          room: { ...(houseId ? { houseId } : {}), house: { ownerId } },
+        },
         ...(status ? { status } : {}),
       },
       orderBy: { createdAt: 'desc' },

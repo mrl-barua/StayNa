@@ -1,5 +1,12 @@
 # Phase 3 — Pro Differentiators
 
+> **Historical document (implemented).** Written 2026-06-22 (§2–§4 appended through 2026-06-25); the specced work has since shipped — see [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) and the code for current behavior. Known drift:
+>
+> - All four increments specced below are built: 3.1 Ordering (backend `984a5ed`, app `f06a345`), 3.2 increment 1 arrears aging (`a231b72`), 3.2 increment 2 export (`5b00da3`, `3ca1d39`), 3.3 lock/unlock (`eb1ff83`…`03f5bb1`).
+> - The intro still lists 3.3 as "not yet specced" — §4 below *is* that spec (added 2026-06-25), and it has shipped; only 3.4 (KYC) remains unspecced.
+> - "Push remains the Phase-1 bridge" is half-stale: backend FCM/email delivery exists (`d5b3b42`); the app still doesn't register tokens.
+> - Remaining Phase-3 work (later 3.2 increments, ordering fast-follows, 3.4, over-cap extras) is tracked in `IMPROVEMENTS.md` §6.
+
 Date: 2026-06-22. Companion to [`PHASE1.md`](./PHASE1.md), [`PHASE2.md`](./PHASE2.md), and [`DESIGN.md`](./DESIGN.md) (read those first). Phases 0–2 are complete; Phase 3 delivers the **Pro-only** power features that justify the paid tier beyond "unlimited scale." Roadmap context is [`ASSESSMENT.md`](./ASSESSMENT.md) §4 (Phase 3).
 
 Phase 3 has independent subsystems, each specced and built on its own:

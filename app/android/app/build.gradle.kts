@@ -23,7 +23,7 @@ android {
     namespace = "ph.activesystems.boarding_house"
     // flutter_secure_storage compiles against SDK 36; plugins ship NDK 27.
     compileSdk = 36
-    ndkVersion = "27.0.12077973"
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -39,9 +39,11 @@ android {
         applicationId = "ph.activesystems.boarding_house"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // flutter_secure_storage requires API 23+ (Android 6.0, 2015); pinned
-        // explicitly rather than trusting flutter.minSdkVersion to stay >= 23.
-        minSdk = 23
+        // flutter_secure_storage requires API 23+ (Android 6.0, 2015). A bare
+        // literal here gets rewritten back to flutter.minSdkVersion by the
+        // Flutter tool's gradle migrator on every build, so enforce the floor
+        // with maxOf instead — same guarantee, migrator-proof.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

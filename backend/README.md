@@ -55,6 +55,9 @@ $ npm run test:e2e
 
 # test coverage
 $ npm run test:cov
+
+# manual HTTP smoke scripts (need a running dev server on :3001 with a seeded DB)
+$ npm run smoke:admin && npm run smoke:notifications && npm run smoke:tickets
 ```
 
 ## Deployment

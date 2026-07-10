@@ -1,19 +1,17 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { PaymentStatus, Prisma, Tier } from '@prisma/client';
+import { Prisma, Tier } from '@prisma/client';
 import { manilaToday } from '../bills/manila-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { DashboardService } from './dashboard.service';
 
 const D = (v: number) => new Prisma.Decimal(v);
-const PAST = new Date('2020-01-01T00:00:00.000Z');
-const FUTURE = new Date('2999-01-01T00:00:00.000Z');
 
-// A payment accepted this calendar month — used for the revenue assertions.
+// The bucket key of the current calendar month (what the SQL rollup emits).
 const today = manilaToday();
-const thisMonth = new Date(
-  Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 5),
-);
+const thisMonthKey = `${today.getUTCFullYear()}-${String(
+  today.getUTCMonth() + 1,
+).padStart(2, '0')}`;
 
 async function buildService(prismaMock: object): Promise<DashboardService> {
   const module: TestingModule = await Test.createTestingModule({
@@ -25,43 +23,41 @@ async function buildService(prismaMock: object): Promise<DashboardService> {
   return module.get<DashboardService>(DashboardService);
 }
 
+/**
+ * The heavy rollups run as two $queryRaw statements (revenue-by-month, then
+ * bill totals) plus Prisma aggregates/counts; the mock answers them in call
+ * order. Shapes mirror what Postgres returns: SUM(...)::text as strings,
+ * COUNT(...)::int as numbers.
+ */
 function prismaWith(tier: Tier = Tier.PRO) {
   return {
     user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier }) },
-    paymentSubmission: {
-      findMany: jest
-        .fn()
-        // 1st call: accepted payments for the revenue series
-        .mockResolvedValueOnce([{ amount: D(8000), decidedAt: thisMonth }])
-        // 2nd call: pending payments (review queue)
-        .mockResolvedValueOnce([{ amount: D(2000) }]),
-    },
-    bill: {
-      findMany: jest.fn().mockResolvedValue([
-        // overdue: due in the past, nothing accepted → remaining 8000
-        { amount: D(8000), dueDate: PAST, payments: [] },
-        // paid: due in the past, fully accepted → remaining 0
-        {
-          amount: D(5000),
-          dueDate: PAST,
-          payments: [{ amount: D(5000), status: PaymentStatus.ACCEPTED }],
-        },
-        // unpaid but not yet due → counts toward outstanding, not overdue
-        { amount: D(3000), dueDate: FUTURE, payments: [] },
+    $queryRaw: jest
+      .fn()
+      // 1st: accepted-revenue by month — ₱8000 collected this month
+      .mockResolvedValueOnce([
+        { month: thisMonthKey, collected: '8000.00' },
+      ])
+      // 2nd: bill totals — 8000 overdue + 3000 not-yet-due outstanding
+      .mockResolvedValueOnce([
+        { outstanding: '11000.00', overdueCount: 1, overdueTotal: '8000.00' },
       ]),
+    paymentSubmission: {
+      // Pending review queue: 1 submission totalling ₱2000.
+      aggregate: jest
+        .fn()
+        .mockResolvedValue({ _count: 1, _sum: { amount: D(2000) } }),
     },
     room: {
-      // Occupants = tenancies + active guests (create-tenancy definition):
-      // room 1 has 1 tenancy hosting 0 guests, room 2 has 1 tenancy + 1 guest.
-      findMany: jest.fn().mockResolvedValue([
-        { capacity: 2, tenancies: [{ _count: { guests: 0 } }] },
-        {
-          capacity: 3,
-          tenancies: [{ _count: { guests: 1 } }],
-        },
-      ]),
+      // Non-archived capacity across the owner's rooms.
+      aggregate: jest.fn().mockResolvedValue({ _sum: { capacity: 5 } }),
     },
-    tenancy: { count: jest.fn().mockResolvedValue(3) },
+    // 1st count: occupying (non-archived) tenancies = 2; 2nd: ACTIVE = 3.
+    tenancy: {
+      count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(3),
+    },
+    // Active guests take a slot too: 2 tenancies + 1 guest = 3 occupied.
+    guest: { count: jest.fn().mockResolvedValue(1) },
     ticket: { count: jest.fn().mockResolvedValue(2) },
   };
 }
@@ -77,12 +73,51 @@ describe('DashboardService.getSummary', () => {
     expect(s.revenue.outstanding).toBe('11000.00');
     expect(s.revenue.series).toHaveLength(6);
     // most recent bucket holds this month's 8000
-    expect(s.revenue.series[5].collected).toBe('8000.00');
+    expect(s.revenue.series[5]).toEqual({
+      month: thisMonthKey,
+      collected: '8000.00',
+    });
+    // older buckets are zero-filled
+    expect(s.revenue.series[0].collected).toBe('0.00');
     expect(s.overdueBills).toEqual({ count: 1, total: '8000.00' });
     expect(s.pendingPayments).toEqual({ count: 1, total: '2000.00' });
     expect(s.occupancy).toEqual({ occupied: 3, capacity: 5, rate: 0.6 });
     expect(s.tenants).toEqual({ active: 3 });
     expect(s.tickets).toEqual({ open: 2 });
+  });
+
+  it('returns an all-zero summary when the owner has no data yet', async () => {
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier: Tier.PRO }) },
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([]) // no accepted payments at all
+        .mockResolvedValueOnce([
+          { outstanding: '0', overdueCount: 0, overdueTotal: '0' },
+        ]),
+      paymentSubmission: {
+        aggregate: jest
+          .fn()
+          .mockResolvedValue({ _count: 0, _sum: { amount: null } }),
+      },
+      room: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { capacity: null } }),
+      },
+      tenancy: { count: jest.fn().mockResolvedValue(0) },
+      guest: { count: jest.fn().mockResolvedValue(0) },
+      ticket: { count: jest.fn().mockResolvedValue(0) },
+    };
+    const svc = await buildService(prisma);
+
+    const s = await svc.getSummary('owner-1');
+
+    expect(s.revenue.collectedThisMonth).toBe('0.00');
+    expect(s.revenue.outstanding).toBe('0.00');
+    expect(s.revenue.series).toHaveLength(6);
+    expect(s.revenue.series.every((p) => p.collected === '0.00')).toBe(true);
+    expect(s.overdueBills).toEqual({ count: 0, total: '0.00' });
+    expect(s.pendingPayments).toEqual({ count: 0, total: '0.00' });
+    expect(s.occupancy).toEqual({ occupied: 0, capacity: 0, rate: 0 });
   });
 
   it('throws Forbidden when the owner is not on PRO', async () => {

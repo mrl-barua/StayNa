@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
@@ -161,7 +165,9 @@ describe('ProfilesService.updateTenantProfile', () => {
     const update = jest.fn().mockResolvedValue({ id: TENANT_USER_ID });
     const prisma = {
       tenancy: {
-        findFirst: jest.fn().mockResolvedValue({ userId: TENANT_USER_ID }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ userId: TENANT_USER_ID, status: 'ACTIVE' }),
       },
       user: { update },
     };
@@ -175,7 +181,7 @@ describe('ProfilesService.updateTenantProfile', () => {
 
     expect(prisma.tenancy.findFirst).toHaveBeenCalledWith({
       where: { id: TENANCY_ID, room: { house: { ownerId: OWNER_ID } } },
-      select: { userId: true },
+      select: { userId: true, status: true },
     });
     const call = update.mock.calls[0][0];
     expect(call.where).toEqual({ id: TENANT_USER_ID });
@@ -206,7 +212,11 @@ describe('ProfilesService.updateTenantProfile', () => {
   it('throws BadRequest when the tenant has not registered (userId is null)', async () => {
     const update = jest.fn();
     const prisma = {
-      tenancy: { findFirst: jest.fn().mockResolvedValue({ userId: null }) },
+      tenancy: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ userId: null, status: 'ACTIVE' }),
+      },
       user: { update },
     };
     const svc = await buildService(prisma, {});
@@ -214,6 +224,24 @@ describe('ProfilesService.updateTenantProfile', () => {
     await expect(
       svc.updateTenantProfile(OWNER_ID, TENANCY_ID, { idNumber: 'X' }),
     ).rejects.toThrow(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('ARCHIVED tenancy → 409; the ex-landlord can no longer touch (or read back) gov-ID/address', async () => {
+    const update = jest.fn();
+    const prisma = {
+      tenancy: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ userId: TENANT_USER_ID, status: 'ARCHIVED' }),
+      },
+      user: { update },
+    };
+    const svc = await buildService(prisma, {});
+
+    await expect(
+      svc.updateTenantProfile(OWNER_ID, TENANCY_ID, { idNumber: 'X' }),
+    ).rejects.toThrow(ConflictException);
     expect(update).not.toHaveBeenCalled();
   });
 });

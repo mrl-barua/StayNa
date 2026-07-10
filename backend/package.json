@@ -19,7 +19,10 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "smoke:admin": "node smoke-admin.mjs",
+    "smoke:notifications": "node smoke-notifications.mjs",
+    "smoke:tickets": "node smoke-tickets.mjs"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -95,10 +98,10 @@
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
       "global": {
-        "statements": 41,
-        "branches": 40,
-        "functions": 46,
-        "lines": 42
+        "statements": 60,
+        "branches": 57,
+        "functions": 60,
+        "lines": 61
       }
     },
     "testEnvironment": "node"

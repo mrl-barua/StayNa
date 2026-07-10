@@ -11,6 +11,7 @@ export const OwnerAuditAction = {
   VOID_BILL: 'VOID_BILL',
   UPDATE_RENT: 'UPDATE_RENT',
   ARCHIVE_TENANCY: 'ARCHIVE_TENANCY',
+  ARCHIVE_HOUSE: 'ARCHIVE_HOUSE',
 } as const;
 
 export interface AuditEntry {

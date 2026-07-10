@@ -53,6 +53,14 @@ class RoomsRepository {
     );
   }
 
+  /// Archives a house. The server answers 409 (with a message) when the house
+  /// still has active tenancies/guests or is already archived; success returns
+  /// the updated house JSON (archivedAt set).
+  Future<House> archiveHouse(String houseId) async {
+    final response = await _dio.post('/houses/$houseId/archive');
+    return House.fromJson(response.data as Map<String, dynamic>);
+  }
+
   Future<void> createRoom(
     String houseId, {
     required String name,

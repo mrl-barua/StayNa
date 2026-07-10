@@ -38,6 +38,7 @@ async function buildService(prismaMock: {
   auditLog?: object;
   refreshToken?: object;
   boardingHouse?: object;
+  paymentSubmission?: object;
   tenancy?: object;
   bill?: object;
   inviteCode?: object;
@@ -930,6 +931,87 @@ describe('AdminService.voidInviteCode', () => {
       code: 'AB12CD34',
       voidedAt: args.data.expiresAt as Date,
     });
+  });
+});
+
+describe('AdminService.getOwnerDetail', () => {
+  const D = (v: number) => new Prisma.Decimal(v);
+  const OWNER_ROW = {
+    id: OWNER_ID,
+    name: 'Owner',
+    email: 'owner@example.com',
+    phone: null,
+    active: true,
+    tier: Tier.PRO,
+    tierPaidThru: null,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    _count: { houses: 2 },
+  };
+
+  it('builds the payments summary from a status GROUP BY (no row downloads)', async () => {
+    const groupBy = jest.fn().mockResolvedValue([
+      {
+        status: PaymentStatus.ACCEPTED,
+        _count: { _all: 3 },
+        _sum: { amount: D(7500) },
+      },
+      {
+        status: PaymentStatus.PENDING,
+        _count: { _all: 1 },
+        _sum: { amount: D(2000) },
+      },
+    ]);
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(OWNER_ROW) },
+      boardingHouse: { findMany: jest.fn().mockResolvedValue([]) },
+      paymentSubmission: { groupBy },
+    });
+
+    const res = await svc.getOwnerDetail(OWNER_ID);
+
+    expect(res.owner.houseCount).toBe(2);
+    expect(res.houses).toEqual([]);
+    expect(res.paymentsSummary).toEqual({
+      pending: { count: 1, total: '2000.00' },
+      accepted: { count: 3, total: '7500.00' },
+      rejected: { count: 0, total: '0.00' },
+      total: { count: 4, total: '9500.00' },
+    });
+    expect(groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        by: ['status'],
+        where: {
+          bill: { tenancy: { room: { house: { ownerId: OWNER_ID } } } },
+        },
+      }),
+    );
+  });
+
+  it('an owner with no payments gets all-zero buckets', async () => {
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(OWNER_ROW) },
+      boardingHouse: { findMany: jest.fn().mockResolvedValue([]) },
+      paymentSubmission: { groupBy: jest.fn().mockResolvedValue([]) },
+    });
+
+    const res = await svc.getOwnerDetail(OWNER_ID);
+
+    const zero = { count: 0, total: '0.00' };
+    expect(res.paymentsSummary).toEqual({
+      pending: zero,
+      accepted: zero,
+      rejected: zero,
+      total: zero,
+    });
+  });
+
+  it('404s for a non-owner id', async () => {
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+    await expect(svc.getOwnerDetail('nope')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });
 

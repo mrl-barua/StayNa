@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -113,6 +113,102 @@ describe('HousesService.overview()', () => {
     const svc = await buildService(prisma, {});
 
     await expect(svc.overview(OWNER_ID)).resolves.toEqual([]);
+  });
+});
+
+describe('HousesService.archive()', () => {
+  /** prisma mock where the tx client counts `tenancies`/`guests` occupants. */
+  function archiveMocks(opts: {
+    archivedAt?: Date | null;
+    tenancies?: number;
+    guests?: number;
+  }) {
+    const updated = {
+      ...buildHouse(null),
+      archivedAt: new Date(),
+    };
+    const tx = {
+      tenancy: { count: jest.fn().mockResolvedValue(opts.tenancies ?? 0) },
+      guest: { count: jest.fn().mockResolvedValue(opts.guests ?? 0) },
+      boardingHouse: { update: jest.fn().mockResolvedValue(updated) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      boardingHouse: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...buildHouse(null),
+          archivedAt: opts.archivedAt ?? null,
+        }),
+      },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    return { prisma, tx, updated };
+  }
+
+  it('empty house → sets archivedAt and writes an ARCHIVE_HOUSE audit row atomically', async () => {
+    const { prisma, tx, updated } = archiveMocks({});
+    const svc = await buildService(prisma, {});
+
+    const result = await svc.archive(OWNER_ID, HOUSE_ID);
+
+    expect(tx.boardingHouse.update).toHaveBeenCalledWith({
+      where: { id: HOUSE_ID },
+      data: { archivedAt: expect.any(Date) as Date },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorId: OWNER_ID,
+        action: 'ARCHIVE_HOUSE',
+        targetType: 'BoardingHouse',
+        targetId: HOUSE_ID,
+      }) as object,
+    });
+    expect(result).toBe(updated);
+  });
+
+  it('already-archived house → 409 "already archived" without opening a transaction', async () => {
+    const { prisma, tx } = archiveMocks({ archivedAt: new Date() });
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.archive(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      'House is already archived',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.boardingHouse.update).not.toHaveBeenCalled();
+  });
+
+  it('occupying tenancy anywhere in the house → 409 and no update/audit', async () => {
+    const { prisma, tx } = archiveMocks({ tenancies: 1 });
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.archive(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.boardingHouse.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('active guest counts as an occupant too (same definition as create-tenancy)', async () => {
+    const { prisma, tx } = archiveMocks({ tenancies: 0, guests: 1 });
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.archive(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      /Move out all tenants and guests/,
+    );
+    expect(tx.boardingHouse.update).not.toHaveBeenCalled();
+  });
+
+  it("another owner's house → 404 from assertOwned", async () => {
+    const prisma = {
+      boardingHouse: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn(),
+    };
+    const svc = await buildService(prisma, {});
+
+    await expect(svc.archive(OWNER_ID, HOUSE_ID)).rejects.toThrow(
+      'Boarding house not found',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
 

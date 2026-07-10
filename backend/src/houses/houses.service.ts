@@ -1,6 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { appendAudit, OwnerAuditAction } from '../common/audit';
+import {
+  countHouseOccupants,
   OCCUPANT_TENANCIES,
   occupantsFromTenancies,
 } from '../common/room-occupancy';
@@ -100,6 +106,40 @@ export class HousesService {
             ? new Prisma.Decimal(dto.defaultGuestFee)
             : undefined,
       },
+    });
+  }
+
+  /**
+   * Archive (soft-delete) an empty house. 409s while any room still has an
+   * occupying tenancy or active guest, and 409s if already archived (the
+   * client should know it is acting on stale state). The occupant re-check and
+   * the audit row commit atomically with the update, mirroring ARCHIVE_TENANCY.
+   */
+  async archive(ownerId: string, houseId: string) {
+    const house = await this.assertOwned(ownerId, houseId);
+    if (house.archivedAt) {
+      throw new ConflictException('House is already archived');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Same occupant definition as the create-tenancy guard: non-archived
+      // tenancies + active guests, across every room of the house.
+      const occupants = await countHouseOccupants(tx, houseId);
+      if (occupants > 0) {
+        throw new ConflictException(
+          'Move out all tenants and guests before archiving this house',
+        );
+      }
+      const updated = await tx.boardingHouse.update({
+        where: { id: houseId },
+        data: { archivedAt: new Date() },
+      });
+      await appendAudit(tx, {
+        actorId: ownerId,
+        action: OwnerAuditAction.ARCHIVE_HOUSE,
+        targetType: 'BoardingHouse',
+        targetId: houseId,
+      });
+      return updated;
     });
   }
 

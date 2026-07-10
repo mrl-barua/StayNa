@@ -616,18 +616,29 @@ export class AdminService {
       },
     });
 
-    // Payments summary across every bill belonging to this owner.
-    const payments = await this.prisma.paymentSubmission.findMany({
+    // Payments summary across every bill belonging to this owner — one SQL
+    // GROUP BY instead of loading every submission row into memory.
+    const grouped = await this.prisma.paymentSubmission.groupBy({
+      by: ['status'],
       where: { bill: { tenancy: { room: { house: { ownerId } } } } },
-      select: { amount: true, status: true },
+      _count: { _all: true },
+      _sum: { amount: true },
     });
-    const byStatus = (status: PaymentStatus) =>
-      payments.filter((p) => p.status === status);
+    const bucketFor = (status: PaymentStatus) => {
+      const g = grouped.find((row) => row.status === status);
+      return {
+        count: g?._count._all ?? 0,
+        total: (g?._sum.amount ?? ZERO).toFixed(2),
+      };
+    };
     const paymentsSummary = {
-      pending: this.statusBucket(byStatus(PaymentStatus.PENDING)),
-      accepted: this.statusBucket(byStatus(PaymentStatus.ACCEPTED)),
-      rejected: this.statusBucket(byStatus(PaymentStatus.REJECTED)),
-      total: this.statusBucket(payments),
+      pending: bucketFor(PaymentStatus.PENDING),
+      accepted: bucketFor(PaymentStatus.ACCEPTED),
+      rejected: bucketFor(PaymentStatus.REJECTED),
+      total: {
+        count: grouped.reduce((n, g) => n + g._count._all, 0),
+        total: sum(grouped.map((g) => g._sum.amount ?? ZERO)).toFixed(2),
+      },
     };
 
     return {
@@ -644,13 +655,6 @@ export class AdminService {
         })),
       })),
       paymentsSummary,
-    };
-  }
-
-  private statusBucket(rows: { amount: Prisma.Decimal }[]) {
-    return {
-      count: rows.length,
-      total: sum(rows.map((r) => r.amount)).toFixed(2),
     };
   }
 

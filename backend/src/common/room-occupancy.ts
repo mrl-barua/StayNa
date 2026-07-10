@@ -20,6 +20,30 @@ export async function countRoomOccupants(
 }
 
 /**
+ * Active occupants across a whole house = non-archived tenancies + active
+ * (non-removed) guests in any of its rooms. Same occupant definition as
+ * {@link countRoomOccupants}, lifted to the house level — used by the
+ * house-archive guard so a house can only be archived once every room is empty.
+ */
+export async function countHouseOccupants(
+  tx: Prisma.TransactionClient,
+  houseId: string,
+): Promise<number> {
+  const [tenancies, guests] = await Promise.all([
+    tx.tenancy.count({
+      where: { room: { houseId }, status: { not: TenancyStatus.ARCHIVED } },
+    }),
+    tx.guest.count({
+      where: {
+        removedAt: null,
+        tenancy: { room: { houseId }, status: { not: TenancyStatus.ARCHIVED } },
+      },
+    }),
+  ]);
+  return tenancies + guests;
+}
+
+/**
  * Reusable include/select fragment for a room's occupying tenancies with their
  * active-guest counts. Every occupancy READ (rooms list/detail, houses
  * list/overview, vacancies, tenancies/me) folds this via

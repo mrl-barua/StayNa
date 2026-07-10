@@ -5,8 +5,19 @@ and edit owner accounts, hand over their one-time credentials, reset
 passwords, suspend/reactivate owners, and manage subscriptions (tier +
 offline paid-through, including upgrade requests). For support it also gets a
 **read-only drill-down** into an owner's data: houses → rooms → tenancies, a
-payments summary, and a tenancy statement-of-account viewer. Every mutating
-action is recorded in an audit log viewable in the console.
+payments summary, a tenancy statement-of-account viewer, and an invite-code
+lookup (with void for codes sent to the wrong person). Every mutating action
+is recorded in an audit log viewable in the console.
+
+## Owner lifecycle: suspend-only (no delete)
+
+Owner accounts can be **suspended and reactivated, never deleted** — neither
+from this console nor from the API. An owner's houses, tenancies, bills,
+payments, and audit-log entries form the tenants' financial history; deleting
+the account would orphan those ledgers and break the audit trail. To off-board
+an owner, suspend the account: login is blocked and live sessions die
+immediately (the backend re-checks `active` on every request), while all
+historical data stays intact for support, statements, and audits.
 
 - **Stack:** Next.js (App Router) + TypeScript + Tailwind + shadcn/ui.
 - **Auth:** a Backend-for-Frontend (BFF). The browser talks only to this app's
@@ -22,6 +33,7 @@ action is recorded in an audit log viewable in the console.
 cp .env.local.example .env.local      # set API_BASE_URL to your running API
 npm install
 npm run dev                            # http://localhost:3000
+npm test                               # vitest unit tests (BFF auth logic)
 ```
 
 `API_BASE_URL` points at the NestJS API (e.g. `http://127.0.0.1:3001` locally,
@@ -57,12 +69,14 @@ app/
   login/                     login screen
   owners/                    dashboard: KPIs, upgrade requests, owners table
   owners/[id]/               owner drill-down (read-only data + row actions)
+  invites/                   invite-code lookup + void (support)
   audit-logs/                audit-log viewer
   api/
     auth/{login,logout}/     BFF: sets/clears the session cookies
     owners/...               BFF: list/create/edit, activate/deactivate,
                              reset-password, subscription, detail, overdue
     upgrade-requests/...     BFF: list + mark handled
+    invite-codes/...         BFF: lookup by code + void (expire-now)
     tenancies/[id]/soa/      BFF: statement-of-account for support
     audit-logs/              BFF: audit-log list
 components/                  UI (shadcn/ui) + feature components

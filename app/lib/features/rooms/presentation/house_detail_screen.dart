@@ -7,8 +7,10 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
+import 'widgets/house_actions.dart';
 
 class HouseDetailScreen extends ConsumerWidget {
   const HouseDetailScreen({required this.houseId, super.key});
@@ -43,15 +45,39 @@ class HouseDetailScreen extends ConsumerWidget {
         return Scaffold(
           appBar: AppBar(
             title: Text(house.name),
+            // Editing/archiving an archived house makes no sense (the server
+            // 409s a second archive anyway), so both actions disappear.
             actions: [
-              IconButton(
-                tooltip: 'Edit house',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => context.push(
-                  '/o/rooms/house/${house.id}/edit',
-                  extra: house,
+              if (!house.isArchived) ...[
+                IconButton(
+                  tooltip: 'Edit house',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => context.push(
+                    '/o/rooms/house/${house.id}/edit',
+                    extra: house,
+                  ),
                 ),
-              ),
+                PopupMenuButton<String>(
+                  onSelected: (value) {
+                    if (value == 'archive') {
+                      confirmArchiveHouse(
+                        context,
+                        ref,
+                        house.id,
+                        onArchived: () {
+                          if (context.mounted) context.pop();
+                        },
+                      );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'archive',
+                      child: Text('Archive house'),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
           body: RefreshIndicator(
@@ -59,10 +85,11 @@ class HouseDetailScreen extends ConsumerWidget {
             child: ListView(
               children: [
                 _DetailsSection(house: house),
-                _OrderingSection(
-                  houseId: house.id,
-                  enabled: house.orderingEnabled,
-                ),
+                if (!house.isArchived)
+                  _OrderingSection(
+                    houseId: house.id,
+                    enabled: house.orderingEnabled,
+                  ),
                 const SizedBox(height: 32),
               ],
             ),
@@ -85,7 +112,16 @@ class _DetailsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Details'),
+        SectionHeader(
+          title: 'Details',
+          trailing: house.isArchived
+              ? StatusBadge(
+                  label: 'Archived',
+                  color: context.colors.textSecondary,
+                  icon: Icons.archive_outlined,
+                )
+              : null,
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Card(

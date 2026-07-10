@@ -12,6 +12,7 @@ import '../../../core/widgets/swipe_actions.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
+import 'widgets/house_actions.dart';
 import 'widgets/room_actions.dart';
 
 /// Client-side search over the loaded overview: a house whose name or address
@@ -64,15 +65,18 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Archived houses can't take new rooms — the server rejects it.
             for (final group in groups)
-              ListTile(
-                leading: const Icon(Icons.meeting_room_outlined),
-                title: Text('Add room to ${group.house.name}'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.push('/o/rooms/new-room?houseId=${group.house.id}');
-                },
-              ),
+              if (!group.house.isArchived)
+                ListTile(
+                  leading: const Icon(Icons.meeting_room_outlined),
+                  title: Text('Add room to ${group.house.name}'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context
+                        .push('/o/rooms/new-room?houseId=${group.house.id}');
+                  },
+                ),
             ListTile(
               leading: const Icon(Icons.add_home_outlined),
               title: const Text('Add boarding house'),
@@ -195,12 +199,19 @@ class _HouseHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final house = group.house;
     final colors = context.colors;
-    // Right-swipe = Edit only; there is no house archive endpoint backend-side,
-    // so no destructive pane (DESIGN.md: swipes mirror real actions).
+    // Archived houses lose both swipe panes: edit and re-archive are rejected
+    // server-side (DESIGN.md: swipes mirror real actions).
     return SwipeActions(
       id: house.id,
-      onEdit: () =>
-          context.push('/o/rooms/house/${house.id}/edit', extra: house),
+      onEdit: house.isArchived
+          ? null
+          : () =>
+              context.push('/o/rooms/house/${house.id}/edit', extra: house),
+      onDestructive: house.isArchived
+          ? null
+          : () => confirmArchiveHouse(context, ref, house.id),
+      destructiveLabel: 'Archive',
+      destructiveIcon: Icons.archive_outlined,
       child: InkWell(
         onTap: () => context.push('/o/rooms/house/${house.id}'),
         child: Padding(
@@ -216,6 +227,14 @@ class _HouseHeader extends ConsumerWidget {
                       ),
                 ),
               ),
+              if (house.isArchived) ...[
+                StatusBadge(
+                  label: 'Archived',
+                  color: colors.textSecondary,
+                  icon: Icons.archive_outlined,
+                ),
+                const SizedBox(width: 8),
+              ],
               Text(
                 '${house.occupiedSlots}/${house.totalCapacity} occupied',
                 style: Theme.of(context).textTheme.labelSmall!.copyWith(

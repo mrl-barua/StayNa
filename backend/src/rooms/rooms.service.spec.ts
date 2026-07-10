@@ -223,8 +223,23 @@ describe('RoomsService.vacancies()', () => {
       archivedAt: null,
       lockedAt: null,
       id: { not: MY_ROOM },
-      house: { ownerId: MY_OWNER, lockedAt: null },
+      house: { ownerId: MY_OWNER, lockedAt: null, archivedAt: null },
     });
+  });
+
+  it('excludes archived houses via the where clause (retired properties are never advertised)', async () => {
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(myTenancy()) },
+      room: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = await buildService(prisma, {});
+
+    await svc.vacancies(TENANT_ID);
+
+    const arg = prisma.room.findMany.mock.calls[0][0] as {
+      where: { house: { archivedAt: unknown } };
+    };
+    expect(arg.where.house.archivedAt).toBeNull();
   });
 
   it('excludes locked ("parked") rooms and houses via the where clause', async () => {
@@ -391,6 +406,37 @@ describe('RoomsService.update() capacity floor', () => {
     expect(prisma.tenancy.count).not.toHaveBeenCalled();
     expect(prisma.guest.count).not.toHaveBeenCalled();
     expect(prisma.room.update).toHaveBeenCalled();
+  });
+});
+
+describe('RoomsService.create() archived-house guard', () => {
+  it('409s when the parent house is archived, before any cap/lock check', async () => {
+    const prisma = { room: { create: jest.fn() } };
+    const houses = {
+      assertOwned: jest
+        .fn()
+        .mockResolvedValue({ id: HOUSE_ID, archivedAt: new Date() }),
+    };
+    const subscription = { assertHouseUnlocked: jest.fn() };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RoomsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: HousesService, useValue: houses },
+        { provide: SubscriptionService, useValue: subscription },
+      ],
+    }).compile();
+    const svc = module.get<RoomsService>(RoomsService);
+
+    await expect(
+      svc.create(OWNER_ID, HOUSE_ID, {
+        name: 'R1',
+        capacity: 1,
+        monthlyRate: 4500,
+      }),
+    ).rejects.toThrow('Cannot add a room to an archived house');
+    expect(subscription.assertHouseUnlocked).not.toHaveBeenCalled();
+    expect(prisma.room.create).not.toHaveBeenCalled();
   });
 });
 

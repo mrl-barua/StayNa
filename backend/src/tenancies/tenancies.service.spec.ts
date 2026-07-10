@@ -102,7 +102,7 @@ describe('TenanciesService write-guard wiring', () => {
     const rooms = {
       assertOwned: jest
         .fn()
-        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null }),
+        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null, house: { archivedAt: null } }),
     };
     const subscription = {
       assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
@@ -125,7 +125,7 @@ describe('TenanciesService write-guard wiring', () => {
     const rooms = {
       assertOwned: jest
         .fn()
-        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null }),
+        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null, house: { archivedAt: null } }),
     };
     const subscription = {
       assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
@@ -143,7 +143,7 @@ describe('TenanciesService write-guard wiring', () => {
     const rooms = {
       assertOwned: jest
         .fn()
-        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null }),
+        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null, house: { archivedAt: null } }),
     };
     const subscription = {
       assertRoomUnlocked: jest
@@ -153,6 +153,43 @@ describe('TenanciesService write-guard wiring', () => {
     const svc = await buildService(prisma, rooms, subscription);
     await expect(svc.create(OWNER_ID, ROOM_ID, CREATE_DTO)).rejects.toThrow(
       ForbiddenException,
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('create() under an archived HOUSE → 409 before any lock/capacity check', async () => {
+    const prisma = { $transaction: jest.fn() };
+    const rooms = {
+      assertOwned: jest.fn().mockResolvedValue({
+        id: ROOM_ID,
+        capacity: 2,
+        archivedAt: null,
+        house: { archivedAt: new Date() },
+      }),
+    };
+    const subscription = { assertRoomUnlocked: jest.fn() };
+    const svc = await buildService(prisma, rooms, subscription);
+    await expect(svc.create(OWNER_ID, ROOM_ID, CREATE_DTO)).rejects.toThrow(
+      'Cannot add a tenant to an archived house',
+    );
+    expect(subscription.assertRoomUnlocked).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('regenerateInvite() under an archived HOUSE → 409 and no invite is written', async () => {
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          status: TenancyStatus.INVITED,
+          room: { house: { archivedAt: new Date() } },
+        }),
+      },
+      $transaction: jest.fn(),
+    };
+    const svc = await buildService(prisma, {}, {});
+    await expect(svc.regenerateInvite(OWNER_ID, TENANCY_ID)).rejects.toThrow(
+      'Cannot issue an invite under an archived house',
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -235,7 +272,7 @@ describe('TenanciesService.create() capacity race (SERIALIZABLE + retry)', () =>
     const rooms = {
       assertOwned: jest
         .fn()
-        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null }),
+        .mockResolvedValue({ id: ROOM_ID, capacity: 2, archivedAt: null, house: { archivedAt: null } }),
     };
     const subscription = {
       assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
@@ -624,6 +661,7 @@ describe('TenanciesService invite TTL (INVITE_CODE_TTL_HOURS)', () => {
         findFirst: jest.fn().mockResolvedValue({
           id: TENANCY_ID,
           status: TenancyStatus.INVITED,
+          room: { house: { archivedAt: null } },
         }),
       },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),

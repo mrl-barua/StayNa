@@ -44,6 +44,14 @@ export class HousesController {
     return this.housesService.update(user.id, id, dto);
   }
 
+  @Post(':id/archive')
+  @ApiOperation({
+    summary: 'Archive an empty house (409 while any tenant/guest remains)',
+  })
+  archive(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.housesService.archive(user.id, id);
+  }
+
   @Post(':id/lock')
   @ApiOperation({
     summary: 'Lock a house (freeze management; reduces active usage)',

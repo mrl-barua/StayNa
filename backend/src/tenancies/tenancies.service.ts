@@ -45,6 +45,9 @@ export class TenanciesService {
 
   async create(ownerId: string, roomId: string, dto: CreateTenancyDto) {
     const room = await this.roomsService.assertOwned(ownerId, roomId);
+    if (room.house.archivedAt) {
+      throw new ConflictException('Cannot add a tenant to an archived house');
+    }
     if (room.archivedAt) {
       throw new ConflictException('Cannot add a tenant to an archived room');
     }
@@ -91,6 +94,11 @@ export class TenanciesService {
   /** Replaces any unused invite with a fresh code (e.g. expired or lost). */
   async regenerateInvite(ownerId: string, tenancyId: string) {
     const tenancy = await this.assertOwned(ownerId, tenancyId);
+    if (tenancy.room.house.archivedAt) {
+      throw new ConflictException(
+        'Cannot issue an invite under an archived house',
+      );
+    }
     if (tenancy.status !== TenancyStatus.INVITED) {
       throw new ConflictException(
         'This tenancy is no longer awaiting registration',
@@ -423,6 +431,8 @@ export class TenanciesService {
   private async assertOwned(ownerId: string, tenancyId: string) {
     const tenancy = await this.prisma.tenancy.findFirst({
       where: { id: tenancyId, room: { house: { ownerId } } },
+      // Carried so invite issuance can 409 on an archived parent house.
+      include: { room: { select: { house: { select: { archivedAt: true } } } } },
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
     return tenancy;

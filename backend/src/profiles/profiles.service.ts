@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 import {
@@ -91,9 +93,17 @@ export class ProfilesService {
   ) {
     const tenancy = await this.prisma.tenancy.findFirst({
       where: { id: tenancyId, room: { house: { ownerId } } },
-      select: { userId: true },
+      select: { userId: true, status: true },
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
+    // Gov-ID/address access is scoped to the CURRENT tenancy (same rule as
+    // tenancies.detail): an ex-landlord must not edit — or read back via the
+    // update response — a former tenant's sensitive identity fields.
+    if (tenancy.status === TenancyStatus.ARCHIVED) {
+      throw new ConflictException(
+        "Archived tenancies cannot be edited — the tenant's identity fields are no longer accessible",
+      );
+    }
     if (!tenancy.userId) {
       throw new BadRequestException(
         'This tenant has not registered an account yet',

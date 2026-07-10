@@ -9,6 +9,7 @@ class House {
     required this.totalCapacity,
     required this.occupiedSlots,
     this.orderingEnabled = false,
+    this.archivedAt,
   });
 
   factory House.fromJson(Map<String, dynamic> json) => House(
@@ -19,6 +20,12 @@ class House {
         totalCapacity: (json['totalCapacity'] ?? 0) as int,
         occupiedSlots: (json['occupiedSlots'] ?? 0) as int,
         orderingEnabled: (json['orderingEnabled'] ?? false) as bool,
+        // Tolerant read: older backends omit the key entirely; absent or
+        // explicit null both mean "not archived" (same convention as
+        // AuthUser.mustChangePassword).
+        archivedAt: json['archivedAt'] == null
+            ? null
+            : DateTime.parse(json['archivedAt'] as String),
       );
 
   final String id;
@@ -28,6 +35,9 @@ class House {
   final int totalCapacity;
   final int occupiedSlots;
   final bool orderingEnabled;
+  final DateTime? archivedAt;
+
+  bool get isArchived => archivedAt != null;
 }
 
 class RoomSummary {

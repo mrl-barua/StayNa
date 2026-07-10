@@ -136,6 +136,10 @@ model BoardingHouse {
   name            String
   address         String
   lockedAt        DateTime?
+  /// Owner-initiated soft delete (mirrors Room.archivedAt). NULL = active.
+  /// Archived houses stay in GET /houses (flagged) but reject new
+  /// rooms/tenancies/invites and drop out of the tenant vacancy list.
+  archivedAt      DateTime?
   defaultGuestFee Decimal?  @db.Decimal(10, 2)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

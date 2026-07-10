@@ -31,7 +31,10 @@ export class RoomsService {
   ) {}
 
   async create(ownerId: string, houseId: string, dto: CreateRoomDto) {
-    await this.housesService.assertOwned(ownerId, houseId);
+    const house = await this.housesService.assertOwned(ownerId, houseId);
+    if (house.archivedAt) {
+      throw new ConflictException('Cannot add a room to an archived house');
+    }
     await this.subscription.assertHouseUnlocked(houseId);
     await this.subscription.assertCanAddRoom(ownerId, houseId);
     try {
@@ -219,7 +222,12 @@ export class RoomsService {
         archivedAt: null,
         lockedAt: null,
         id: { not: myTenancy.roomId },
-        house: { ownerId: myTenancy.room.house.ownerId, lockedAt: null },
+        // Archived houses are retired: never advertise their rooms.
+        house: {
+          ownerId: myTenancy.room.house.ownerId,
+          lockedAt: null,
+          archivedAt: null,
+        },
       },
       orderBy: { name: 'asc' },
       include: {
@@ -261,6 +269,9 @@ export class RoomsService {
   async assertOwned(ownerId: string, roomId: string) {
     const room = await this.prisma.room.findFirst({
       where: { id: roomId, house: { ownerId } },
+      // Carried so room-level callers (create-tenancy, invites) can 409 on an
+      // archived parent house without a second query.
+      include: { house: { select: { archivedAt: true } } },
     });
     if (!room) throw new NotFoundException('Room not found');
     return room;

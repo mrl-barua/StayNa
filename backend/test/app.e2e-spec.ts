@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DueDateRemindersCron } from '../src/bills/due-date-reminders.cron';
 import { RentBillsCron } from '../src/bills/rent-bills.cron';
+import { TemplateBillsCron } from '../src/bills/template-bills.cron';
 import { AppModule } from './../src/app.module';
 
 describe('App (e2e)', () => {
@@ -15,6 +16,8 @@ describe('App (e2e)', () => {
       .overrideProvider(RentBillsCron)
       .useValue({})
       .overrideProvider(DueDateRemindersCron)
+      .useValue({})
+      .overrideProvider(TemplateBillsCron)
       .useValue({})
       .compile();
 

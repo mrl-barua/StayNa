@@ -7,12 +7,18 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DueDateRemindersCron } from '../src/bills/due-date-reminders.cron';
 import { RentBillsCron } from '../src/bills/rent-bills.cron';
+import { TemplateBillsCron } from '../src/bills/template-bills.cron';
 import { AppThrottlerGuard } from '../src/common/guards/app-throttler.guard';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { resetDb } from './helpers/db';
 
 const PASSWORD = 'Password123!';
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+// Bill status derives against the MANILA calendar date (manilaToday), so the
+// test must build dueDate the same way — toISOString() alone is the UTC date,
+// which is yesterday in Manila between 00:00 and 08:00 PHT and made a
+// due-today bill assert OVERDUE instead of UNPAID in late-UTC CI runs.
+const ymd = (d: Date) =>
+  new Date(d.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 // Uploads are validated by magic bytes, not the declared mime — proofs must
 // open with a real JPEG signature (FF D8 FF) to be accepted.
 const JPEG_PROOF = Buffer.concat([
@@ -41,6 +47,8 @@ describe('Money path (e2e)', () => {
       .overrideProvider(RentBillsCron)
       .useValue({})
       .overrideProvider(DueDateRemindersCron)
+      .useValue({})
+      .overrideProvider(TemplateBillsCron)
       .useValue({})
       .compile();
 

@@ -17,7 +17,10 @@ import { manilaToday } from '../bills/manila-date';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { tierRank } from '../subscription/tier-sizing';
 import {
+  CreateAdminDto,
   CreateOwnerDto,
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
@@ -39,8 +42,19 @@ const OWNER_SELECT = {
   active: true,
   tier: true,
   tierPaidThru: true,
+  subscriptionCancelledAt: true,
   createdAt: true,
   _count: { select: { houses: true } },
+} as const;
+
+/** Admin-management list/detail row (development-only self-service). */
+const ADMIN_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  active: true,
+  mustChangePassword: true,
+  createdAt: true,
 } as const;
 
 /** Owner summary on each upgrade request, so the admin sees who's asking. */
@@ -62,6 +76,10 @@ export const AuditAction = {
   HANDLE_UPGRADE_REQUEST: 'HANDLE_UPGRADE_REQUEST',
   HANDLE_WAITLIST_LEAD: 'HANDLE_WAITLIST_LEAD',
   VOID_INVITE_CODE: 'VOID_INVITE_CODE',
+  CREATE_ADMIN: 'CREATE_ADMIN',
+  DEACTIVATE_ADMIN: 'DEACTIVATE_ADMIN',
+  ACTIVATE_ADMIN: 'ACTIVATE_ADMIN',
+  RESET_ADMIN_PASSWORD: 'RESET_ADMIN_PASSWORD',
 } as const;
 
 /**
@@ -99,6 +117,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly statements: StatementsService,
+    private readonly subscription: SubscriptionService,
   ) {}
 
   /**
@@ -290,9 +309,124 @@ export class AdminService {
   }
 
   /**
+   * List ADMIN-role accounts, oldest first. Each row carries `isSelf`
+   * (compares against the acting admin's id) so the console can grey out
+   * self-actions (deactivate/reset-password on your own row) without extra
+   * identity plumbing on the client.
+   */
+  async listAdmins(actorId: string) {
+    const admins = await this.prisma.user.findMany({
+      where: { role: Role.ADMIN },
+      orderBy: { createdAt: 'asc' },
+      select: ADMIN_SELECT,
+    });
+    return admins.map((a) => ({ ...a, isSelf: a.id === actorId }));
+  }
+
+  /**
+   * Create an admin account with a generated temporary password. The CLI
+   * `create-admin` script remains the bootstrap path for the very first admin
+   * (it runs before any admin session exists to call this endpoint); this is
+   * for adding more admins afterwards. Same one-time-password contract as
+   * createOwner: the plaintext is returned ONCE for the caller to hand over.
+   */
+  async createAdmin(dto: CreateAdminDto, actorId: string) {
+    const email = dto.email.toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ConflictException('Email is already registered');
+
+    const temporaryPassword = generateTempPassword();
+    const admin = await this.prisma.user.create({
+      data: {
+        role: Role.ADMIN,
+        email,
+        name: dto.name,
+        passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        // Admin-issued temp password: rotated on first login, same as owners.
+        mustChangePassword: true,
+      },
+      select: ADMIN_SELECT,
+    });
+    await this.recordAudit(
+      actorId,
+      AuditAction.CREATE_ADMIN,
+      'User',
+      admin.id,
+      { email },
+    );
+    return { admin: { ...admin, isSelf: false }, temporaryPassword };
+  }
+
+  /**
+   * Suspend or re-enable another admin account. Self-target is rejected
+   * (409) for both directions — acting on your own account from a live
+   * session isn't meaningful, and self-service password changes have their
+   * own dialog. Suspending also kills the target's active sessions, same as
+   * owner suspend.
+   */
+  async setAdminActive(adminId: string, active: boolean, actorId: string) {
+    if (adminId === actorId) {
+      throw new ConflictException(
+        `You cannot ${active ? 'activate' : 'deactivate'} your own account`,
+      );
+    }
+    await this.requireAdmin(adminId);
+    const admin = await this.prisma.user.update({
+      where: { id: adminId },
+      data: { active },
+      select: ADMIN_SELECT,
+    });
+    if (!active) {
+      await this.prisma.refreshToken.deleteMany({ where: { userId: adminId } });
+    }
+    await this.recordAudit(
+      actorId,
+      active ? AuditAction.ACTIVATE_ADMIN : AuditAction.DEACTIVATE_ADMIN,
+      'User',
+      adminId,
+      { active },
+    );
+    return { ...admin, isSelf: false };
+  }
+
+  /**
+   * Re-roll another admin's password; returns the new plaintext once.
+   * Self-target is rejected (409) — resetting your own password goes through
+   * the change-password dialog instead, which doesn't need a temp password
+   * or a hand-over step.
+   */
+  async resetAdminPassword(adminId: string, actorId: string) {
+    if (adminId === actorId) {
+      throw new ConflictException(
+        'Use the change-password option to update your own password',
+      );
+    }
+    const admin = await this.requireAdmin(adminId);
+    const temporaryPassword = generateTempPassword();
+    await this.prisma.user.update({
+      where: { id: admin.id },
+      data: {
+        passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        mustChangePassword: true,
+      },
+    });
+    // Invalidate existing sessions, same as owner reset-password.
+    await this.prisma.refreshToken.deleteMany({ where: { userId: admin.id } });
+    await this.recordAudit(
+      actorId,
+      AuditAction.RESET_ADMIN_PASSWORD,
+      'User',
+      admin.id,
+    );
+    return { adminId: admin.id, temporaryPassword };
+  }
+
+  /**
    * Set an owner's paid tier and/or record the offline payment's paid-through
-   * date. No auto-locking: a downgrade may leave the owner over cap, which the
-   * owner resolves via the choose-active flow. `tierPaidThru: null` clears it.
+   * date. `tierPaidThru: null` clears it. When the new tier is a strict
+   * downgrade from the owner's prior tier, vacant units over the new cap are
+   * auto-locked (SubscriptionService.autoLockOverCap) — occupied ones are
+   * left for the owner's choose-active flow, same as the auto-downgrade cron.
    */
   async setSubscription(
     ownerId: string,
@@ -302,7 +436,7 @@ export class AdminService {
     if (dto.tier === undefined && dto.tierPaidThru === undefined) {
       throw new BadRequestException('Provide tier and/or tierPaidThru');
     }
-    await this.requireOwner(ownerId);
+    const existing = await this.requireOwner(ownerId);
     const owner = await this.prisma.user.update({
       where: { id: ownerId },
       data: {
@@ -316,11 +450,23 @@ export class AdminService {
       },
       select: OWNER_SELECT,
     });
+
+    let lockSummary:
+      | Awaited<ReturnType<SubscriptionService['autoLockOverCap']>>
+      | undefined;
+    if (
+      dto.tier !== undefined &&
+      tierRank(dto.tier) < tierRank(existing.tier)
+    ) {
+      lockSummary = await this.subscription.autoLockOverCap(ownerId);
+    }
+
     await this.recordAudit(actorId, AuditAction.SET_TIER, 'User', ownerId, {
       tier: dto.tier ?? null,
       tierPaidThru: dto.tierPaidThru ?? null,
+      ...(lockSummary ? { lockSummary } : {}),
     });
-    return owner;
+    return lockSummary ? { ...owner, lockSummary } : owner;
   }
 
   /**
@@ -469,8 +615,9 @@ export class AdminService {
    * SQL (one `count` per figure — no rows are downloaded just to be counted).
    * Bill figures cover LIVE bills only (voided excluded); "unpaid" means no
    * ACCEPTED payment at all (partially-paid bills are not counted), and
-   * "overdue" narrows that to bills strictly past the Manila calendar date —
-   * same on-the-due-date-is-not-overdue rule as the derived bill status.
+   * "overdue" narrows that to bills strictly past the Manila calendar date
+   * plus the tenancy's grace period — same rule as the derived bill status
+   * (date + integer is a plain day-shift in Postgres).
    */
   async getStats() {
     const today = manilaToday();
@@ -484,7 +631,7 @@ export class AdminService {
       tenants,
       activeTenancies,
       unpaidBills,
-      overdueBills,
+      overdueBillRows,
       pendingUpgradeRequests,
     ] = await this.prisma.$transaction([
       this.prisma.user.count({ where: { role: Role.OWNER } }),
@@ -492,9 +639,18 @@ export class AdminService {
       this.prisma.user.count({ where: { role: Role.TENANT } }),
       this.prisma.tenancy.count({ where: { status: TenancyStatus.ACTIVE } }),
       this.prisma.bill.count({ where: unpaidWhere }),
-      this.prisma.bill.count({
-        where: { ...unpaidWhere, dueDate: { lt: today } },
-      }),
+      this.prisma.$queryRaw<[{ count: number }]>`
+        SELECT COUNT(*)::int AS "count"
+        FROM "Bill" b
+        JOIN "Tenancy" t ON t."id" = b."tenancyId"
+        WHERE b."voidedAt" IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM "PaymentSubmission" p
+            WHERE p."billId" = b."id"
+              AND p."status" = ${PaymentStatus.ACCEPTED}::"PaymentStatus"
+          )
+          AND b."dueDate" + t."graceDays" < ${today}
+      `,
       this.prisma.upgradeRequest.count({
         where: { status: UpgradeRequestStatus.PENDING },
       }),
@@ -505,7 +661,7 @@ export class AdminService {
       tenants,
       activeTenancies,
       unpaidBills,
-      overdueBills,
+      overdueBills: overdueBillRows[0]?.count ?? 0,
       pendingUpgradeRequests,
     };
   }
@@ -676,9 +832,27 @@ export class AdminService {
   private async requireOwner(ownerId: string) {
     const owner = await this.prisma.user.findFirst({
       where: { id: ownerId, role: Role.OWNER },
-      select: { id: true },
+      select: { id: true, tier: true },
     });
     if (!owner) throw new NotFoundException('Owner not found');
     return owner;
+  }
+
+  /**
+   * Look up a target admin id. Unknown id → 404 (nothing there at all);
+   * an id that resolves to a real user of a different role (e.g. an owner)
+   * → 409 (a real conflict — the caller asked to manage the wrong kind of
+   * account, not a missing one).
+   */
+  private async requireAdmin(adminId: string) {
+    const admin = await this.prisma.user.findFirst({
+      where: { id: adminId },
+      select: { id: true, role: true },
+    });
+    if (!admin) throw new NotFoundException('Admin not found');
+    if (admin.role !== Role.ADMIN) {
+      throw new ConflictException('Target account is not an admin');
+    }
+    return admin;
   }
 }

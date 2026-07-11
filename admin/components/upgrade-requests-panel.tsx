@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientFetch } from "@/lib/client-fetch";
-import { TIER_LABEL, tierBadgeVariant } from "@/lib/tiers";
+import { TIER_LABEL, tierBadgeVariant, tierRank } from "@/lib/tiers";
 import type { UpgradeRequest, UpgradeRequestStatus } from "@/lib/types";
 
 const TABS: { value: UpgradeRequestStatus; label: string }[] = [
@@ -112,7 +112,7 @@ export function UpgradeRequestsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <Sparkles className="h-4 w-4 text-primary" />
-            Upgrade requests
+            Plan change requests
             {pendingCount > 0 && <Badge variant="default">{pendingCount}</Badge>}
           </CardTitle>
           <div
@@ -192,6 +192,9 @@ export function UpgradeRequestsPanel({
                 <Badge variant={tierBadgeVariant(r.requestedTier)}>
                   {TIER_LABEL[r.requestedTier]}
                 </Badge>
+                {tierRank(r.requestedTier) < tierRank(r.owner.tier) && (
+                  <Badge variant="outline">Downgrade</Badge>
+                )}
               </div>
               {r.status === "HANDLED" ? (
                 // Read-only: the payload carries no handled-at timestamp,

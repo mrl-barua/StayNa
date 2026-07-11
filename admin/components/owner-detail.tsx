@@ -165,6 +165,9 @@ function OwnerHeader({
         <div className="flex items-start gap-2">
           <div className="flex flex-col items-end gap-1">
             <Badge variant={tierBadgeVariant(o.tier)}>{TIER_LABEL[o.tier]}</Badge>
+            {o.subscriptionCancelledAt && (
+              <Badge variant="outline">Cancels at period end</Badge>
+            )}
             {isOverdue(o) ? (
               <span className="text-xs text-destructive">Payment overdue</span>
             ) : (

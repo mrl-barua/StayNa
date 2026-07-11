@@ -402,9 +402,19 @@ export function OwnersDashboard() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-0.5">
-                        <Badge variant={tierBadgeVariant(o.tier)}>
-                          {TIER_LABEL[o.tier]}
-                        </Badge>
+                        <div className="flex items-center gap-1">
+                          <Badge variant={tierBadgeVariant(o.tier)}>
+                            {TIER_LABEL[o.tier]}
+                          </Badge>
+                          {o.subscriptionCancelledAt && (
+                            <span
+                              title="Cancels at period end"
+                              className="text-xs text-muted-foreground"
+                            >
+                              (cancelling)
+                            </span>
+                          )}
+                        </div>
                         {isOverdue(o) ? (
                           <span className="text-xs text-destructive">
                             Overdue

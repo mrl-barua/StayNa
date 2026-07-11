@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -77,16 +78,17 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _PlanCard extends StatelessWidget {
+class _PlanCard extends ConsumerWidget {
   const _PlanCard({required this.subscription});
 
   final Subscription subscription;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
     final tier = subscription.tier;
+    final cancelled = subscription.cancelAtPeriodEnd;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Card(
@@ -95,11 +97,19 @@ class _PlanCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('CURRENT PLAN',
-                  style: theme.textTheme.labelSmall!.copyWith(
-                    color: colors.textSecondary,
-                    letterSpacing: 0.8,
-                  )),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('CURRENT PLAN',
+                        style: theme.textTheme.labelSmall!.copyWith(
+                          color: colors.textSecondary,
+                          letterSpacing: 0.8,
+                        )),
+                  ),
+                  if (tier != Tier.free)
+                    _ManagePlanButton(subscription: subscription),
+                ],
+              ),
               Gaps.h8,
               Row(
                 children: [
@@ -115,7 +125,17 @@ class _PlanCard extends StatelessWidget {
               Text(tier.allowanceLabel,
                   style: theme.textTheme.bodyMedium!
                       .copyWith(color: colors.textSecondary)),
-              if (subscription.tierPaidThru != null) ...[
+              if (cancelled) ...[
+                Gaps.h8,
+                Text(
+                  subscription.cancelsAt != null
+                      ? 'Cancels on ${formatDate(subscription.cancelsAt!)} — '
+                          'drops to Free'
+                      : 'Cancels at your next billing check — drops to Free',
+                  style: theme.textTheme.bodySmall!
+                      .copyWith(color: colors.warning),
+                ),
+              ] else if (subscription.tierPaidThru != null) ...[
                 Gaps.h8,
                 Text('Paid through ${formatDate(subscription.tierPaidThru!)}',
                     style: theme.textTheme.bodySmall!
@@ -126,6 +146,150 @@ class _PlanCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Opens the manage-plan bottom sheet (request upgrade / downgrade / cancel
+/// or resume) for a paid-tier owner.
+class _ManagePlanButton extends ConsumerWidget {
+  const _ManagePlanButton({required this.subscription});
+
+  final Subscription subscription;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return TextButton(
+      onPressed: () => _showManagePlanSheet(context, ref, subscription),
+      child: const Text('Manage plan'),
+    );
+  }
+}
+
+void _showManagePlanSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Subscription subscription,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (subscription.upgradeOptions.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('Request upgrade'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  context.push('/o/dashboard/upgrade', extra: subscription);
+                },
+              ),
+            if (subscription.downgradeOptions.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.trending_down),
+                title: const Text('Downgrade plan'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  context.push('/o/dashboard/downgrade', extra: subscription);
+                },
+              ),
+            if (subscription.cancelAtPeriodEnd)
+              ListTile(
+                leading: const Icon(Icons.replay_outlined),
+                title: const Text('Resume subscription'),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _resumeSubscription(context, ref);
+                },
+              )
+            else
+              ListTile(
+                leading: Icon(Icons.cancel_outlined,
+                    color: sheetContext.colors.danger),
+                title: Text(
+                  'Cancel subscription',
+                  style: TextStyle(color: sheetContext.colors.danger),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _confirmCancelSubscription(context, ref, subscription);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _resumeSubscription(BuildContext context, WidgetRef ref) async {
+  try {
+    await ref.read(subscriptionRepositoryProvider).resumeSubscription();
+    ref.invalidate(subscriptionProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Subscription resumed')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(apiErrorMessage(e))),
+      );
+    }
+  }
+}
+
+Future<void> _confirmCancelSubscription(
+  BuildContext context,
+  WidgetRef ref,
+  Subscription subscription,
+) async {
+  final cancelsAt = subscription.cancelsAt;
+  final whenLabel =
+      cancelsAt != null ? formatDate(cancelsAt) : 'your next billing check';
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Cancel subscription?'),
+      content: Text(
+        "You'll drop to the Free plan on $whenLabel. Free allows up to 1 "
+        'house and 5 rooms — vacant houses/rooms over that limit will be '
+        "locked automatically. Occupied ones stay, but you won't be able to "
+        'add more until you upgrade again.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep subscription'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: dialogContext.colors.danger,
+          ),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Cancel subscription'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    await ref.read(subscriptionRepositoryProvider).cancelSubscription();
+    ref.invalidate(subscriptionProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Subscription set to cancel on $whenLabel')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(apiErrorMessage(e))),
+      );
+    }
   }
 }
 
@@ -185,7 +349,13 @@ class _UpsellCard extends StatelessWidget {
               style: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
             ),
-            if (subscription.upgradeOptions.isNotEmpty) ...[
+            if (subscription.tier == Tier.free) ...[
+              Gaps.h16,
+              FilledButton(
+                onPressed: () => _openPricing(context),
+                child: const Text('See plans & pricing'),
+              ),
+            ] else if (subscription.upgradeOptions.isNotEmpty) ...[
               Gaps.h16,
               FilledButton(
                 onPressed: () => context.push(
@@ -199,6 +369,26 @@ class _UpsellCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Free-tier owners are pointed to the marketing site's pricing page
+  /// instead of an in-app upgrade request — keeps payment steering off-app,
+  /// per Play Store policy. Mirrors ProfileScreen._openExternal.
+  Future<void> _openPricing(BuildContext context) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(
+        Uri.parse('https://stayna.app/#pricing'),
+        mode: LaunchMode.externalApplication,
+      );
+    } on Exception {
+      ok = false;
+    }
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the link')),
+      );
+    }
   }
 }
 

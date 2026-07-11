@@ -150,7 +150,7 @@ export function StatCards({
           tone={overdueCount ? "warning" : "neutral"}
         />
         <StatCard
-          label="Pending upgrades"
+          label="Plan changes"
           value={upgradesError ? "—" : pending}
           hint={
             upgradesError

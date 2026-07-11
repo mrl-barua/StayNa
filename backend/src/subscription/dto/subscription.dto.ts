@@ -17,3 +17,19 @@ export class RequestUpgradeDto {
   @MaxLength(500)
   note?: string;
 }
+
+/** Owner asks the admin to move them to a lower tier (offline handling). */
+export class RequestDowngradeDto {
+  @ApiProperty({ enum: Tier, example: Tier.FREE })
+  @IsEnum(Tier)
+  requestedTier!: Tier;
+
+  @ApiProperty({
+    required: false,
+    example: 'Scaling back to one house.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}

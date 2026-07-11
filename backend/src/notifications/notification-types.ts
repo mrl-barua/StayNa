@@ -48,6 +48,12 @@ export const NotificationType = {
   ORDER_FULFILLED: 'ORDER_FULFILLED',
   /** An owner requested a tier upgrade (admin). */
   UPGRADE_REQUESTED: 'UPGRADE_REQUESTED',
+  /** An owner requested a tier downgrade (admin). */
+  DOWNGRADE_REQUESTED: 'DOWNGRADE_REQUESTED',
+  /** An owner cancelled their subscription at period end (admin). */
+  SUBSCRIPTION_CANCELLED: 'SUBSCRIPTION_CANCELLED',
+  /** A cancelled subscription lapsed and was auto-downgraded to FREE (owner). */
+  SUBSCRIPTION_ENDED: 'SUBSCRIPTION_ENDED',
   /** A tenant acknowledged the house rules (owner). */
   HOUSE_RULES_ACKNOWLEDGED: 'HOUSE_RULES_ACKNOWLEDGED',
   /** A tenant requested a visitor pass (owner). */

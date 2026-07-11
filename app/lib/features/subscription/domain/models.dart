@@ -134,6 +134,8 @@ class Subscription {
     required this.usage,
     required this.overCap,
     this.tierPaidThru,
+    this.cancelAtPeriodEnd = false,
+    this.cancelsAt,
   });
 
   factory Subscription.fromJson(Map<String, dynamic> json) => Subscription(
@@ -144,6 +146,10 @@ class Subscription {
         caps: TierCaps.fromJson(json['caps'] as Map<String, dynamic>),
         usage: SubscriptionUsage.fromJson(json['usage'] as Map<String, dynamic>),
         overCap: json['overCap'] as bool? ?? false,
+        cancelAtPeriodEnd: json['cancelAtPeriodEnd'] as bool? ?? false,
+        cancelsAt: json['cancelsAt'] == null
+            ? null
+            : DateTime.parse(json['cancelsAt'] as String),
       );
 
   final Tier tier;
@@ -151,8 +157,17 @@ class Subscription {
   final TierCaps caps;
   final SubscriptionUsage usage;
   final bool overCap;
+  /// True once the owner has requested cancel-at-period-end (POST /subscription/cancel).
+  final bool cancelAtPeriodEnd;
+  /// When the plan drops to Free — null means "at the next daily run" (no
+  /// paid-through date on record).
+  final DateTime? cancelsAt;
 
   /// Tiers a strict upgrade away from the current one (request targets).
   List<Tier> get upgradeOptions =>
       Tier.values.where((t) => t.isHigherThan(tier)).toList();
+
+  /// Tiers a strict downgrade away from the current one (request targets).
+  List<Tier> get downgradeOptions =>
+      Tier.values.where((t) => tier.isHigherThan(t)).toList();
 }

@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   ScrollText,
+  ShieldCheck,
   Ticket,
   Users,
 } from "lucide-react";
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/waitlist", label: "Access requests", icon: Inbox },
   { href: "/invites", label: "Invite codes", icon: Ticket },
   { href: "/audit-logs", label: "Audit log", icon: ScrollText },
+  { href: "/admins", label: "Admins", icon: ShieldCheck },
 ];
 
 function NavLinks({

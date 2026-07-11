@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { AdminService } from './admin.service';
 import {
   OwnerSortField,
@@ -31,19 +32,22 @@ const ACTOR_ID = 'admin-uuid';
  * provided so the fire-and-forget audit write never throws; StatementsService
  * is stubbed since these specs don't exercise the SOA path.
  */
-async function buildService(prismaMock: {
-  user?: object;
-  upgradeRequest?: object;
-  waitlistLead?: object;
-  auditLog?: object;
-  refreshToken?: object;
-  boardingHouse?: object;
-  paymentSubmission?: object;
-  tenancy?: object;
-  bill?: object;
-  inviteCode?: object;
-  $transaction?: unknown;
-}): Promise<AdminService> {
+async function buildService(
+  prismaMock: {
+    user?: object;
+    upgradeRequest?: object;
+    waitlistLead?: object;
+    auditLog?: object;
+    refreshToken?: object;
+    boardingHouse?: object;
+    paymentSubmission?: object;
+    tenancy?: object;
+    bill?: object;
+    inviteCode?: object;
+    $transaction?: unknown;
+  },
+  subscriptionMock?: object,
+): Promise<AdminService> {
   const prisma = {
     auditLog: { create: jest.fn().mockResolvedValue({}) },
     refreshToken: { deleteMany: jest.fn().mockResolvedValue({}) },
@@ -54,6 +58,11 @@ async function buildService(prismaMock: {
       AdminService,
       { provide: PrismaService, useValue: prisma },
       { provide: StatementsService, useValue: { buildStatement: jest.fn() } },
+      {
+        provide: SubscriptionService,
+        // Only setSubscription's downgrade path calls this — unused by most specs.
+        useValue: subscriptionMock ?? { autoLockOverCap: jest.fn() },
+      },
     ],
   }).compile();
   return module.get<AdminService>(AdminService);
@@ -708,7 +717,8 @@ describe('AdminService.getStats', () => {
     const userCount = jest.fn().mockResolvedValueOnce(4).mockResolvedValueOnce(25);
     const houseCount = jest.fn().mockResolvedValue(7);
     const tenancyCount = jest.fn().mockResolvedValue(19);
-    const billCount = jest.fn().mockResolvedValueOnce(12).mockResolvedValueOnce(3);
+    const billCount = jest.fn().mockResolvedValue(12);
+    const queryRaw = jest.fn().mockResolvedValue([{ count: 3 }]);
     const upgradeCount = jest.fn().mockResolvedValue(2);
     const $transaction = jest.fn((ops: Promise<number>[]) => Promise.all(ops));
     const svc = await buildService({
@@ -717,6 +727,7 @@ describe('AdminService.getStats', () => {
       tenancy: { count: tenancyCount },
       bill: { count: billCount },
       upgradeRequest: { count: upgradeCount },
+      $queryRaw: queryRaw,
       $transaction,
     });
 
@@ -743,8 +754,9 @@ describe('AdminService.getStats', () => {
     });
   });
 
-  it('bill counts cover live bills without any ACCEPTED payment; overdue is strictly before Manila today', async () => {
+  it('bill counts cover live bills without any ACCEPTED payment; overdue respects the tenancy grace period', async () => {
     const billCount = jest.fn().mockResolvedValue(0);
+    const queryRaw = jest.fn().mockResolvedValue([{ count: 0 }]);
     const zero = jest.fn().mockResolvedValue(0);
     const $transaction = jest.fn((ops: Promise<number>[]) => Promise.all(ops));
     const svc = await buildService({
@@ -753,6 +765,7 @@ describe('AdminService.getStats', () => {
       tenancy: { count: zero },
       bill: { count: billCount },
       upgradeRequest: { count: zero },
+      $queryRaw: queryRaw,
       $transaction,
     });
 
@@ -763,14 +776,15 @@ describe('AdminService.getStats', () => {
       voidedAt: null,
       payments: { none: { status: PaymentStatus.ACCEPTED } },
     });
-    const overdueWhere = billCount.mock.calls[1][0].where;
-    expect(overdueWhere).toMatchObject({
-      voidedAt: null,
-      payments: { none: { status: PaymentStatus.ACCEPTED } },
-    });
-    // Manila calendar date, `lt` — a bill due today is NOT overdue, matching
-    // the derived bill-status rule.
-    const today = overdueWhere.dueDate.lt as Date;
+    // Overdue is counted in SQL so the tenancy's grace period can shift the
+    // threshold (dueDate + graceDays < Manila today) — a bill due today or
+    // still inside grace is NOT overdue, matching the derived bill-status rule.
+    const [strings, ...values] = queryRaw.mock.calls[0];
+    const sql = (strings as TemplateStringsArray).join('?');
+    expect(sql).toContain('NOT EXISTS');
+    expect(sql).toContain('b."dueDate" + t."graceDays" <');
+    expect(values[0]).toBe(PaymentStatus.ACCEPTED);
+    const today = values[1] as Date;
     expect(today).toBeInstanceOf(Date);
     expect(today.getUTCHours()).toBe(0);
     expect(today.getUTCMinutes()).toBe(0);

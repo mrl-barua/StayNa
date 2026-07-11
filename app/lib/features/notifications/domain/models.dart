@@ -14,6 +14,9 @@ enum NotificationKind {
   billDueSoon, // tenant: due in a few days
   billDueToday, // tenant: due today
   billOverdue, // tenant: lapsed
+  downgradeRequested, // admin: an owner asked to move to a lower tier
+  subscriptionCancelled, // admin: an owner cancelled at period end
+  subscriptionEnded, // owner: a cancelled subscription lapsed to Free
   other;
 
   static NotificationKind fromApi(String type) => switch (type) {
@@ -25,6 +28,9 @@ enum NotificationKind {
         'BILL_DUE_SOON' => NotificationKind.billDueSoon,
         'BILL_DUE_TODAY' => NotificationKind.billDueToday,
         'BILL_OVERDUE' => NotificationKind.billOverdue,
+        'DOWNGRADE_REQUESTED' => NotificationKind.downgradeRequested,
+        'SUBSCRIPTION_CANCELLED' => NotificationKind.subscriptionCancelled,
+        'SUBSCRIPTION_ENDED' => NotificationKind.subscriptionEnded,
         _ => NotificationKind.other,
       };
 
@@ -37,6 +43,9 @@ enum NotificationKind {
         NotificationKind.billDueSoon => Icons.event_outlined,
         NotificationKind.billDueToday => Icons.event_available_outlined,
         NotificationKind.billOverdue => Icons.event_busy_outlined,
+        NotificationKind.downgradeRequested => Icons.trending_down,
+        NotificationKind.subscriptionCancelled => Icons.cancel_outlined,
+        NotificationKind.subscriptionEnded => Icons.workspace_premium_outlined,
         NotificationKind.other => Icons.notifications_outlined,
       };
 }
@@ -103,6 +112,9 @@ class AppNotification {
     final billId = _billId;
     if (billId != null && role == UserRole.tenant) {
       return '/t/bills/bill/$billId';
+    }
+    if (kind == NotificationKind.subscriptionEnded && role == UserRole.owner) {
+      return '/o/dashboard';
     }
     return null;
   }

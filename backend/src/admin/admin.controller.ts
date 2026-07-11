@@ -19,6 +19,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AdminService } from './admin.service';
 import {
+  CreateAdminDto,
   CreateOwnerDto,
   ListAuditLogsQueryDto,
   ListOwnersQueryDto,
@@ -113,6 +114,45 @@ export class AdminController {
     @Body() dto: SetSubscriptionDto,
   ) {
     return this.admin.setSubscription(id, dto, user.id);
+  }
+
+  @Get('admins')
+  @ApiOperation({
+    summary:
+      'List admin accounts, oldest first (each row flags isSelf for the caller)',
+  })
+  listAdmins(@CurrentUser() user: AuthUser) {
+    return this.admin.listAdmins(user.id);
+  }
+
+  @Post('admins')
+  @ApiOperation({
+    summary: 'Create an admin account (returns a one-time password)',
+  })
+  createAdmin(@CurrentUser() user: AuthUser, @Body() dto: CreateAdminDto) {
+    return this.admin.createAdmin(dto, user.id);
+  }
+
+  @Post('admins/:id/deactivate')
+  @ApiOperation({
+    summary: "Deactivate another admin's account (blocks login, kills sessions)",
+  })
+  deactivateAdmin(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.setAdminActive(id, false, user.id);
+  }
+
+  @Post('admins/:id/activate')
+  @ApiOperation({ summary: 'Re-enable a suspended admin account' })
+  activateAdmin(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.setAdminActive(id, true, user.id);
+  }
+
+  @Post('admins/:id/reset-password')
+  @ApiOperation({
+    summary: "Reset another admin's password (one-time plaintext)",
+  })
+  resetAdminPassword(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.resetAdminPassword(id, user.id);
   }
 
   @Get('tenancies/:tenancyId/soa')

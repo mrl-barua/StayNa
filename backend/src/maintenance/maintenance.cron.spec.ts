@@ -25,9 +25,12 @@ function buildCron(opts: { lockAcquired?: boolean } = {}) {
     emailVerificationCode: {
       deleteMany: jest.fn().mockResolvedValue({ count: 6 }),
     },
+    // Auto-downgrade step: no cancelled/lapsed owners by default in these specs.
+    user: { findMany: jest.fn().mockResolvedValue([]) },
   };
-  const cron = new MaintenanceCron(prisma as any);
-  return { cron, prisma };
+  const subscription = { autoDowngradeOwner: jest.fn().mockResolvedValue({}) };
+  const cron = new MaintenanceCron(prisma as any, subscription as any);
+  return { cron, prisma, subscription };
 }
 
 const whereOf = (fn: jest.Mock) =>

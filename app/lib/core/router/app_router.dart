@@ -49,6 +49,7 @@ import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/reports/presentation/arrears_aging_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
+import '../../features/subscription/presentation/request_downgrade_screen.dart';
 import '../../features/subscription/presentation/request_upgrade_screen.dart';
 import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
@@ -427,6 +428,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                   pageBuilder: (context, state) => MaterialPage(
                     fullscreenDialog: true,
                     child: RequestUpgradeScreen(
+                      subscription: state.extra as Subscription?,
+                    ),
+                  ),
+                ),
+                GoRoute(
+                  path: 'downgrade',
+                  pageBuilder: (context, state) => MaterialPage(
+                    fullscreenDialog: true,
+                    child: RequestDowngradeScreen(
                       subscription: state.extra as Subscription?,
                     ),
                   ),

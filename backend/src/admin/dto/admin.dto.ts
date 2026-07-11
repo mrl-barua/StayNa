@@ -53,6 +53,25 @@ export class CreateOwnerDto {
 }
 
 /**
+ * Admin creates another admin account (development-only self-service; the
+ * very first admin is still bootstrapped via the `create-admin` CLI). No
+ * phone field — mirrors CreateOwnerDto minus the fields owners have that
+ * admins don't.
+ */
+export class CreateAdminDto {
+  @ApiProperty({ example: 'Jane Admin', maxLength: 120 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty({ example: 'admin@example.com', maxLength: 200 })
+  @IsEmail()
+  @MaxLength(200)
+  email!: string;
+}
+
+/**
  * Admin edits an owner's profile fields. All fields optional (send only what
  * changed); `phone: null` clears the stored phone. Email conflicts surface as
  * 409 so the admin UI can show "already registered" inline.

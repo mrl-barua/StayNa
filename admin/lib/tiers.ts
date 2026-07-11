@@ -6,6 +6,14 @@ export const TIER_LABEL: Record<Tier, string> = {
   PRO: "Pro",
 };
 
+/** Allowance order, smallest to largest — mirrors the backend's tier-sizing.ts. */
+const TIER_ORDER: Tier[] = ["FREE", "STANDARD", "PRO"];
+
+/** Allowance rank of a tier (FREE = 0), for upgrade/downgrade comparisons. */
+export function tierRank(tier: Tier): number {
+  return TIER_ORDER.indexOf(tier);
+}
+
 /** Monthly price, for the upsell context shown to admins. */
 export const TIER_PRICE: Record<Tier, string> = {
   FREE: "₱0",

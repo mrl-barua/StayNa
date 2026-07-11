@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { manilaToday } from '../bills/manila-date';
 import { withCronLock } from '../common/cron-lock';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,7 +34,10 @@ export const ONE_TIME_CODE_RETENTION_DAYS = 1;
 export class MaintenanceCron {
   private readonly logger = new Logger(MaintenanceCron.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscription: SubscriptionService,
+  ) {}
 
   // 04:00 Manila — after the money crons (02:00 rent, 03:00 reminders).
   @Cron('0 4 * * *', { timeZone: 'Asia/Manila' })
@@ -92,6 +97,30 @@ export class MaintenanceCron {
         `${inviteCodes.count} invite code(s), ${notifications.count} ` +
         `notification(s), ${deviceTokens.count} device token(s), ` +
         `${resetCodes.count} reset code(s), ${verifyCodes.count} verification code(s)`,
+    );
+
+    await this.runAutoDowngrades();
+  }
+
+  /**
+   * Cancelled subscriptions whose paid-through has lapsed (or was never set)
+   * drop to FREE today, then get auto-locked back within the FREE caps.
+   * SubscriptionService.autoDowngradeOwner does the tier reset + lock +
+   * audit + owner notification per owner; this just finds who's due.
+   */
+  private async runAutoDowngrades() {
+    const owners = await this.prisma.user.findMany({
+      where: {
+        subscriptionCancelledAt: { not: null },
+        OR: [{ tierPaidThru: null }, { tierPaidThru: { lt: manilaToday() } }],
+      },
+      select: { id: true },
+    });
+    for (const owner of owners) {
+      await this.subscription.autoDowngradeOwner(owner.id);
+    }
+    this.logger.log(
+      `Auto-downgrade: processed ${owners.length} lapsed cancelled subscription(s)`,
     );
   }
 }

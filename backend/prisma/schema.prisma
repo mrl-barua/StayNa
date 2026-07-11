@@ -86,6 +86,10 @@ model User {
   deletedAt        DateTime?
   tier             Tier      @default(FREE)
   tierPaidThru     DateTime? @db.Date
+  /// Set when the owner requests cancel-at-period-end (POST /subscription/cancel).
+  /// Null = not cancelled. The daily maintenance cron auto-downgrades to FREE
+  /// once tierPaidThru lapses while this is set, then clears it.
+  subscriptionCancelledAt DateTime?
   avatarPath       String?
   permanentAddress String?
   idType           String?
@@ -230,6 +234,13 @@ model Tenancy {
   advanceHeld Decimal       @default(0) @db.Decimal(10, 2)
   status      TenancyStatus @default(INVITED)
   moveOutNote String?
+  // IMPROVEMENTS §7 — agreed payment terms between tenant and owner.
+  // graceDays shifts ONLY the overdue classification (bill-status.ts); the
+  // stored dueDate never moves. 0 = no grace, matching the historical
+  // behavior everywhere this was unset.
+  graceDays       Int     @default(0) // 0-30, days after dueDate before OVERDUE
+  acceptedMethods String? @db.VarChar(300) // free text, e.g. "GCash, cash"
+  lateRules       String? @db.VarChar(500) // free text
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 

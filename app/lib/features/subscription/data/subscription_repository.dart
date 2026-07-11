@@ -28,6 +28,20 @@ class SubscriptionRepository {
     });
   }
 
+  Future<void> requestDowngrade({
+    required Tier requestedTier,
+    String? note,
+  }) {
+    return _dio.post('/subscription/downgrade-request', data: {
+      'requestedTier': requestedTier.api,
+      if (note != null && note.isNotEmpty) 'note': note,
+    });
+  }
+
+  Future<Subscription> cancelSubscription() => _toggle('/subscription/cancel');
+
+  Future<Subscription> resumeSubscription() => _toggle('/subscription/resume');
+
   Future<Subscription> lockHouse(String houseId) =>
       _toggle('/subscription/houses/$houseId/lock');
 

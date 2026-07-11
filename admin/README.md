@@ -9,6 +9,23 @@ payments summary, a tenancy statement-of-account viewer, and an invite-code
 lookup (with void for codes sent to the wrong person). Every mutating action
 is recorded in an audit log viewable in the console.
 
+## Admin accounts (development only)
+
+The **Admins** nav item lists other `ADMIN`-role accounts and lets a signed-in
+admin add, deactivate/reactivate, and reset the password of *other* admins —
+the same one-time-password hand-over pattern as owner creation. An admin can
+never act on their own row here (deactivate/reset-password on yourself is
+rejected by the API with 409, and the row's actions are disabled client-side
+too, marked "(you)"); to change your own password use the **Change password**
+button in the sidebar instead. The very first admin account still has to be
+bootstrapped with the backend CLI, since there's no admin session yet to sign
+into this console:
+
+```bash
+# in ../backend
+npm run create-admin -- admin@example.com 'a-strong-password' 'Your Name'
+```
+
 ## Owner lifecycle: suspend-only (no delete)
 
 Owner accounts can be **suspended and reactivated, never deleted** — neither
@@ -71,6 +88,7 @@ app/
   owners/[id]/               owner drill-down (read-only data + row actions)
   invites/                   invite-code lookup + void (support)
   audit-logs/                audit-log viewer
+  admins/                    admin-account management (development only)
   api/
     auth/{login,logout}/     BFF: sets/clears the session cookies
     owners/...               BFF: list/create/edit, activate/deactivate,
@@ -79,6 +97,8 @@ app/
     invite-codes/...         BFF: lookup by code + void (expire-now)
     tenancies/[id]/soa/      BFF: statement-of-account for support
     audit-logs/              BFF: audit-log list
+    admins/...               BFF: list/create, activate/deactivate,
+                             reset-password
 components/                  UI (shadcn/ui) + feature components
 lib/api.ts                   server-side proxy + cookie/session helpers
 lib/client-fetch.ts          browser fetch helper (errors + 401 → /login)

@@ -15,6 +15,8 @@ export type Owner = {
    * it to YYYY-MM-DD at the fetch boundary via `normalizeOwner()`.
    */
   tierPaidThru: string | null;
+  /** Set once the owner requests cancel-at-period-end; null = not cancelled. */
+  subscriptionCancelledAt: string | null;
   createdAt: string;
   _count: { houses: number };
 };
@@ -65,6 +67,21 @@ export type Credential = {
   title: string;
   email: string;
   password: string;
+};
+
+/**
+ * An admin account row from GET /admin/admins. `isSelf` is computed
+ * server-side (compared against the caller's id) so the console can grey out
+ * self-actions without extra identity plumbing.
+ */
+export type AdminAccount = {
+  id: string;
+  name: string;
+  email: string;
+  active: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  isSelf: boolean;
 };
 
 /** A page of results from a paginated admin list endpoint. */

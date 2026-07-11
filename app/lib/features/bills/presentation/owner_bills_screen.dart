@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/search_field.dart';
@@ -120,6 +121,7 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                     onRefresh: () => ref.refresh(provider.future),
                     child: const EmptyStateView(
                       icon: Icons.search_off_outlined,
+                      illustration: AppIllustrationKind.searchNoResults,
                       title: 'No matches',
                       message: 'No bills match your search.',
                     ),

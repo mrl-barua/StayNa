@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/package_info.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -67,7 +69,7 @@ class ProfileScreen extends ConsumerWidget {
                 ? const SizedBox.shrink()
                 : _ProfileHeader(user: user),
           ),
-          const SizedBox(height: 24),
+          Gaps.h24,
           // Soft verification nudge: shown until the email is verified, never
           // blocking. Opens the same verify screen the registration flow uses
           // (which also offers "Wrong email?" → change email).
@@ -96,7 +98,7 @@ class ProfileScreen extends ConsumerWidget {
             onTap: () => context.push('/profile/change-password'),
           ),
           Divider(height: 1, color: colors.divider),
-          const SizedBox(height: 24),
+          Gaps.h24,
           ListTile(
             leading: Icon(Icons.mail_outline, color: colors.textPrimary),
             title: Text(l10n.profileHelpSupport),
@@ -144,7 +146,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
           Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)
-          const SizedBox(height: 24),
+          Gaps.h24,
           ListTile(
             leading: Icon(Icons.logout, color: colors.danger),
             title: Text(
@@ -165,12 +167,12 @@ class ProfileScreen extends ConsumerWidget {
                       onPressed: () => Navigator.pop(context, false),
                       child: Text(l10n.commonCancel),
                     ),
-                    TextButton(
+                    // Destructive confirm gets the filled danger treatment so
+                    // the committing action reads as the button (MASTER.md).
+                    FilledButton(
+                      style: AppButtonStyles.dangerFilled(context),
                       onPressed: () => Navigator.pop(context, true),
-                      child: Text(
-                        l10n.commonLogOut,
-                        style: TextStyle(color: colors.danger),
-                      ),
+                      child: Text(l10n.commonLogOut),
                     ),
                   ],
                 ),
@@ -211,7 +213,7 @@ class _ProfileHeader extends StatelessWidget {
     final colors = context.colors;
     return Column(
       children: [
-        const SizedBox(height: 24),
+        Gaps.h24,
         Center(
           child: ClipOval(
             child: SizedBox(
@@ -236,7 +238,7 @@ class _ProfileHeader extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        Gaps.h12,
         Text(
           user.name,
           textAlign: TextAlign.center,

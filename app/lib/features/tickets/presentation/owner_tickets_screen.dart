@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../l10n/l10n.dart';
 import '../../../core/widgets/load_more_footer.dart';
@@ -79,7 +80,14 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tickets'),
-        actions: const [NotificationBell()],
+        actions: [
+          IconButton(
+            tooltip: 'Visitor passes',
+            icon: const Icon(Icons.badge_outlined),
+            onPressed: () => context.push('/o/tickets/visitor-passes'),
+          ),
+          const NotificationBell(),
+        ],
       ),
       body: Column(
         children: [
@@ -138,6 +146,7 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     child: _filter == _Filter.active
                         ? const EmptyStateView(
                             icon: Icons.support_agent_outlined,
+                            illustration: AppIllustrationKind.allCaughtUp,
                             title: 'No active tickets',
                             message: 'Issues your tenants report appear here.',
                           )
@@ -156,6 +165,7 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                     child: const EmptyStateView(
                       icon: Icons.search_off_outlined,
+                      illustration: AppIllustrationKind.searchNoResults,
                       title: 'No matches',
                       message: 'No tickets match your search.',
                     ),

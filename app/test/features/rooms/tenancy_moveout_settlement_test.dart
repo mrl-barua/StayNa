@@ -63,7 +63,11 @@ Future<void> _openMoveOutDialog(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Juan Dela Cruz'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Move out').last);
+  // The actions sheet scrolls; make sure the row is on-screen before tapping.
+  final moveOut = find.text('Move out').last;
+  await tester.ensureVisible(moveOut);
+  await tester.pumpAndSettle();
+  await tester.tap(moveOut);
   await tester.pumpAndSettle();
 }
 

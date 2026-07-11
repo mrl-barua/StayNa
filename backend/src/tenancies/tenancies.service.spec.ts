@@ -8,6 +8,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BillType, Prisma, TenancyStatus } from '@prisma/client';
 import { BillsService } from '../bills/bills.service';
 import { BrandingService } from '../branding/branding.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -45,6 +46,10 @@ async function buildService(
         useValue: { resolveForOwner: jest.fn().mockResolvedValue({}) },
       },
       { provide: BillsService, useValue: billsMock },
+      {
+        provide: NotificationsService,
+        useValue: { create: jest.fn().mockResolvedValue({}) },
+      },
       {
         provide: ConfigService,
         useValue: { get: (key: string) => env[key] },

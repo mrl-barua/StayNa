@@ -192,6 +192,23 @@ class RoomsRepository {
         : MoveOutSettlement.fromJson(settlement as Map<String, dynamic>);
   }
 
+  /// Transfer a tenancy to another room. The server voids/reissues the
+  /// affected rent bills prorated by the transfer date and returns a summary
+  /// of what was adjusted.
+  Future<RoomTransferSummary> transferTenancy(
+    String tenancyId, {
+    required String roomId,
+    required DateTime effectiveDate,
+    double? newRent,
+  }) async {
+    final response = await _dio.post('/tenancies/$tenancyId/transfer', data: {
+      'roomId': roomId,
+      'effectiveDate': effectiveDate.toIso8601String().substring(0, 10),
+      if (newRent != null) 'newRent': newRent,
+    });
+    return RoomTransferSummary.fromJson(response.data as Map<String, dynamic>);
+  }
+
   Future<TenancyDetail> tenancyDetail(String tenancyId) async {
     final response = await _dio.get('/tenancies/$tenancyId');
     return TenancyDetail.fromJson(response.data as Map<String, dynamic>);

@@ -15,6 +15,7 @@ import { validateEnv } from './env.validation';
 import { RolesGuard } from './common/guards/roles.guard';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
+import { HouseRulesModule } from './house-rules/house-rules.module';
 import { HousesModule } from './houses/houses.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { MetaModule } from './meta/meta.module';
@@ -29,6 +30,7 @@ import { TicketsModule } from './tickets/tickets.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { OrderingModule } from './ordering/ordering.module';
 import { ReportsModule } from './reports/reports.module';
+import { VisitorPassesModule } from './visitor-passes/visitor-passes.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
@@ -61,6 +63,8 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     ReportsModule,
     MaintenanceModule,
     MetaModule,
+    HouseRulesModule,
+    VisitorPassesModule,
   ],
   controllers: [AppController],
   providers: [

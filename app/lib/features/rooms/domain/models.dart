@@ -241,6 +241,56 @@ class Guest {
   final String? photoPath;
 }
 
+/// One bill issued by a room transfer (close-out / prorated / adjustment).
+class TransferBill {
+  const TransferBill({required this.description, required this.amount});
+
+  factory TransferBill.fromJson(Map<String, dynamic> json) => TransferBill(
+        description: json['description'] as String? ?? '',
+        amount: parseDecimal(json['amount'] ?? 0),
+      );
+
+  final String description;
+  final double amount;
+}
+
+/// Result of POST /tenancies/:id/transfer — what moved and how billing was
+/// adjusted (voided + created bills, plus human-readable notes for edge cases
+/// like an already-paid period).
+class RoomTransferSummary {
+  const RoomTransferSummary({
+    required this.fromRoomName,
+    required this.toRoomName,
+    required this.voidedCount,
+    required this.createdBills,
+    required this.notes,
+  });
+
+  factory RoomTransferSummary.fromJson(Map<String, dynamic> json) =>
+      RoomTransferSummary(
+        fromRoomName:
+            (json['fromRoom'] as Map<String, dynamic>?)?['name'] as String? ??
+                '',
+        toRoomName:
+            (json['toRoom'] as Map<String, dynamic>?)?['name'] as String? ??
+                '',
+        voidedCount: (json['voidedBills'] as List? ?? []).length,
+        createdBills: [
+          for (final bill in (json['createdBills'] as List? ?? []))
+            TransferBill.fromJson(bill as Map<String, dynamic>),
+        ],
+        notes: [
+          for (final note in (json['notes'] as List? ?? [])) note as String,
+        ],
+      );
+
+  final String fromRoomName;
+  final String toRoomName;
+  final int voidedCount;
+  final List<TransferBill> createdBills;
+  final List<String> notes;
+}
+
 /// Full tenancy detail from GET /tenancies/:id — adds the registered user's
 /// contact info and the owner-managed private fields (address, ID).
 class TenancyDetail {

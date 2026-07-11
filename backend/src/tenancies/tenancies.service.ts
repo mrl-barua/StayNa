@@ -4,10 +4,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BillType, PaymentStatus, Prisma, TenancyStatus } from '@prisma/client';
+import {
+  Bill,
+  BillType,
+  PaymentStatus,
+  Prisma,
+  TenancyStatus,
+} from '@prisma/client';
 import { randomInt } from 'crypto';
 import { BillsService } from '../bills/bills.service';
+import { manilaToday } from '../bills/manila-date';
 import { BrandingService } from '../branding/branding.service';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -16,6 +25,7 @@ import {
   CreateTenancyDto,
   ListInvitesQueryDto,
   ListTenanciesQueryDto,
+  TransferTenancyDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
 import type { InviteStatus } from './dto/tenancies.dto';
@@ -35,6 +45,24 @@ const CODE_LENGTH = 8;
 const DEFAULT_INVITE_TTL_HOURS = 7 * 24;
 
 const ZERO = new Prisma.Decimal(0);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Month labels for bill descriptions — matches the rent cron's wording. */
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 /**
  * Sentinel proofPath for payments created by the move-out settlement (deposit/
@@ -70,6 +98,7 @@ export class TenanciesService {
     private readonly subscription: SubscriptionService,
     private readonly branding: BrandingService,
     private readonly bills: BillsService,
+    private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
   ) {}
 
@@ -358,6 +387,459 @@ export class TenanciesService {
       }
       return updated;
     });
+  }
+
+  /**
+   * IMPROVEMENTS §7 — move a tenant to another room with a clean ledger split.
+   *
+   * Billing treatment for the period containing `effectiveDate` (the Manila
+   * calendar month, keyed exactly like the rent cron):
+   * - live RENT bill with NO accepted money → voided ("Room transfer") and
+   *   replaced by a close-out prorated bill for the old room (period start →
+   *   day before the transfer, at the old rent) plus a prorated bill for the
+   *   new room (transfer day → period end, at the new rent). Daily rate =
+   *   monthlyRent / days in the month.
+   * - RENT bill carrying accepted money → left untouched (paid history is
+   *   never rewritten). If the rent went UP, a prorated EXTRA adjustment bill
+   *   covers the difference; if it went DOWN nothing is issued and the
+   *   response notes the amount to settle manually.
+   * - no bill row at all (the cron only generates within its 7-day lead) →
+   *   the prorated split is issued directly; the first replacement bill
+   *   carries the cron's period key so the (tenancy, type, period) pre-check
+   *   — which deliberately ignores voidedAt (waive semantics) — never
+   *   generates a duplicate full-month bill. Only ONE live bill ever carries
+   *   the key, so the partial unique index holds.
+   * - a previously VOIDED bill for the period (= waived) → the waiver is
+   *   respected: no replacement bills are issued.
+   * - already-generated LATER periods (the cron's lead window) when the rent
+   *   changed → voided and reissued at the new rent for the full period,
+   *   unless they carry accepted money (left alone and noted). Periods after
+   *   that bill at the new rent automatically — the cron reads the tenancy.
+   *
+   * Everything (capacity check included) commits in ONE serializable
+   * transaction with the standard P2034 retry; the tenant is notified after
+   * commit. Guest bills are untouched: guests move with the tenancy and their
+   * fee snapshot does not depend on the room.
+   */
+  async transfer(ownerId: string, tenancyId: string, dto: TransferTenancyDto) {
+    const tenancy = await this.prisma.tenancy.findFirst({
+      where: { id: tenancyId, room: { house: { ownerId } } },
+      include: { room: { select: { id: true, name: true } } },
+    });
+    if (!tenancy) throw new NotFoundException('Tenancy not found');
+    if (tenancy.status !== TenancyStatus.ACTIVE) {
+      throw new ConflictException('Only active tenancies can be transferred');
+    }
+    if (dto.roomId === tenancy.roomId) {
+      throw new ConflictException('The tenant is already in this room');
+    }
+    // IDOR-safe both ways: the tenancy (above) and the target room must both
+    // resolve under the caller's houses. Cross-house is fine — same owner.
+    const targetRoom = await this.prisma.room.findFirst({
+      where: { id: dto.roomId, house: { ownerId } },
+      include: { house: { select: { archivedAt: true } } },
+    });
+    if (!targetRoom) throw new NotFoundException('Room not found');
+    if (targetRoom.archivedAt) {
+      throw new ConflictException('Cannot transfer into an archived room');
+    }
+    if (targetRoom.house.archivedAt) {
+      throw new ConflictException(
+        'Cannot transfer into a room under an archived house',
+      );
+    }
+    await this.subscription.assertRoomUnlocked(targetRoom.id);
+
+    // DTO guarantees a plain YYYY-MM-DD → UTC midnight, matching @db.Date.
+    const effective = new Date(dto.effectiveDate);
+    const today = manilaToday();
+    const currentPeriodStart = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1),
+    );
+    if (effective < currentPeriodStart) {
+      throw new ConflictException(
+        'The effective date falls before the current billing period — settled history is never rewritten',
+      );
+    }
+    // At most one period ahead: the tenancy's room/rent flip immediately, so
+    // periods between "now" and a far-future effective date would bill wrong.
+    const nextPeriodEnd = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 2, 0),
+    );
+    if (effective > nextPeriodEnd) {
+      throw new ConflictException(
+        'Transfers can be scheduled at most one billing period ahead',
+      );
+    }
+    if (effective < tenancy.moveIn) {
+      throw new ConflictException(
+        'The effective date falls before the move-in date',
+      );
+    }
+
+    const oldRent = tenancy.monthlyRent;
+    const newRent =
+      dto.newRent !== undefined ? new Prisma.Decimal(dto.newRent) : oldRent;
+
+    // SERIALIZABLE so a concurrent create/transfer can't overfill the target
+    // room, and so the ledger rewrite commits as one unit.
+    const summary = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        const occupants = await countRoomOccupants(tx, targetRoom.id);
+        if (occupants >= targetRoom.capacity) {
+          throw new ConflictException(
+            `Room is full (${occupants}/${targetRoom.capacity} slots taken)`,
+          );
+        }
+        return this.applyTransferLedger(tx, {
+          ownerId,
+          tenancy,
+          fromRoomName: tenancy.room.name,
+          targetRoom: { id: targetRoom.id, name: targetRoom.name },
+          effective,
+          effectiveDateRaw: dto.effectiveDate,
+          today,
+          oldRent,
+          newRent,
+        });
+      },
+      'Another update filled this room at the same time — please try again.',
+    );
+
+    if (tenancy.userId) {
+      await this.notifications.create({
+        userId: tenancy.userId,
+        type: NotificationType.TENANCY_TRANSFERRED,
+        title: 'Room transfer',
+        body:
+          `You are being moved from ${tenancy.room.name} to ` +
+          `${targetRoom.name} effective ${dto.effectiveDate}. ` +
+          'Your rent bills were adjusted accordingly.',
+        payload: { tenancyId, roomId: targetRoom.id },
+      });
+    }
+    return summary;
+  }
+
+  /** The in-transaction ledger work for {@link transfer}. */
+  private async applyTransferLedger(
+    tx: Prisma.TransactionClient,
+    input: {
+      ownerId: string;
+      tenancy: {
+        id: string;
+        roomId: string;
+        dueDay: number;
+        moveIn: Date;
+        userId: string | null;
+      };
+      fromRoomName: string;
+      targetRoom: { id: string; name: string };
+      effective: Date;
+      /** The DTO's plain YYYY-MM-DD, used verbatim in labels/audit. */
+      effectiveDateRaw: string;
+      today: Date;
+      oldRent: Prisma.Decimal;
+      newRent: Prisma.Decimal;
+    },
+  ) {
+    const { ownerId, tenancy, targetRoom, effective, today, oldRent, newRent } =
+      input;
+    const notes: string[] = [];
+    const voidedBills: { id: string; description: string }[] = [];
+    const createdBills: Bill[] = [];
+
+    // Period math — the Manila calendar month containing the effective date,
+    // keyed exactly like the rent cron ("YYYY-MM").
+    const year = effective.getUTCFullYear();
+    const month = effective.getUTCMonth();
+    const period = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const label = `${MONTHS[month]} ${year}`;
+    const daysInPeriod = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const closeOutDays = effective.getUTCDate() - 1; // start → day before move
+    const remainingDays = daysInPeriod - closeOutDays;
+    const periodDueDate = new Date(Date.UTC(year, month, tenancy.dueDay));
+    const iso = (date: Date) => date.toISOString().slice(0, 10);
+    const prorate = (rent: Prisma.Decimal, days: number) =>
+      rent.mul(days).div(daysInPeriod).toDecimalPlaces(2);
+
+    /**
+     * Issues the prorated split for the effective period. Exactly ONE of the
+     * created bills carries the cron's period key: the pre-check in
+     * createBillIfAbsent then finds a row and never generates a duplicate
+     * full-month bill, while the partial unique index (one LIVE non-template
+     * bill per tenancy/type/period) is never violated.
+     */
+    const createReplacementPair = async () => {
+      let keyCarried = false;
+      const carryPeriodKey = () => {
+        if (keyCarried) return null;
+        keyCarried = true;
+        return period;
+      };
+      if (closeOutDays > 0) {
+        const dayBefore = new Date(effective.getTime() - DAY_MS);
+        createdBills.push(
+          await tx.bill.create({
+            data: {
+              tenancyId: tenancy.id,
+              type: BillType.RENT,
+              description:
+                `Rent for ${label} — ${input.fromRoomName} until ` +
+                `${iso(dayBefore)} (room transfer close-out)`,
+              amount: prorate(oldRent, closeOutDays),
+              dueDate: periodDueDate,
+              period: carryPeriodKey(),
+            },
+          }),
+        );
+      }
+      createdBills.push(
+        await tx.bill.create({
+          data: {
+            tenancyId: tenancy.id,
+            type: BillType.RENT,
+            description:
+              closeOutDays > 0
+                ? `Rent for ${label} — ${targetRoom.name} from ` +
+                  `${input.effectiveDateRaw} (room transfer, prorated)`
+                : `Rent for ${label} — ${targetRoom.name} (room transfer)`,
+            amount:
+              closeOutDays > 0 ? prorate(newRent, remainingDays) : newRent,
+            dueDate: periodDueDate,
+            period: carryPeriodKey(),
+          },
+        }),
+      );
+    };
+
+    const liveBill = await tx.bill.findFirst({
+      where: {
+        tenancyId: tenancy.id,
+        type: BillType.RENT,
+        period,
+        voidedAt: null,
+        templateId: null,
+      },
+      include: {
+        payments: {
+          where: { status: PaymentStatus.ACCEPTED },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+
+    if (liveBill) {
+      if (liveBill.payments.length === 0) {
+        // Clean swap: void and reissue prorated in the SAME transaction (this
+        // is a correction, not a waive). Pending submissions are auto-rejected
+        // and notified by the regular void machinery.
+        await this.bills.voidBill(
+          ownerId,
+          liveBill.id,
+          { reason: 'Room transfer' },
+          tx,
+        );
+        voidedBills.push({
+          id: liveBill.id,
+          description: liveBill.description,
+        });
+        await createReplacementPair();
+      } else if (newRent.gt(oldRent)) {
+        // Accepted money on the bill: paid history stays untouched; the rent
+        // increase is billed as a prorated one-off adjustment instead.
+        const adjustment = prorate(newRent.sub(oldRent), remainingDays);
+        if (adjustment.gt(0)) {
+          createdBills.push(
+            await tx.bill.create({
+              data: {
+                tenancyId: tenancy.id,
+                type: BillType.EXTRA,
+                description:
+                  `Rent adjustment for ${label} — room transfer to ` +
+                  `${targetRoom.name} from ${input.effectiveDateRaw}`,
+                amount: adjustment,
+                // Never due before the move itself.
+                dueDate: periodDueDate >= effective ? periodDueDate : effective,
+              },
+            }),
+          );
+          notes.push(
+            `The ${label} rent bill already carries accepted payments and ` +
+              `was left untouched; a prorated ₱${adjustment.toFixed(2)} ` +
+              'adjustment bill was issued instead.',
+          );
+        }
+      } else if (newRent.lt(oldRent)) {
+        const overpaid = prorate(oldRent.sub(newRent), remainingDays);
+        notes.push(
+          `The ${label} rent bill already carries accepted payments and was ` +
+            'left untouched. The new rent is lower — no adjustment was ' +
+            `issued; settle the ₱${overpaid.toFixed(2)} difference manually ` +
+            'if needed.',
+        );
+      } else {
+        notes.push(
+          `The ${label} rent bill already carries accepted payments and was ` +
+            'left untouched (rent unchanged).',
+        );
+      }
+    } else {
+      const anyRow = await tx.bill.findFirst({
+        where: {
+          tenancyId: tenancy.id,
+          type: BillType.RENT,
+          period,
+          templateId: null,
+        },
+        select: { id: true },
+      });
+      if (anyRow) {
+        // Voided = waived (rent-cron semantics): the owner chose not to bill
+        // this period, and a transfer must not resurrect it.
+        notes.push(
+          `The ${label} rent bill was previously voided (waived) — no ` +
+            'prorated bills were issued for it.',
+        );
+      } else {
+        // Not generated yet (the cron only runs within its 7-day lead).
+        await createReplacementPair();
+      }
+    }
+
+    if (!newRent.equals(oldRent)) {
+      // The cron generates up to 7 days ahead: a LATER period may already
+      // carry a full-month bill at the old rent. Reissue at the new rent
+      // unless money already landed on it.
+      const futureBills = await tx.bill.findMany({
+        where: {
+          tenancyId: tenancy.id,
+          type: BillType.RENT,
+          voidedAt: null,
+          templateId: null,
+          period: { gt: period },
+        },
+        include: {
+          payments: {
+            where: { status: PaymentStatus.ACCEPTED },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      for (const future of futureBills) {
+        if (future.payments.length > 0) {
+          notes.push(
+            `"${future.description}" already carries accepted payments and ` +
+              'was left at the old amount.',
+          );
+          continue;
+        }
+        await this.bills.voidBill(
+          ownerId,
+          future.id,
+          { reason: 'Room transfer — reissued at the new rent' },
+          tx,
+        );
+        voidedBills.push({ id: future.id, description: future.description });
+        createdBills.push(
+          await tx.bill.create({
+            data: {
+              tenancyId: tenancy.id,
+              type: BillType.RENT,
+              description: future.description,
+              amount: newRent,
+              dueDate: future.dueDate,
+              // The voided row frees the key (the partial unique index only
+              // covers live rows), so the reissue reclaims it and the cron's
+              // pre-check keeps skipping the period.
+              period: future.period,
+            },
+          }),
+        );
+      }
+
+      // A transfer scheduled one period ahead flips the tenancy's rent NOW,
+      // but the CURRENT period may not be billed yet (the cron only generates
+      // within its lead window) and must still bill at the OLD rent for the
+      // old room. Pre-issue it so the cron never bills it at the new rent.
+      const todayPeriod = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}`;
+      if (period > todayPeriod) {
+        const currentDueDate = new Date(
+          Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), tenancy.dueDay),
+        );
+        const currentRow = await tx.bill.findFirst({
+          where: {
+            tenancyId: tenancy.id,
+            type: BillType.RENT,
+            period: todayPeriod,
+            templateId: null,
+          },
+          select: { id: true },
+        });
+        if (!currentRow && currentDueDate >= tenancy.moveIn) {
+          createdBills.push(
+            await tx.bill.create({
+              data: {
+                tenancyId: tenancy.id,
+                type: BillType.RENT,
+                description: `Rent for ${MONTHS[today.getUTCMonth()]} ${today.getUTCFullYear()}`,
+                amount: oldRent,
+                dueDate: currentDueDate,
+                period: todayPeriod,
+              },
+            }),
+          );
+          notes.push(
+            'The current period was billed at the old rent ahead of the ' +
+              'scheduled transfer.',
+          );
+        }
+      }
+    }
+
+    const updatedTenancy = await tx.tenancy.update({
+      where: { id: tenancy.id },
+      data: { roomId: targetRoom.id, monthlyRent: newRent },
+    });
+    const transfer = await tx.roomTransfer.create({
+      data: {
+        tenancyId: tenancy.id,
+        fromRoomId: tenancy.roomId,
+        toRoomId: targetRoom.id,
+        effectiveDate: effective,
+        oldRent,
+        newRent,
+      },
+    });
+    // Money-path action: the audit row commits atomically with the move.
+    await appendAudit(tx, {
+      actorId: ownerId,
+      action: OwnerAuditAction.TRANSFER_TENANCY,
+      targetType: 'Tenancy',
+      targetId: tenancy.id,
+      metadata: {
+        fromRoomId: tenancy.roomId,
+        toRoomId: targetRoom.id,
+        effectiveDate: input.effectiveDateRaw,
+        rentFrom: oldRent.toString(),
+        rentTo: newRent.toString(),
+        voidedBillIds: voidedBills.map((bill) => bill.id),
+        createdBillIds: createdBills.map((bill) => bill.id),
+      },
+    });
+
+    return {
+      transfer,
+      tenancy: updatedTenancy,
+      fromRoom: { id: tenancy.roomId, name: input.fromRoomName },
+      toRoom: { id: targetRoom.id, name: targetRoom.name },
+      voidedBills,
+      createdBills,
+      notes,
+    };
   }
 
   /**

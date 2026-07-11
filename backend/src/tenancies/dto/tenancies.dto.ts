@@ -11,6 +11,7 @@ import {
   IsPositive,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -125,6 +126,44 @@ export class ArchiveTenancyDto {
   @IsOptional()
   @IsBoolean()
   applyAdvance?: boolean;
+}
+
+export class TransferTenancyDto {
+  @ApiProperty({
+    description: "Target room id (must belong to the caller's houses).",
+  })
+  @IsUUID()
+  roomId!: string;
+
+  // Plain calendar date only, like CreateExtraBillDto.dueDate: an offset
+  // datetime would silently shift the Manila day the proration splits on.
+  @ApiProperty({
+    example: '2026-07-15',
+    description:
+      'Transfer date — plain YYYY-MM-DD (Manila calendar date). Must fall ' +
+      'inside the current billing period or the next one; earlier dates ' +
+      'would rewrite settled history and are rejected.',
+  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message:
+      'effectiveDate must be a plain YYYY-MM-DD date (no time or timezone)',
+  })
+  @IsDateString(
+    { strict: true },
+    { message: 'effectiveDate must be a valid calendar date' },
+  )
+  effectiveDate!: string;
+
+  @ApiProperty({
+    required: false,
+    example: 5000,
+    description:
+      'Monthly rent in the target room; defaults to the current rent.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  newRent?: number;
 }
 
 export class ListTenanciesQueryDto extends CursorPageQueryDto {

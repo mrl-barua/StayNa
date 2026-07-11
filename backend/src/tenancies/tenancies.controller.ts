@@ -18,6 +18,7 @@ import {
   CreateTenancyDto,
   ListInvitesQueryDto,
   ListTenanciesQueryDto,
+  TransferTenancyDto,
   UpdateTenancyDto,
 } from './dto/tenancies.dto';
 import { TenanciesService } from './tenancies.service';
@@ -104,6 +105,20 @@ export class TenanciesController {
   @ApiOperation({ summary: 'Issue a fresh invite code (replaces unused ones)' })
   regenerateInvite(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.tenanciesService.regenerateInvite(user.id, id);
+  }
+
+  @Roles(Role.OWNER)
+  @Post('tenancies/:id/transfer')
+  @ApiOperation({
+    summary:
+      'Transfer the tenant to another room, prorating the rent by usage',
+  })
+  transfer(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: TransferTenancyDto,
+  ) {
+    return this.tenanciesService.transfer(user.id, id, dto);
   }
 
   @Roles(Role.OWNER)

@@ -85,6 +85,9 @@ class HouseDetailScreen extends ConsumerWidget {
             child: ListView(
               children: [
                 _DetailsSection(house: house),
+                // Reachable on archived houses too — the rules screen itself
+                // goes read-only there.
+                _PoliciesSection(houseId: house.id),
                 if (!house.isArchived)
                   _OrderingSection(
                     houseId: house.id,
@@ -177,6 +180,35 @@ class _InfoTile extends StatelessWidget {
           ),
         ),
         if (!last) Divider(height: 0.5, indent: 16, color: colors.divider),
+      ],
+    );
+  }
+}
+
+/// Entry to the house-rules management screen (IMPROVEMENTS §7).
+class _PoliciesSection extends StatelessWidget {
+  const _PoliciesSection({required this.houseId});
+
+  final String houseId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'Policies'),
+        ListTile(
+          leading: const Icon(Icons.gavel_outlined),
+          title: const Text('House rules'),
+          subtitle: Text(
+            'What tenants see and acknowledge',
+            style: TextStyle(color: colors.textSecondary),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/o/rooms/house/$houseId/rules'),
+        ),
+        Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
     );
   }

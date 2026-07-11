@@ -74,11 +74,11 @@ class AppearanceScreen extends ConsumerWidget {
               onUsePreset: () =>
                   _save(context, ref, brand.copyWith(clearAccent: true)),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
               child: Text(
                 'Your theme applies to your tenants too.',
-                style: TextStyle(fontSize: 12),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           ] else ...[

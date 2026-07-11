@@ -178,6 +178,7 @@ model BoardingHouse {
   rooms         Room[]
   catalogItems  CatalogItem[]
   billTemplates BillTemplate[]
+  houseRules    HouseRule[]
 
   @@index([ownerId])
 }
@@ -240,6 +241,9 @@ model Tenancy {
   guests        Guest[]
   orders        Order[]
   billTemplates BillTemplate[]
+  visitorPasses VisitorPass[]
+  rulesAcknowledgement HouseRuleAcknowledgement?
+  roomTransfers RoomTransfer[]
 
   @@index([roomId])
   @@index([userId])
@@ -567,5 +571,86 @@ model BillTemplate {
   bills   Bill[]
 
   @@index([houseId])
+  @@index([tenancyId])
+}
+
+/// A house rule ("house law") the owner defines per house: curfew, visitors,
+/// noise, garbage, ... Tenants read the ordered list; `sortOrder` is the
+/// owner-controlled position (reorder endpoint rewrites it 0..n-1).
+model HouseRule {
+  id        String   @id @default(uuid())
+  houseId   String
+  title     String
+  body      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  house BoardingHouse @relation(fields: [houseId], references: [id])
+
+  @@index([houseId])
+}
+
+/// One acknowledgement per tenancy (unique tenancyId): the tenant confirmed
+/// they read the house rules as they stood at `acknowledgedAt`. Deliberately
+/// version-free — rule edits do NOT reset it; re-acknowledgement is never
+/// required. Cascades with the tenancy like InviteCode/Guest.
+model HouseRuleAcknowledgement {
+  id             String   @id @default(uuid())
+  tenancyId      String   @unique
+  acknowledgedAt DateTime @default(now())
+
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+}
+
+enum VisitorPassStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
+}
+
+/// IMPROVEMENTS §7 — short-stay visit permission, distinct from the paid GUEST
+/// tenancy flow: a tenant requests a pass (visitor name, visit date, duration)
+/// and the owner approves or denies it. No money moves; nothing is billed.
+/// The tenant may cancel while still PENDING; decisions are race-safe
+/// (conditional PENDING → decided, the payments pattern).
+model VisitorPass {
+  id           String            @id @default(uuid())
+  tenancyId    String
+  visitorName  String
+  visitDate    DateTime          @db.Date
+  durationDays Int // >= 1, capped at 30 in the DTO
+  note         String?
+  status       VisitorPassStatus @default(PENDING)
+  decisionNote String?
+  decidedAt    DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id])
+
+  @@index([tenancyId])
+  @@index([status])
+}
+
+/// IMPROVEMENTS §7 — tenant room transfer history. One append-only row per
+/// move: which rooms, the effective date and the rent before/after. The
+/// ledger treatment (voided + prorated replacement bills) lives on the Bill
+/// rows and the TRANSFER_TENANCY audit entry; this table powers history reads.
+/// fromRoomId/toRoomId are plain ids (the AuditLog/ReminderLog pattern — no
+/// Room FK, so Room reads never widen and history survives room archival).
+model RoomTransfer {
+  id            String   @id @default(uuid())
+  tenancyId     String
+  fromRoomId    String
+  toRoomId      String
+  effectiveDate DateTime @db.Date
+  oldRent       Decimal  @db.Decimal(10, 2)
+  newRent       Decimal  @db.Decimal(10, 2)
+  createdAt     DateTime @default(now())
+
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id])
+
   @@index([tenancyId])
 }

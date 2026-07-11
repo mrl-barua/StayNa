@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -180,6 +181,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onRefresh: _refresh,
               child: EmptyStateView(
                 icon: Icons.notifications_none_outlined,
+                illustration: AppIllustrationKind.allCaughtUp,
                 title: l10n.notificationsEmptyTitle,
                 message: l10n.notificationsEmptyBody,
               ),
@@ -199,6 +201,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         onRefresh: _refresh,
                         child: EmptyStateView(
                           icon: Icons.search_off_outlined,
+                          illustration: AppIllustrationKind.searchNoResults,
                           title: l10n.searchNoMatchesTitle,
                           message: l10n.notificationsNoMatchesBody,
                         ),

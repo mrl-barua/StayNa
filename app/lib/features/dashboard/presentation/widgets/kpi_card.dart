@@ -58,6 +58,8 @@ class KpiCard extends StatelessWidget {
               style: theme.textTheme.titleLarge!.copyWith(
                 color: valueColor ?? colors.textPrimary,
                 fontWeight: FontWeight.w700,
+                // MASTER.md: amounts use tabular figures (no width jitter).
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             if (sublabel != null) ...[

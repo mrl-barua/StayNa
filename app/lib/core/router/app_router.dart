@@ -17,6 +17,8 @@ import '../../features/bills/presentation/bill_detail_screen.dart';
 import '../../features/bills/presentation/bills_screen.dart';
 import '../../features/bills/presentation/owner_bills_screen.dart';
 import '../../features/bills/presentation/submit_payment_screen.dart';
+import '../../features/house_rules/presentation/owner_house_rules_screen.dart';
+import '../../features/house_rules/presentation/tenant_house_rules_screen.dart';
 import '../../features/my_room/presentation/my_room_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/payments/domain/models.dart';
@@ -41,6 +43,7 @@ import '../../features/rooms/presentation/guest_form_screen.dart';
 import '../../features/rooms/presentation/tenant_detail_screen.dart';
 import '../../features/rooms/presentation/tenant_form_screen.dart';
 import '../../features/rooms/presentation/tenant_identity_screen.dart';
+import '../../features/rooms/presentation/transfer_room_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/reports/presentation/arrears_aging_screen.dart';
@@ -51,6 +54,9 @@ import '../../features/tickets/presentation/new_ticket_screen.dart';
 import '../../features/tickets/presentation/owner_tickets_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import '../../features/visitor_passes/presentation/new_visitor_pass_screen.dart';
+import '../../features/visitor_passes/presentation/owner_visitor_passes_screen.dart';
+import '../../features/visitor_passes/presentation/visitor_passes_screen.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../observability/sentry.dart';
 import '../widgets/swipeable_shell_body.dart';
@@ -303,6 +309,29 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                 ),
+                GoRoute(
+                  path: 'house-rules',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: const TenantHouseRulesScreen(),
+                  ),
+                ),
+                GoRoute(
+                  path: 'visitor-passes',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: const VisitorPassesScreen(),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'new',
+                      pageBuilder: (context, state) => const MaterialPage(
+                        fullscreenDialog: true,
+                        child: NewVisitorPassScreen(),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ]),
@@ -510,6 +539,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                         ),
                       ),
                     ),
+                    GoRoute(
+                      path: 'rules',
+                      pageBuilder: (context, state) => bubbleRevealPage(
+                        state: state,
+                        child: OwnerHouseRulesScreen(
+                          houseId: state.pathParameters['houseId']!,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 GoRoute(
@@ -579,6 +617,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                         ),
                         GoRoute(
+                          path: 'transfer',
+                          pageBuilder: (context, state) => MaterialPage(
+                            fullscreenDialog: true,
+                            child: TransferRoomScreen(
+                              tenancyId: state.pathParameters['tenancyId']!,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
                           path: 'guest/:guestId',
                           builder: (context, state) => GuestFormScreen(
                             tenancyId: state.pathParameters['tenancyId']!,
@@ -625,6 +672,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     child: TicketDetailScreen(
                       ticketId: state.pathParameters['ticketId']!,
                     ),
+                  ),
+                ),
+                GoRoute(
+                  path: 'visitor-passes',
+                  pageBuilder: (context, state) => bubbleRevealPage(
+                    state: state,
+                    child: const OwnerVisitorPassesScreen(),
                   ),
                 ),
               ],

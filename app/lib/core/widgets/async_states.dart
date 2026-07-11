@@ -3,25 +3,33 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../api/api_client.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import 'app_illustrations.dart';
 
 /// Full-area error state with retry (used inside tab bodies).
 class ErrorRetryView extends StatelessWidget {
-  const ErrorRetryView({super.key, required this.error, required this.onRetry});
+  const ErrorRetryView({
+    super.key,
+    required this.error,
+    required this.onRetry,
+    this.illustration = AppIllustrationKind.disconnected,
+  });
 
   final Object error;
   final VoidCallback onRetry;
+  final AppIllustrationKind illustration;
 
   @override
   Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(Insets.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined,
-                size: 48, color: context.colors.textSecondary),
-            const SizedBox(height: 16),
+            AppIllustration(illustration, size: largeText ? 88 : 120),
+            Gaps.h16,
             Text(
               apiErrorMessage(error, context.l10n),
               textAlign: TextAlign.center,
@@ -29,8 +37,14 @@ class ErrorRetryView extends StatelessWidget {
                     color: context.colors.textSecondary,
                   ),
             ),
-            const SizedBox(height: 16),
-            TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
+            Gaps.h16,
+            // Retry is the screen's one primary action here, so it gets the
+            // filled treatment (MASTER.md button hierarchy).
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: Text(context.l10n.commonRetry),
+            ),
           ],
         ),
       ),
@@ -38,7 +52,11 @@ class ErrorRetryView extends StatelessWidget {
   }
 }
 
-/// Empty-state pattern: icon + title + explanation + optional action.
+/// Empty-state pattern: illustration + title + explanation + optional action.
+///
+/// By default the screen's [icon] floats inside the generic empty-box scene;
+/// pass [illustration] to use one of the other scenes (e.g. search, all
+/// caught up) instead.
 class EmptyStateView extends StatelessWidget {
   const EmptyStateView({
     super.key,
@@ -47,6 +65,7 @@ class EmptyStateView extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.illustration,
   });
 
   final IconData icon;
@@ -54,20 +73,28 @@ class EmptyStateView extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final AppIllustrationKind? illustration;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Give the grown text the vertical room instead of the art at large
+    // accessibility text sizes (the state sits in a fixed-height scrollable).
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(Insets.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: context.colors.textSecondary),
-            const SizedBox(height: 16),
+            AppIllustration(
+              illustration ?? AppIllustrationKind.emptyBox,
+              size: largeText ? 96 : 128,
+              icon: illustration == null ? icon : null,
+            ),
+            Gaps.h16,
             Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
+            Gaps.h8,
             Text(
               message,
               textAlign: TextAlign.center,
@@ -76,7 +103,7 @@ class EmptyStateView extends StatelessWidget {
               ),
             ),
             if (actionLabel != null) ...[
-              const SizedBox(height: 16),
+              Gaps.h16,
               FilledButton(onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],

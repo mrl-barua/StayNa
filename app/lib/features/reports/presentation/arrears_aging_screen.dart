@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../application/reports_providers.dart';
@@ -45,6 +46,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
                 onRefresh: () => ref.refresh(arrearsReportProvider.future),
                 child: const EmptyStateView(
                   icon: Icons.verified_outlined,
+                  illustration: AppIllustrationKind.allCaughtUp,
                   title: 'No arrears',
                   message: "Everyone's paid up — no overdue balances.",
                 ),

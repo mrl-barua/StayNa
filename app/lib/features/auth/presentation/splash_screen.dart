@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../l10n/l10n.dart';
 import '../application/auth_controller.dart';
@@ -18,7 +18,6 @@ class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
-    final colors = context.colors;
     final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -30,10 +29,10 @@ class SplashScreen extends ConsumerWidget {
             onPressed: () => Navigator.pop(context, false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
+            style: AppButtonStyles.dangerFilled(context),
             onPressed: () => Navigator.pop(context, true),
-            child:
-                Text(l10n.commonLogOut, style: TextStyle(color: colors.danger)),
+            child: Text(l10n.commonLogOut),
           ),
         ],
       ),
@@ -65,11 +64,9 @@ class SplashScreen extends ConsumerWidget {
             // Escape hatch: give up on the stored session instead of retrying
             // (destructive while offline, hence the confirm dialog).
             TextButton(
+              style: AppButtonStyles.dangerText(context),
               onPressed: () => _confirmLogout(context, ref),
-              child: Text(
-                context.l10n.commonLogOut,
-                style: TextStyle(color: context.colors.danger),
-              ),
+              child: Text(context.l10n.commonLogOut),
             ),
             const SizedBox(height: 16),
           ],

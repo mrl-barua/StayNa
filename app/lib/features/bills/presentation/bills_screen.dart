@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
@@ -141,7 +142,7 @@ class _BillRow extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               color: colors.background,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppRadius.controlAll,
               border: Border.all(color: colors.divider, width: 0.5),
             ),
             child: Icon(
@@ -162,7 +163,7 @@ class _BillRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               billStatusBadge(context, bill.status),
-              const SizedBox(width: 4),
+              Gaps.w4,
               Icon(Icons.chevron_right, color: colors.textSecondary),
             ],
           ),

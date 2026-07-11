@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -99,7 +100,7 @@ class _PlanCard extends StatelessWidget {
                     color: colors.textSecondary,
                     letterSpacing: 0.8,
                   )),
-              const SizedBox(height: 8),
+              Gaps.h8,
               Row(
                 children: [
                   Expanded(
@@ -110,12 +111,12 @@ class _PlanCard extends StatelessWidget {
                     StatusBadge(label: 'Top tier', color: colors.success),
                 ],
               ),
-              const SizedBox(height: 4),
+              Gaps.h4,
               Text(tier.allowanceLabel,
                   style: theme.textTheme.bodyMedium!
                       .copyWith(color: colors.textSecondary)),
               if (subscription.tierPaidThru != null) ...[
-                const SizedBox(height: 8),
+                Gaps.h8,
                 Text('Paid through ${formatDate(subscription.tierPaidThru!)}',
                     style: theme.textTheme.bodySmall!
                         .copyWith(color: colors.textSecondary)),
@@ -174,7 +175,7 @@ class _UpsellCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            Gaps.h8,
             Text(
               overCap
                   ? "You're over your ${subscription.tier.label} limit. Lock "
@@ -185,7 +186,7 @@ class _UpsellCard extends StatelessWidget {
                   .copyWith(color: colors.textSecondary),
             ),
             if (subscription.upgradeOptions.isNotEmpty) ...[
-              const SizedBox(height: 16),
+              Gaps.h16,
               FilledButton(
                 onPressed: () => context.push(
                   '/o/dashboard/upgrade',
@@ -268,31 +269,36 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
         children: [
           InkWell(
             onTap: hasRooms ? () => setState(() => _expanded = !_expanded) : null,
-            child: Row(
-              children: [
-                if (hasRooms)
-                  Icon(
-                    _expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 20,
-                    color: colors.textSecondary,
+            // Rounded ripple so the expandable row reads as tappable.
+            borderRadius: AppRadius.controlAll,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+              child: Row(
+                children: [
+                  if (hasRooms)
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: IconSizes.md,
+                      color: colors.textSecondary,
+                    ),
+                  Expanded(
+                    child: Text(house.name,
+                        style: Theme.of(context).textTheme.titleSmall),
                   ),
-                Expanded(
-                  child: Text(house.name,
-                      style: Theme.of(context).textTheme.titleSmall),
-                ),
-                if (house.locked)
-                  StatusBadge(label: 'Locked', color: colors.textSecondary),
-                _LockToggle(
-                  locked: house.locked,
-                  occupied: house.occupied,
-                  busy: _busy,
-                  onLock: () => _run(() => repo.lockHouse(house.id)),
-                  onUnlock: () => _run(() => repo.unlockHouse(house.id)),
-                ),
-              ],
+                  if (house.locked)
+                    StatusBadge(label: 'Locked', color: colors.textSecondary),
+                  _LockToggle(
+                    locked: house.locked,
+                    occupied: house.occupied,
+                    busy: _busy,
+                    onLock: () => _run(() => repo.lockHouse(house.id)),
+                    onUnlock: () => _run(() => repo.unlockHouse(house.id)),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 4),
+          Gaps.h4,
           _MeterRow(
             label: 'Rooms',
             used: house.activeRooms,

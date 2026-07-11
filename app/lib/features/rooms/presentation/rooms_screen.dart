@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -143,6 +145,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                             ref.refresh(roomsOverviewProvider.future),
                         child: const EmptyStateView(
                           icon: Icons.search_off_outlined,
+                          illustration: AppIllustrationKind.searchNoResults,
                           title: 'No matches',
                           message:
                               'No house or room matches your search.',
@@ -176,7 +179,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                                 for (final room in group.rooms)
                                   _RoomRow(room: room),
                               ],
-                              const SizedBox(height: 24),
+                              Gaps.h24,
                             ],
                           ),
                         ),
@@ -233,7 +236,7 @@ class _HouseHeader extends ConsumerWidget {
                   color: colors.textSecondary,
                   icon: Icons.archive_outlined,
                 ),
-                const SizedBox(width: 8),
+                Gaps.w8,
               ],
               Text(
                 '${house.occupiedSlots}/${house.totalCapacity} occupied',
@@ -241,8 +244,9 @@ class _HouseHeader extends ConsumerWidget {
                       color: colors.textSecondary,
                     ),
               ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, size: 16, color: colors.textSecondary),
+              Gaps.w4,
+              Icon(Icons.chevron_right,
+                  size: IconSizes.sm, color: colors.textSecondary),
             ],
           ),
         ),
@@ -275,7 +279,7 @@ class _RoomRow extends ConsumerWidget {
               height: 44,
               decoration: BoxDecoration(
                 color: colors.background,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppRadius.controlAll,
                 border: Border.all(color: colors.divider, width: 0.5),
               ),
               child: Icon(
@@ -303,7 +307,7 @@ class _RoomRow extends ConsumerWidget {
                         label: '${room.freeSlots} free',
                         color: colors.success,
                       ),
-                const SizedBox(width: 4),
+                Gaps.w4,
                 Icon(Icons.chevron_right, color: colors.textSecondary),
               ],
             ),

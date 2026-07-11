@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_logo.dart';
@@ -77,7 +78,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const _BrandHeader(),
-                              const SizedBox(height: 48),
+                              Gaps.h48,
                               LabeledTextField(
                                 label: l10n.fieldEmailLabel,
                                 controller: _email,
@@ -88,7 +89,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 onChanged: _clearError,
                                 validator: (v) => emailValidator(l10n, v),
                               ),
-                              const SizedBox(height: 12),
+                              Gaps.h12,
                               LabeledTextField(
                                 label: l10n.fieldPasswordLabel,
                                 controller: _password,
@@ -113,7 +114,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       () => _showPassword = !_showPassword),
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              Gaps.h4,
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
@@ -125,19 +126,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ),
                               if (_error != null) ...[
-                                const SizedBox(height: 8),
+                                Gaps.h8,
                                 ErrorBanner(message: _error!),
                               ],
-                              const SizedBox(height: 16),
+                              Gaps.h16,
                               FilledButton(
                                 onPressed: isLoading ? null : _submit,
                                 child: isLoading
-                                    ? const SizedBox(
+                                    ? SizedBox(
                                         width: 20,
                                         height: 20,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onPrimary,
                                         ),
                                       )
                                     : Text(l10n.loginButton),
@@ -169,13 +172,13 @@ class _BrandHeader extends StatelessWidget {
     return Column(
       children: [
         const AppLogo(size: 88),
-        const SizedBox(height: 20),
+        Gaps.h24,
         Text(
           context.l10n.appTitle,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.displaySmall,
         ),
-        const SizedBox(height: 4),
+        Gaps.h4,
         Text(
           context.l10n.brandTagline,
           textAlign: TextAlign.center,

@@ -26,6 +26,8 @@ export const NotificationType = {
   PAYMENT_DECIDED: 'PAYMENT_DECIDED',
   /** An invited tenant registered and their tenancy went active (owner). */
   TENANCY_JOINED: 'TENANCY_JOINED',
+  /** The owner moved the tenant to another room, prorating the rent (tenant). */
+  TENANCY_TRANSFERRED: 'TENANCY_TRANSFERRED',
   /** A guest was added to a tenancy, adding a recurring fee (tenant). */
   GUEST_ADDED: 'GUEST_ADDED',
   /** A guest was removed, ending their fee (tenant). */
@@ -46,6 +48,12 @@ export const NotificationType = {
   ORDER_FULFILLED: 'ORDER_FULFILLED',
   /** An owner requested a tier upgrade (admin). */
   UPGRADE_REQUESTED: 'UPGRADE_REQUESTED',
+  /** A tenant acknowledged the house rules (owner). */
+  HOUSE_RULES_ACKNOWLEDGED: 'HOUSE_RULES_ACKNOWLEDGED',
+  /** A tenant requested a visitor pass (owner). */
+  VISITOR_PASS_REQUESTED: 'VISITOR_PASS_REQUESTED',
+  /** A visitor pass was approved or denied (tenant). */
+  VISITOR_PASS_DECIDED: 'VISITOR_PASS_DECIDED',
 } as const;
 
 export type NotificationType =

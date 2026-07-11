@@ -87,6 +87,36 @@ class MyRoomScreen extends ConsumerWidget {
                           color: context.colors.divider),
                     ],
                   ),
+                const SectionHeader(title: 'Policies'),
+                Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.gavel_outlined,
+                          color: context.colors.textSecondary),
+                      title: const Text('House rules'),
+                      subtitle: const Text('What applies in your house'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/t/home/house-rules'),
+                    ),
+                    Divider(
+                        height: 0.5,
+                        indent: 72,
+                        color: context.colors.divider),
+                    ListTile(
+                      leading: Icon(Icons.badge_outlined,
+                          color: context.colors.textSecondary),
+                      title: const Text('Visitor passes'),
+                      subtitle:
+                          const Text('Request permission for a visitor'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/t/home/visitor-passes'),
+                    ),
+                    Divider(
+                        height: 0.5,
+                        indent: 72,
+                        color: context.colors.divider),
+                  ],
+                ),
                 if (room.orderingEnabled) ...[
                   const SectionHeader(title: 'Ordering'),
                   Column(

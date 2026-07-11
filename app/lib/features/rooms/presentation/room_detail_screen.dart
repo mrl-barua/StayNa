@@ -217,9 +217,10 @@ class _TenancyRow extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             ListTile(
               title: Text(
                 tenancy.tenantName,
@@ -307,6 +308,20 @@ class _TenancyRow extends ConsumerWidget {
                 );
               },
             ),
+            if (tenancy.status == TenancyStatus.active)
+              ListTile(
+                leading: const Icon(Icons.swap_horiz_outlined),
+                title: const Text('Transfer room'),
+                subtitle: const Text(
+                  'Move to another room; rent is prorated by the date',
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  context.push(
+                    '/o/rooms/room/$roomId/tenancy/${tenancy.id}/transfer',
+                  );
+                },
+              ),
             ListTile(
               leading: Icon(Icons.logout, color: context.colors.danger),
               title: Text(
@@ -320,7 +335,8 @@ class _TenancyRow extends ConsumerWidget {
                 _confirmMoveOut(context, ref);
               },
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );

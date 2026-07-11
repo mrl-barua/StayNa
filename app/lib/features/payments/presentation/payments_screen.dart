@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/search_field.dart';
@@ -110,6 +111,7 @@ class _PendingListState extends ConsumerState<_PendingList> {
             onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
             child: const EmptyStateView(
               icon: Icons.payments_outlined,
+              illustration: AppIllustrationKind.allCaughtUp,
               title: 'No pending payments',
               message: 'Payment proofs submitted by tenants appear '
                   'here for your review.',
@@ -131,6 +133,7 @@ class _PendingListState extends ConsumerState<_PendingList> {
                           ref.refresh(pendingPaymentsProvider.future),
                       child: const EmptyStateView(
                         icon: Icons.search_off_outlined,
+                        illustration: AppIllustrationKind.searchNoResults,
                         title: 'No matches',
                         message: 'No pending payments match your search.',
                       ),

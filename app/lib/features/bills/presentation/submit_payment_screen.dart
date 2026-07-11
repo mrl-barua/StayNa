@@ -275,9 +275,12 @@ class _ProofPicker extends StatelessWidget {
                           color: Colors.black54,
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Change photo',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall!
+                              .copyWith(color: Colors.white),
                         ),
                       ),
                     ),

@@ -2,7 +2,7 @@
 // Drives real ticket events to produce notification rows, then exercises the
 // GET/mark-read/read-all/delete endpoints and their per-user access control.
 // Run: node smoke-notifications.mjs
-const BASE = 'http://localhost:3001';
+const BASE = 'http://localhost:3001/v1';
 const stamp = Date.now().toString(36);
 let failures = 0;
 

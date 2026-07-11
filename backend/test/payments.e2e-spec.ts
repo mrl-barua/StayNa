@@ -11,6 +11,7 @@ import { TemplateBillsCron } from '../src/bills/template-bills.cron';
 import { AppThrottlerGuard } from '../src/common/guards/app-throttler.guard';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { resetDb } from './helpers/db';
+import { applyGlobalPrefix } from './helpers/prefix';
 
 const PASSWORD = 'Password123!';
 // Bill status derives against the MANILA calendar date (manilaToday), so the
@@ -53,6 +54,7 @@ describe('Money path (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    applyGlobalPrefix(app);
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
     );
@@ -118,7 +120,7 @@ describe('Money path (e2e)', () => {
 
   async function login(email: string): Promise<string> {
     const res = await request(server())
-      .post('/auth/login')
+      .post('/v1/auth/login')
       .send({ email, password: PASSWORD })
       .expect(200);
     return res.body.accessToken as string;
@@ -126,7 +128,7 @@ describe('Money path (e2e)', () => {
 
   function closing(): Promise<request.Response> {
     return request(server())
-      .get(`/tenancies/${tenancyId}/soa`)
+      .get(`/v1/tenancies/${tenancyId}/soa`)
       .set(auth(ownerToken))
       .expect(200);
   }
@@ -136,7 +138,7 @@ describe('Money path (e2e)', () => {
 
     // 1. Owner creates a ₱1000 charge.
     const created = await request(server())
-      .post(`/tenancies/${tenancyId}/bills`)
+      .post(`/v1/tenancies/${tenancyId}/bills`)
       .set(auth(ownerToken))
       .send({ description: 'Electricity', amount: 1000, dueDate })
       .expect(201);
@@ -148,7 +150,7 @@ describe('Money path (e2e)', () => {
 
     // 2. Tenant submits a partial PENDING payment of ₱400 with a proof image.
     await request(server())
-      .post(`/bills/${billId}/payments`)
+      .post(`/v1/bills/${billId}/payments`)
       .set(auth(tenantToken))
       .field('amount', '400')
       .attach('proof', JPEG_PROOF, {
@@ -164,12 +166,12 @@ describe('Money path (e2e)', () => {
 
     // 3. Owner accepts the payment.
     const queue = await request(server())
-      .get('/payments')
+      .get('/v1/payments')
       .set(auth(ownerToken))
       .expect(200);
     const paymentId = queue.body.items[0].id as string;
     await request(server())
-      .post(`/payments/${paymentId}/accept`)
+      .post(`/v1/payments/${paymentId}/accept`)
       .set(auth(ownerToken))
       .expect(201);
 
@@ -180,14 +182,14 @@ describe('Money path (e2e)', () => {
 
     // 4. Owner voids the bill — it AND its accepted payment leave the ledger.
     await request(server())
-      .post(`/bills/${billId}/void`)
+      .post(`/v1/bills/${billId}/void`)
       .set(auth(ownerToken))
       .send({ reason: 'Wrong amount — re-issued' })
       .expect(201);
 
     // The voided bill 404s, and the statement returns to the pre-bill value.
     await request(server())
-      .get(`/bills/${billId}`)
+      .get(`/v1/bills/${billId}`)
       .set(auth(ownerToken))
       .expect(404);
     soa = await closing();
@@ -196,7 +198,7 @@ describe('Money path (e2e)', () => {
 
     // The pending submission was auto-rejected, so the owner's queue is empty.
     const afterVoid = await request(server())
-      .get('/payments?status=PENDING')
+      .get('/v1/payments?status=PENDING')
       .set(auth(ownerToken))
       .expect(200);
     expect(afterVoid.body.items).toHaveLength(0);
@@ -206,14 +208,14 @@ describe('Money path (e2e)', () => {
   it('a rejected payment never affects the ledger', async () => {
     const dueDate = ymd(new Date());
     const created = await request(server())
-      .post(`/tenancies/${tenancyId}/bills`)
+      .post(`/v1/tenancies/${tenancyId}/bills`)
       .set(auth(ownerToken))
       .send({ description: 'Water', amount: 500, dueDate })
       .expect(201);
     const billId = created.body.id as string;
 
     await request(server())
-      .post(`/bills/${billId}/payments`)
+      .post(`/v1/bills/${billId}/payments`)
       .set(auth(tenantToken))
       .field('amount', '500')
       .attach('proof', JPEG_PROOF, {
@@ -222,11 +224,11 @@ describe('Money path (e2e)', () => {
       })
       .expect(201);
     const queue = await request(server())
-      .get('/payments')
+      .get('/v1/payments')
       .set(auth(ownerToken))
       .expect(200);
     await request(server())
-      .post(`/payments/${queue.body.items[0].id}/reject`)
+      .post(`/v1/payments/${queue.body.items[0].id}/reject`)
       .set(auth(ownerToken))
       .send({ reason: 'Reference does not match' })
       .expect(201);

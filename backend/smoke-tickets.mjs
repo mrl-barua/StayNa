@@ -1,6 +1,6 @@
 // One-shot smoke test for the tickets phase, against the dev server.
 // Run: node smoke-tickets.mjs
-const BASE = 'http://localhost:3001';
+const BASE = 'http://localhost:3001/v1';
 const stamp = Date.now().toString(36);
 let failures = 0;
 

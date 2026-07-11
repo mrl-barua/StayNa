@@ -1,7 +1,7 @@
 // Smoke test for the admin owner-management endpoints, against the dev server.
 // Assumes an admin exists: admin@example.com / adminpass123 (see create-admin).
 // Run: node smoke-admin.mjs
-const BASE = 'http://localhost:3001';
+const BASE = 'http://localhost:3001/v1';
 const stamp = Date.now().toString(36);
 let failures = 0;
 

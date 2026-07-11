@@ -80,7 +80,7 @@ describe("apiFetch", () => {
     expect(result).toEqual({ status: 200, data: { hello: "world" } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("http://api.test/admin/stats");
+    expect(url).toBe("http://api.test/v1/admin/stats");
     expect(new Headers(init?.headers).get("authorization")).toBe(
       "Bearer old-access",
     );
@@ -101,7 +101,7 @@ describe("apiFetch", () => {
 
     // The refresh call carried the old refresh token…
     const [refreshUrl, refreshInit] = fetchMock.mock.calls[1]!;
-    expect(refreshUrl).toBe("http://api.test/auth/refresh");
+    expect(refreshUrl).toBe("http://api.test/v1/auth/refresh");
     expect(JSON.parse(String(refreshInit?.body))).toEqual({
       refreshToken: "old-refresh",
     });

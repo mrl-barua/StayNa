@@ -5,6 +5,7 @@ import { DueDateRemindersCron } from '../src/bills/due-date-reminders.cron';
 import { RentBillsCron } from '../src/bills/rent-bills.cron';
 import { TemplateBillsCron } from '../src/bills/template-bills.cron';
 import { AppModule } from './../src/app.module';
+import { applyGlobalPrefix } from './helpers/prefix';
 
 describe('App (e2e)', () => {
   let app: INestApplication;
@@ -22,6 +23,7 @@ describe('App (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    applyGlobalPrefix(app);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
   });
@@ -36,6 +38,6 @@ describe('App (e2e)', () => {
   });
 
   it('GET /auth/me without a token → 401', () => {
-    return request(app.getHttpServer()).get('/auth/me').expect(401);
+    return request(app.getHttpServer()).get('/v1/auth/me').expect(401);
   });
 });

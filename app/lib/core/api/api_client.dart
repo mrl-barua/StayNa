@@ -17,6 +17,12 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: _devDefaultApiBaseUrl,
 );
 
+/// The versioned API root every Dio instance talks to. API_BASE_URL stays
+/// host-only (README/CLAUDE.md instructions pass a bare host, e.g. via
+/// `adb reverse`), so the /v1 segment is composed here, once, instead of in
+/// the env value — keeps dioProvider and refreshDioProvider from diverging.
+const _apiV1BaseUrl = '$apiBaseUrl/v1';
+
 /// Release builds must ship a real API host — the compiled-in default only
 /// resolves from an Android emulator, so a release that kept it would install
 /// fine and then time out on every request. Called at startup (before runApp)
@@ -64,7 +70,7 @@ class TokenStore {
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
-      baseUrl: apiBaseUrl,
+      baseUrl: _apiV1BaseUrl,
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
     ),
@@ -84,7 +90,7 @@ final dioProvider = Provider<Dio>((ref) {
 final refreshDioProvider = Provider<Dio>(
   (ref) => Dio(
     BaseOptions(
-      baseUrl: apiBaseUrl,
+      baseUrl: _apiV1BaseUrl,
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
     ),

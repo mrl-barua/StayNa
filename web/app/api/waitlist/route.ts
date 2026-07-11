@@ -130,7 +130,7 @@ async function persist(lead: Pick<Lead, "name" | "email" | "houses" | "message">
   // No backend configured (dev fallback): skip persistence silently.
   if (!apiUrl) return;
 
-  const res = await fetch(`${apiUrl}/waitlist`, {
+  const res = await fetch(`${apiUrl}/v1/waitlist`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(lead),

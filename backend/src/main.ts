@@ -17,6 +17,12 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
+  // Every API route lives under /v1 — a clean cutover (no legacy unprefixed
+  // routes) since every consumer (mobile, admin BFF, web) ships from this
+  // monorepo. /health is excluded: it's polled unprefixed by the
+  // docker-compose healthcheck and isn't an API consumer.
+  app.setGlobalPrefix('v1', { exclude: ['health'] });
+
   // Behind Caddy: trust the first proxy hop so req.ip is the real client IP
   // (X-Forwarded-For). Without this, rate-limiting would bucket every user
   // under Caddy's address.

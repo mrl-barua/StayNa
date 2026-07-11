@@ -179,7 +179,7 @@ Quick smoke test before daemonizing:
 ```bash
 node dist/main &
 sleep 3
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/notifications/me   # expect 401
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/v1/notifications/me   # expect 401
 kill %1
 ```
 
@@ -240,7 +240,7 @@ Verify from your laptop:
 # Swagger is OFF in production (NODE_ENV=production) — expect 404, not the UI.
 # (Set SWAGGER_ENABLED=true temporarily if you ever need it live.)
 curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/docs             # 404
-curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/notifications/me  # 401
+curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/v1/notifications/me  # 401
 ```
 
 ---
@@ -402,7 +402,7 @@ From your laptop:
 ```bash
 # Swagger is OFF in production (NODE_ENV=production in .env) — expect 404.
 curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/docs              # 404
-curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/notifications/me  # 401
+curl -o /dev/null -w "%{http_code}\n" https://api.yourdomain.com/v1/notifications/me  # 401
 ```
 Then build the app against it (same as Step 8):
 `flutter build apk --release --dart-define=API_BASE_URL=https://api.yourdomain.com`

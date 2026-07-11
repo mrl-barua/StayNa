@@ -38,6 +38,15 @@ function apiBase(): string {
   return DEV_FALLBACK;
 }
 
+/**
+ * Compose the full backend URL for a path. The API now lives under /v1 — this
+ * is the ONE place that prefix is applied, so every call site below (login,
+ * logout, refresh, and the generic proxy fetch) stays in sync automatically.
+ */
+function apiUrl(path: string): string {
+  return `${apiBase()}/v1${path}`;
+}
+
 // Returned when the API is unreachable (wrong/missing API_BASE_URL, API down).
 const UNREACHABLE: ApiResult = {
   status: 502,
@@ -131,9 +140,8 @@ export async function loginToApi(
 ): Promise<ApiResult> {
   const rejected = crossOriginRejection();
   if (rejected) return rejected;
-  const base = apiBase();
   try {
-    const res = await fetch(`${base}/auth/login`, {
+    const res = await fetch(apiUrl("/auth/login"), {
       method: "POST",
       headers: withForwardedFor(
         new Headers({ "Content-Type": "application/json" }),
@@ -157,11 +165,10 @@ export async function loginToApi(
 export async function logoutFromApi(): Promise<ApiResult> {
   const rejected = crossOriginRejection();
   if (rejected) return rejected;
-  const base = apiBase();
   let token = cookies().get(ACCESS_COOKIE)?.value;
   if (!token) token = (await tryRefresh()) ?? undefined;
   if (token) {
-    await fetch(`${base}/auth/logout`, {
+    await fetch(apiUrl("/auth/logout"), {
       method: "POST",
       headers: withForwardedFor(
         new Headers({ Authorization: `Bearer ${token}` }),
@@ -219,7 +226,7 @@ async function doFetch(path: string, init: RequestInit, token?: string) {
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(`${apiBase()}${path}`, { ...init, headers, cache: "no-store" });
+  return fetch(apiUrl(path), { ...init, headers, cache: "no-store" });
 }
 
 async function tryRefresh(): Promise<string | null> {
@@ -227,7 +234,7 @@ async function tryRefresh(): Promise<string | null> {
   if (!refresh) return null;
   let res: Response;
   try {
-    res = await fetch(`${apiBase()}/auth/refresh`, {
+    res = await fetch(apiUrl("/auth/refresh"), {
       method: "POST",
       headers: withForwardedFor(
         new Headers({ "Content-Type": "application/json" }),

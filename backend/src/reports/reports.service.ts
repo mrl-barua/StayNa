@@ -88,6 +88,7 @@ export class ReportsService {
             id: true,
             status: true,
             tenantName: true,
+            graceDays: true,
             user: { select: { name: true } },
             room: { select: { house: { select: { id: true, name: true } } } },
           },
@@ -99,7 +100,7 @@ export class ReportsService {
     const grand = new Buckets();
 
     for (const bill of bills) {
-      const derived = withDerivedStatus(bill, today);
+      const derived = withDerivedStatus(bill, today, bill.tenancy?.graceDays);
       const remaining = bill.amount.minus(derived.approvedTotal);
       if (derived.status !== 'OVERDUE' || !remaining.gt(0)) continue;
 

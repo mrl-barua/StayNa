@@ -35,6 +35,7 @@ const OWNER_LIST_INCLUDE = {
       id: true,
       tenantName: true,
       status: true,
+      graceDays: true,
       room: { select: { name: true, house: { select: { name: true } } } },
     },
   },
@@ -75,18 +76,24 @@ export class BillsService {
         dueDate: new Date(dto.dueDate),
       },
     });
-    return withDerivedStatus({ ...bill, payments: [] }, manilaToday());
+    return withDerivedStatus(
+      { ...bill, payments: [] },
+      manilaToday(),
+      tenancy.graceDays,
+    );
   }
 
   async listForTenancy(ownerId: string, tenancyId: string) {
-    await this.assertOwned(ownerId, tenancyId);
+    const tenancy = await this.assertOwned(ownerId, tenancyId);
     const bills = await this.prisma.bill.findMany({
       where: { tenancyId, voidedAt: null },
       orderBy: { dueDate: 'desc' },
       include: { payments: { orderBy: { createdAt: 'desc' } } },
     });
     const today = manilaToday();
-    return bills.map((bill) => withDerivedStatus(bill, today));
+    return bills.map((bill) =>
+      withDerivedStatus(bill, today, tenancy.graceDays),
+    );
   }
 
   /**
@@ -103,12 +110,17 @@ export class BillsService {
       // Over-fetch one row to detect whether a further page exists.
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      include: { payments: { orderBy: { createdAt: 'desc' } } },
+      include: {
+        payments: { orderBy: { createdAt: 'desc' } },
+        tenancy: { select: { graceDays: true } },
+      },
     });
     const today = manilaToday();
     const { items, nextCursor } = toCursorPage(bills, limit);
     return {
-      items: items.map((bill) => withDerivedStatus(bill, today)),
+      items: items.map((bill) =>
+        withDerivedStatus(bill, today, bill.tenancy?.graceDays),
+      ),
       nextCursor,
     };
   }
@@ -168,7 +180,9 @@ export class BillsService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         include: OWNER_LIST_INCLUDE,
       });
-      const withStatus = batch.map((bill) => withDerivedStatus(bill, today));
+      const withStatus = batch.map((bill) =>
+        withDerivedStatus(bill, today, bill.tenancy?.graceDays),
+      );
       matched.push(
         ...(status
           ? withStatus.filter((bill) => bill.status === status)
@@ -198,6 +212,7 @@ export class BillsService {
           select: {
             id: true,
             tenantName: true,
+            graceDays: true,
             room: {
               select: { name: true, house: { select: { name: true } } },
             },
@@ -206,7 +221,7 @@ export class BillsService {
       },
     });
     if (!bill) throw new NotFoundException('Bill not found');
-    return withDerivedStatus(bill, manilaToday());
+    return withDerivedStatus(bill, manilaToday(), bill.tenancy?.graceDays);
   }
 
   /**

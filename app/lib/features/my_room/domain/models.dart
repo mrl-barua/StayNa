@@ -18,6 +18,9 @@ class MyRoom {
     required this.occupied,
     required this.items,
     required this.orderingEnabled,
+    this.graceDays = 0,
+    this.acceptedMethods,
+    this.lateRules,
     this.notes,
     this.brand,
   });
@@ -42,6 +45,9 @@ class MyRoom {
           RoomItem.fromJson(item as Map<String, dynamic>),
       ],
       orderingEnabled: room['orderingEnabled'] as bool? ?? false,
+      graceDays: json['graceDays'] as int? ?? 0,
+      acceptedMethods: json['acceptedMethods'] as String?,
+      lateRules: json['lateRules'] as String?,
       brand: json['branding'] == null
           ? null
           : Brand.fromJson(json['branding'] as Map<String, dynamic>),
@@ -61,6 +67,16 @@ class MyRoom {
   final int occupied;
   final String? notes;
   final List<RoomItem> items;
+
+  /// Payment terms (IMPROVEMENTS §7): days after the due date before an
+  /// unpaid bill counts as overdue. 0 = no grace.
+  final int graceDays;
+
+  /// Free-text accepted payment methods agreed with the owner, if set.
+  final String? acceptedMethods;
+
+  /// Free-text late-payment rules agreed with the owner, if set.
+  final String? lateRules;
 
   /// Whether the house has ordering (food & supplies) enabled for tenants.
   final bool orderingEnabled;

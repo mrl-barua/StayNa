@@ -17,7 +17,10 @@ type Reminder = { type: NotificationType; title: string; body: string };
 
 /**
  * Daily due-date reminders (DESIGN.md "Notifications"): one BILL_DUE_SOON a few
- * days out, one BILL_DUE_TODAY on the day, one BILL_OVERDUE once it lapses.
+ * days out, one BILL_DUE_TODAY on the day, one BILL_OVERDUE once it lapses —
+ * "lapses" respects the tenancy's graceDays (IMPROVEMENTS §7 payment terms):
+ * grace only delays the OVERDUE reminder, DUE_SOON/DUE_TODAY stay keyed to the
+ * actual dueDate since grace is forgiveness, not a due-date extension.
  * Idempotent — each (bill, type) pair is sent at most once, enforced by the
  * ReminderLog compound unique: the log row is inserted BEFORE the notification
  * and a unique violation means "already sent" (by this run, a re-run, the
@@ -64,7 +67,7 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       },
       include: {
         payments: { select: { amount: true, status: true } },
-        tenancy: { select: { userId: true } },
+        tenancy: { select: { userId: true, graceDays: true } },
       },
     });
 
@@ -73,13 +76,14 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
       const userId = bill.tenancy.userId;
       if (!userId) continue;
 
-      const { status } = withDerivedStatus(bill, today);
+      const graceDays = bill.tenancy.graceDays;
+      const { status } = withDerivedStatus(bill, today, graceDays);
       if (status === 'PAID') continue;
 
       const days = Math.round(
         (bill.dueDate.getTime() - today.getTime()) / DAY_MS,
       );
-      const reminder = this.reminderFor(bill.description, days);
+      const reminder = this.reminderFor(bill.description, days, graceDays);
       if (!reminder) continue;
 
       // Dedup: claim the (bill, type) slot first; the unique index arbitrates.
@@ -119,8 +123,19 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
     }
   }
 
-  private reminderFor(description: string, days: number): Reminder | null {
-    if (days < 0) {
+  /**
+   * `graceDays` shifts only the OVERDUE threshold (days < -graceDays, matching
+   * withDerivedStatus's `today > dueDate + graceDays`). A bill that's past its
+   * dueDate but still inside its grace window (-graceDays <= days < 0) fires
+   * neither DUE_SOON/DUE_TODAY (those key off the real dueDate, already past)
+   * nor OVERDUE (grace hasn't lapsed) — no reminder at all during that window.
+   */
+  private reminderFor(
+    description: string,
+    days: number,
+    graceDays = 0,
+  ): Reminder | null {
+    if (days < -graceDays) {
       const overdueBy = -days;
       return {
         type: NotificationType.BILL_OVERDUE,
@@ -135,7 +150,7 @@ export class DueDateRemindersCron implements OnApplicationBootstrap {
         body: `"${description}" is due today`,
       };
     }
-    if (days <= REMINDER_LEAD_DAYS) {
+    if (days > 0 && days <= REMINDER_LEAD_DAYS) {
       return {
         type: NotificationType.BILL_DUE_SOON,
         title: 'Payment due soon',

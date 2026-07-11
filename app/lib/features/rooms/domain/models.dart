@@ -131,6 +131,9 @@ class Tenancy {
     required this.depositHeld,
     required this.advanceHeld,
     required this.status,
+    this.graceDays = 0,
+    this.acceptedMethods,
+    this.lateRules,
     this.userEmail,
     this.activeInvite,
   });
@@ -145,6 +148,9 @@ class Tenancy {
         depositHeld: parseDecimal(json['depositHeld'] ?? 0),
         advanceHeld: parseDecimal(json['advanceHeld'] ?? 0),
         status: TenancyStatus.fromApi(json['status'] as String),
+        graceDays: json['graceDays'] as int? ?? 0,
+        acceptedMethods: json['acceptedMethods'] as String?,
+        lateRules: json['lateRules'] as String?,
         userEmail: (json['user'] as Map<String, dynamic>?)?['email'] as String?,
         activeInvite: json['activeInvite'] == null
             ? null
@@ -160,6 +166,16 @@ class Tenancy {
   final double depositHeld;
   final double advanceHeld;
   final TenancyStatus status;
+
+  /// Payment terms (IMPROVEMENTS §7): days after the due date before an
+  /// unpaid bill counts as overdue. 0 = no grace.
+  final int graceDays;
+
+  /// Free-text accepted payment methods agreed with the tenant, if set.
+  final String? acceptedMethods;
+
+  /// Free-text late-payment rules agreed with the tenant, if set.
+  final String? lateRules;
   final String? userEmail;
   final Invite? activeInvite;
 }

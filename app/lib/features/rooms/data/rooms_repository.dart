@@ -135,6 +135,9 @@ class RoomsRepository {
     required DateTime moveIn,
     double? depositHeld,
     double? advanceHeld,
+    int? graceDays,
+    String? acceptedMethods,
+    String? lateRules,
   }) async {
     final response = await _dio.post('/rooms/$roomId/tenancies', data: {
       'tenantName': tenantName,
@@ -143,6 +146,9 @@ class RoomsRepository {
       'moveIn': moveIn.toIso8601String().substring(0, 10),
       if (depositHeld != null) 'depositHeld': depositHeld,
       if (advanceHeld != null) 'advanceHeld': advanceHeld,
+      if (graceDays != null) 'graceDays': graceDays,
+      if (acceptedMethods != null) 'acceptedMethods': acceptedMethods,
+      if (lateRules != null) 'lateRules': lateRules,
     });
     return Tenancy.fromJson(response.data as Map<String, dynamic>);
   }
@@ -154,6 +160,9 @@ class RoomsRepository {
     int? dueDay,
     double? depositHeld,
     double? advanceHeld,
+    int? graceDays,
+    String? acceptedMethods,
+    String? lateRules,
   }) {
     return _dio.patch('/tenancies/$tenancyId', data: {
       if (tenantName != null) 'tenantName': tenantName,
@@ -161,6 +170,9 @@ class RoomsRepository {
       if (dueDay != null) 'dueDay': dueDay,
       if (depositHeld != null) 'depositHeld': depositHeld,
       if (advanceHeld != null) 'advanceHeld': advanceHeld,
+      if (graceDays != null) 'graceDays': graceDays,
+      if (acceptedMethods != null) 'acceptedMethods': acceptedMethods,
+      if (lateRules != null) 'lateRules': lateRules,
     });
   }
 

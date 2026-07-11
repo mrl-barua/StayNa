@@ -104,22 +104,28 @@ export class DashboardService {
 
     // --- Outstanding & overdue: per-bill remaining = amount − accepted
     // payments, rolled up in one pass over non-archived tenancies. Mirrors
-    // bill-status.ts: OVERDUE ⇔ not fully paid AND dueDate < today.
+    // bill-status.ts: OVERDUE ⇔ not fully paid AND today > dueDate + graceDays
+    // (graceDays is the tenancy's payment-terms grace period; date + integer
+    // is a plain day-shift in Postgres, so this stays a simple date compare).
     const billTotalsRows = await this.prisma.$queryRaw<BillTotalsRow[]>`
       SELECT
         COALESCE(SUM(x."remaining") FILTER (WHERE x."remaining" > 0), 0)::text
           AS "outstanding",
-        COUNT(*) FILTER (WHERE x."remaining" > 0 AND x."dueDate" < ${today})::int
-          AS "overdueCount",
-        COALESCE(SUM(x."remaining")
-          FILTER (WHERE x."remaining" > 0 AND x."dueDate" < ${today}), 0)::text
-          AS "overdueTotal"
+        COUNT(*) FILTER (
+          WHERE x."remaining" > 0
+            AND x."dueDate" + x."graceDays" < ${today}
+        )::int AS "overdueCount",
+        COALESCE(SUM(x."remaining") FILTER (
+          WHERE x."remaining" > 0
+            AND x."dueDate" + x."graceDays" < ${today}
+        ), 0)::text AS "overdueTotal"
       FROM (
         SELECT b."amount" - COALESCE(
                  SUM(p."amount")
                    FILTER (WHERE p."status" = ${PaymentStatus.ACCEPTED}::"PaymentStatus"),
                  0) AS "remaining",
-               b."dueDate"
+               b."dueDate",
+               t."graceDays"
         FROM "Bill" b
         JOIN "Tenancy" t       ON t."id" = b."tenancyId"
         JOIN "Room" r          ON r."id" = t."roomId"
@@ -128,7 +134,7 @@ export class DashboardService {
         WHERE b."voidedAt" IS NULL
           AND t."status" <> ${TenancyStatus.ARCHIVED}::"TenancyStatus"
           AND h."ownerId" = ${ownerId}
-        GROUP BY b."id"
+        GROUP BY b."id", t."graceDays"
       ) x
     `;
     const billTotals: BillTotalsRow = billTotalsRows[0] ?? {

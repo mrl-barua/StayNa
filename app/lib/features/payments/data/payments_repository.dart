@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,4 +63,14 @@ class PaymentsRepository {
 
   Future<void> reject(String paymentId, {required String reason}) =>
       _dio.post('/payments/$paymentId/reject', data: {'reason': reason});
+
+  /// The payment's receipt rendered as PDF bytes — only available once the
+  /// payment is accepted (409 otherwise, surfaced via [apiErrorMessage]).
+  Future<Uint8List> receiptPdf(String paymentId) async {
+    final response = await _dio.get<List<int>>(
+      '/payments/$paymentId/receipt.pdf',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data!);
+  }
 }

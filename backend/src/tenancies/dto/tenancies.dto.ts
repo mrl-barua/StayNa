@@ -55,6 +55,40 @@ export class CreateTenancyDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   advanceHeld?: number;
+
+  @ApiProperty({
+    required: false,
+    minimum: 0,
+    maximum: 30,
+    example: 3,
+    description:
+      'Days after the due date before an unpaid bill counts as overdue.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(30)
+  graceDays?: number;
+
+  @ApiProperty({
+    required: false,
+    example: 'GCash, cash',
+    description: 'Free-text accepted payment methods, agreed with the tenant.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  acceptedMethods?: string;
+
+  @ApiProperty({
+    required: false,
+    example: '5% penalty after 7 days overdue',
+    description: 'Free-text late-payment rules, agreed with the tenant.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  lateRules?: string;
 }
 
 export class UpdateTenancyDto {
@@ -89,6 +123,37 @@ export class UpdateTenancyDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   advanceHeld?: number;
+
+  @ApiProperty({
+    required: false,
+    minimum: 0,
+    maximum: 30,
+    description:
+      'Days after the due date before an unpaid bill counts as overdue.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(30)
+  graceDays?: number;
+
+  @ApiProperty({
+    required: false,
+    description: 'Free-text accepted payment methods, agreed with the tenant.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  acceptedMethods?: string;
+
+  @ApiProperty({
+    required: false,
+    description: 'Free-text late-payment rules, agreed with the tenant.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  lateRules?: string;
 }
 
 export class ArchiveTenancyDto {

@@ -47,6 +47,8 @@ class TenantDetailScreen extends ConsumerWidget {
             children: [
               _TenantHeader(detail: data),
               _ContactCard(detail: data),
+              const SectionHeader(title: 'Payment terms'),
+              _PaymentTermsCard(detail: data),
               SectionHeader(
                 title: 'Address & ID',
                 trailing: data.isRegistered
@@ -162,6 +164,50 @@ class _ContactCard extends StatelessWidget {
               value: formatDate(detail.tenancy.moveIn),
               last: true,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Agreed payment terms (IMPROVEMENTS §7): grace period always shown ("None"
+/// when 0); accepted methods and late-payment rules only when the owner set
+/// them.
+class _PaymentTermsCard extends StatelessWidget {
+  const _PaymentTermsCard({required this.detail});
+
+  final TenancyDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final tenancy = detail.tenancy;
+    final hasMethods = tenancy.acceptedMethods?.isNotEmpty ?? false;
+    final hasRules = tenancy.lateRules?.isNotEmpty ?? false;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Card(
+        child: Column(
+          children: [
+            _InfoTile(
+              label: 'Grace period',
+              value: tenancy.graceDays > 0
+                  ? '${tenancy.graceDays} days'
+                  : 'None',
+              last: !hasMethods && !hasRules,
+            ),
+            if (hasMethods)
+              _InfoTile(
+                label: 'Payment methods',
+                value: tenancy.acceptedMethods!,
+                last: !hasRules,
+              ),
+            if (hasRules)
+              _InfoTile(
+                label: 'Late payment rules',
+                value: tenancy.lateRules!,
+                last: true,
+              ),
           ],
         ),
       ),

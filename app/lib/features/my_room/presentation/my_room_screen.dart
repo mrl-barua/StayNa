@@ -247,6 +247,24 @@ class _DetailsCard extends StatelessWidget {
           ),
         );
 
+    // Free-text terms can run long — stacked (label above, wrapped value
+    // below) instead of the fixed-width `row` above, which would overflow.
+    Widget longRow(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodyMedium!
+                    .copyWith(color: context.colors.textSecondary),
+              ),
+              const SizedBox(height: 2),
+              Text(value, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Card(
@@ -261,6 +279,13 @@ class _DetailsCard extends StatelessWidget {
                 row('Deposit held', formatPeso(room.depositHeld)),
               if (room.advanceHeld > 0)
                 row('Advance held', formatPeso(room.advanceHeld)),
+              if (room.graceDays > 0)
+                row('Grace period', '${room.graceDays} days'),
+              if (room.acceptedMethods != null &&
+                  room.acceptedMethods!.isNotEmpty)
+                longRow('Payment methods', room.acceptedMethods!),
+              if (room.lateRules != null && room.lateRules!.isNotEmpty)
+                longRow('Late payment rules', room.lateRules!),
             ],
           ),
         ),

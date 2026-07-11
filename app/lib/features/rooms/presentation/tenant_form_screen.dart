@@ -42,6 +42,12 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
       TextEditingController(text: _money(widget.existing?.depositHeld));
   late final _advance =
       TextEditingController(text: _money(widget.existing?.advanceHeld));
+  late final _graceDays = TextEditingController(
+      text: (widget.existing?.graceDays ?? 0).toString());
+  late final _acceptedMethods =
+      TextEditingController(text: widget.existing?.acceptedMethods);
+  late final _lateRules =
+      TextEditingController(text: widget.existing?.lateRules);
   late DateTime _moveIn = widget.existing?.moveIn ?? DateTime.now();
   bool _saving = false;
   String? _error;
@@ -60,6 +66,9 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
     _dueDay.dispose();
     _deposit.dispose();
     _advance.dispose();
+    _graceDays.dispose();
+    _acceptedMethods.dispose();
+    _lateRules.dispose();
     super.dispose();
   }
 
@@ -79,6 +88,9 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
     setState(() => _saving = true);
     try {
       final repository = ref.read(roomsRepositoryProvider);
+      final graceDays = int.parse(_graceDays.text.trim());
+      final acceptedMethods = _acceptedMethods.text.trim();
+      final lateRules = _lateRules.text.trim();
       if (widget.existing == null) {
         final tenancy = await repository.createTenancy(
           widget.roomId,
@@ -88,6 +100,9 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
           moveIn: _moveIn,
           depositHeld: parseAmount(_deposit.text),
           advanceHeld: parseAmount(_advance.text),
+          graceDays: graceDays,
+          acceptedMethods: acceptedMethods,
+          lateRules: lateRules,
         );
         ref.invalidate(roomDetailProvider(widget.roomId));
         ref.invalidate(roomsOverviewProvider);
@@ -110,8 +125,16 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
               _heldAmountForPatch(_deposit, widget.existing!.depositHeld),
           advanceHeld:
               _heldAmountForPatch(_advance, widget.existing!.advanceHeld),
+          // Always sent (never omitted) so clearing the field to empty
+          // actually clears the stored value — same reasoning as the held
+          // amounts above, but simpler since these have no "0 means unset"
+          // ambiguity: an empty string IS the cleared value.
+          graceDays: graceDays,
+          acceptedMethods: acceptedMethods,
+          lateRules: lateRules,
         );
         ref.invalidate(roomDetailProvider(widget.roomId));
+        ref.invalidate(tenancyDetailProvider(widget.existing!.id));
         if (mounted) context.pop();
       }
     } catch (e) {
@@ -130,6 +153,22 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
     final n = double.tryParse(text);
     if (n == null || n < 0) return 'Enter a valid amount';
     if (!allowEmpty && n <= 0) return 'Enter a valid amount';
+    return null;
+  }
+
+  String? _validateGraceDays(String? v) {
+    final n = int.tryParse(v?.trim() ?? '');
+    if (n == null || n < 0 || n > 30) return 'Enter a value from 0 to 30';
+    return null;
+  }
+
+  String? _validateAcceptedMethods(String? v) {
+    if ((v ?? '').trim().length > 300) return 'Keep it under 300 characters';
+    return null;
+  }
+
+  String? _validateLateRules(String? v) {
+    if ((v ?? '').trim().length > 500) return 'Keep it under 500 characters';
     return null;
   }
 
@@ -212,6 +251,33 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                     onPressed: _pickMoveIn,
                   ),
                 ],
+                const SizedBox(height: 16),
+                LabeledTextField(
+                  label: 'Grace period (days)',
+                  controller: _graceDays,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  helper:
+                      'Days after the due date before a bill counts as overdue',
+                  validator: _validateGraceDays,
+                ),
+                const SizedBox(height: 16),
+                LabeledTextField(
+                  label: 'Accepted payment methods (optional)',
+                  controller: _acceptedMethods,
+                  textInputAction: TextInputAction.next,
+                  hint: 'e.g. GCash, cash',
+                  validator: _validateAcceptedMethods,
+                ),
+                const SizedBox(height: 16),
+                LabeledTextField(
+                  label: 'Late payment rules (optional)',
+                  controller: _lateRules,
+                  textInputAction: TextInputAction.newline,
+                  maxLines: 3,
+                  hint: 'e.g. 5% penalty after 7 days overdue',
+                  validator: _validateLateRules,
+                ),
                 const SizedBox(height: 16),
                 LabeledTextField(
                   label: 'Deposit held (₱, optional)',

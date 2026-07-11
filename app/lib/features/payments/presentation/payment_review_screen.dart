@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
@@ -71,6 +72,27 @@ class _PaymentReviewBody extends ConsumerStatefulWidget {
 
 class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
   bool _busy = false;
+  bool _sharingReceipt = false;
+
+  Future<void> _shareReceipt(PaymentReview payment) async {
+    setState(() => _sharingReceipt = true);
+    try {
+      final bytes =
+          await ref.read(paymentsRepositoryProvider).receiptPdf(payment.id);
+      await shareBytes(
+        bytes: bytes,
+        filename: 'receipt-${payment.id}.pdf',
+        mimeType: 'application/pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _sharingReceipt = false);
+    }
+  }
 
   Future<void> _decide(Future<void> Function() action, String message) async {
     setState(() => _busy = true);
@@ -152,7 +174,28 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
     final theme = Theme.of(context);
     final colors = context.colors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Review payment')),
+      appBar: AppBar(
+        title: const Text('Review payment'),
+        actions: [
+          if (payment.status == PaymentStatus.accepted)
+            _sharingReceipt
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Share receipt',
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    onPressed: () => _shareReceipt(payment),
+                  ),
+        ],
+      ),
       body: ListView(
         children: [
           // Settlement rows (deposit/advance applied at move-out) carry no

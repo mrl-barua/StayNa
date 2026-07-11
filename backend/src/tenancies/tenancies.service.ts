@@ -133,6 +133,9 @@ export class TenanciesService {
             moveIn: new Date(dto.moveIn),
             depositHeld: new Prisma.Decimal(dto.depositHeld ?? 0),
             advanceHeld: new Prisma.Decimal(dto.advanceHeld ?? 0),
+            graceDays: dto.graceDays,
+            acceptedMethods: dto.acceptedMethods,
+            lateRules: dto.lateRules,
           },
         });
 
@@ -371,6 +374,9 @@ export class TenanciesService {
             dto.advanceHeld !== undefined
               ? new Prisma.Decimal(dto.advanceHeld)
               : undefined,
+          graceDays: dto.graceDays,
+          acceptedMethods: dto.acceptedMethods,
+          lateRules: dto.lateRules,
         },
       });
       if (rentChanged) {

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
@@ -13,6 +14,7 @@ import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../payments/application/payments_providers.dart';
+import '../../payments/data/payments_repository.dart';
 import '../application/bills_providers.dart';
 import '../data/bills_repository.dart';
 import '../domain/models.dart';
@@ -418,16 +420,46 @@ class _NoPaymentsYet extends StatelessWidget {
   }
 }
 
-class _PaymentRow extends StatelessWidget {
+class _PaymentRow extends ConsumerStatefulWidget {
   const _PaymentRow({required this.payment});
 
   final PaymentSubmission payment;
 
   @override
+  ConsumerState<_PaymentRow> createState() => _PaymentRowState();
+}
+
+class _PaymentRowState extends ConsumerState<_PaymentRow> {
+  bool _sharingReceipt = false;
+
+  Future<void> _shareReceipt() async {
+    setState(() => _sharingReceipt = true);
+    try {
+      final bytes = await ref
+          .read(paymentsRepositoryProvider)
+          .receiptPdf(widget.payment.id);
+      await shareBytes(
+        bytes: bytes,
+        filename: 'receipt-${widget.payment.id}.pdf',
+        mimeType: 'application/pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _sharingReceipt = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final payment = widget.payment;
     final colors = context.colors;
     final theme = Theme.of(context);
     final rejected = payment.status == PaymentStatus.rejected;
+    final accepted = payment.status == PaymentStatus.accepted;
     return Column(
       children: [
         ListTile(
@@ -465,7 +497,30 @@ class _PaymentRow extends StatelessWidget {
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),
-          trailing: paymentStatusBadge(context, payment.status),
+          trailing: accepted
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    paymentStatusBadge(context, payment.status),
+                    _sharingReceipt
+                        ? const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : IconButton(
+                            tooltip: 'Share receipt',
+                            icon: const Icon(Icons.receipt_long_outlined),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _shareReceipt,
+                          ),
+                  ],
+                )
+              : paymentStatusBadge(context, payment.status),
         ),
         if (rejected && payment.rejectReason != null)
           Padding(

@@ -12,3 +12,9 @@ export function manilaToday(): Date {
     ),
   );
 }
+
+/** Render an arbitrary instant as its Asia/Manila calendar date (YYYY-MM-DD). */
+export function manilaDateString(instant: Date): string {
+  const shifted = new Date(instant.getTime() + MANILA_UTC_OFFSET_MS);
+  return shifted.toISOString().slice(0, 10);
+}

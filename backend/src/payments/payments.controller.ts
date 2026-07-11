@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Query,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import {
   SubmitPaymentDto,
 } from './dto/payments.dto';
 import { PaymentsService } from './payments.service';
+import { renderReceiptPdf } from './receipt-pdf';
 
 @ApiTags('payments')
 @ApiBearerAuth()
@@ -80,6 +82,24 @@ export class PaymentsController {
   })
   detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.paymentsService.detail(user, id);
+  }
+
+  @Roles(Role.OWNER, Role.TENANT, Role.ADMIN)
+  @Get('payments/:id/receipt.pdf')
+  @ApiOperation({
+    summary:
+      "A payment's receipt as a PDF (accepted payments only; owner/tenant/admin-scoped)",
+  })
+  async receiptPdf(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ): Promise<StreamableFile> {
+    const data = await this.paymentsService.receiptForUser(user, id);
+    const buffer = await renderReceiptPdf(data);
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `inline; filename="receipt-${data.paymentId}.pdf"`,
+    });
   }
 
   @Roles(Role.OWNER)

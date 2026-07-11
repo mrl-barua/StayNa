@@ -8,6 +8,8 @@ UI rules live there.
 
 - `backend/` — NestJS + Prisma + PostgreSQL API
 - `app/` — Flutter app (single app, role-based tenant/owner shells)
+- `admin/` — Next.js super-admin console (owner management, tiers, invites)
+- `web/` — Next.js marketing/landing site
 - `docker-compose.yml` — local dev Postgres
 
 ## Local development

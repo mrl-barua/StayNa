@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
@@ -53,6 +54,9 @@ class RoomsScreen extends ConsumerStatefulWidget {
 class _RoomsScreenState extends ConsumerState<RoomsScreen> {
   final _search = TextEditingController();
   String _query = '';
+  final _addKey = GlobalKey();
+  final _searchKey = GlobalKey();
+  final _firstHouseKey = GlobalKey();
 
   @override
   void dispose() {
@@ -75,8 +79,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                   title: Text('Add room to ${group.house.name}'),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    context
-                        .push('/o/rooms/new-room?houseId=${group.house.id}');
+                    context.push('/o/rooms/new-room?houseId=${group.house.id}');
                   },
                 ),
             ListTile(
@@ -103,6 +106,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
         actions: [
           if (overview.valueOrNull != null)
             IconButton(
+              key: _addKey,
               tooltip: 'Add',
               icon: const Icon(Icons.add),
               onPressed: () => _openAddSheet(context, overview.value!),
@@ -131,61 +135,90 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
             );
           }
           final filtered = filterRoomsOverview(groups, _query);
-          return Column(
-            children: [
-              SearchField(
-                controller: _search,
-                hint: 'Search houses and rooms',
-                onChanged: (value) => setState(() => _query = value),
+          return ScreenTour(
+            screenId: 'o_rooms',
+            steps: [
+              TourStep(
+                targetKey: _addKey,
+                title: 'Add a house or room',
+                body:
+                    'Start here to add a boarding house, then add its '
+                    'rooms.',
               ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? RefreshableEmpty(
-                        onRefresh: () =>
-                            ref.refresh(roomsOverviewProvider.future),
-                        child: const EmptyStateView(
-                          icon: Icons.search_off_outlined,
-                          illustration: AppIllustrationKind.searchNoResults,
-                          title: 'No matches',
-                          message:
-                              'No house or room matches your search.',
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(roomsOverviewProvider.future),
-                        child: SwipeActionsGroup(
-                          child: ListView(
-                            children: [
-                              for (final group in filtered) ...[
-                                _HouseHeader(group: group),
-                                if (group.rooms.isEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                    child: Text(
-                                      'No rooms yet — add the first one.',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium!
-                                          .copyWith(
-                                            color:
-                                                context.colors.textSecondary,
-                                          ),
-                                    ),
-                                  ),
-                                for (final room in group.rooms)
-                                  _RoomRow(room: room),
-                              ],
-                              Gaps.h24,
-                            ],
-                          ),
-                        ),
-                      ),
+              TourStep(
+                targetKey: _searchKey,
+                title: 'Search everything',
+                body:
+                    'Find a house or room by name or address across your '
+                    'whole portfolio.',
+              ),
+              TourStep(
+                targetKey: _firstHouseKey,
+                title: 'Houses and rooms',
+                body:
+                    'Tap a house for its rooms, rules, and catalog; tap a '
+                    "room to see who's staying there.",
               ),
             ],
+            child: Column(
+              children: [
+                SearchField(
+                  key: _searchKey,
+                  controller: _search,
+                  hint: 'Search houses and rooms',
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? RefreshableEmpty(
+                          onRefresh: () =>
+                              ref.refresh(roomsOverviewProvider.future),
+                          child: const EmptyStateView(
+                            icon: Icons.search_off_outlined,
+                            illustration: AppIllustrationKind.searchNoResults,
+                            title: 'No matches',
+                            message: 'No house or room matches your search.',
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: () =>
+                              ref.refresh(roomsOverviewProvider.future),
+                          child: SwipeActionsGroup(
+                            child: ListView(
+                              children: [
+                                for (var i = 0; i < filtered.length; i++) ...[
+                                  _HouseHeader(
+                                    key: i == 0 ? _firstHouseKey : null,
+                                    group: filtered[i],
+                                  ),
+                                  if (filtered[i].rooms.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 12,
+                                      ),
+                                      child: Text(
+                                        'No rooms yet — add the first one.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium!
+                                            .copyWith(
+                                              color:
+                                                  context.colors.textSecondary,
+                                            ),
+                                      ),
+                                    ),
+                                  for (final room in filtered[i].rooms)
+                                    _RoomRow(room: room),
+                                ],
+                                Gaps.h24,
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -194,7 +227,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
 }
 
 class _HouseHeader extends ConsumerWidget {
-  const _HouseHeader({required this.group});
+  const _HouseHeader({super.key, required this.group});
 
   final HouseWithRooms group;
 
@@ -208,8 +241,7 @@ class _HouseHeader extends ConsumerWidget {
       id: house.id,
       onEdit: house.isArchived
           ? null
-          : () =>
-              context.push('/o/rooms/house/${house.id}/edit', extra: house),
+          : () => context.push('/o/rooms/house/${house.id}/edit', extra: house),
       onDestructive: house.isArchived
           ? null
           : () => confirmArchiveHouse(context, ref, house.id),
@@ -225,9 +257,9 @@ class _HouseHeader extends ConsumerWidget {
                 child: Text(
                   house.name.toUpperCase(),
                   style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                        color: colors.textSecondary,
-                        letterSpacing: 0.8,
-                      ),
+                    color: colors.textSecondary,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
               if (house.isArchived) ...[
@@ -240,13 +272,16 @@ class _HouseHeader extends ConsumerWidget {
               ],
               Text(
                 '${house.occupiedSlots}/${house.totalCapacity} occupied',
-                style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                      color: colors.textSecondary,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall!.copyWith(color: colors.textSecondary),
               ),
               Gaps.w4,
-              Icon(Icons.chevron_right,
-                  size: IconSizes.sm, color: colors.textSecondary),
+              Icon(
+                Icons.chevron_right,
+                size: IconSizes.sm,
+                color: colors.textSecondary,
+              ),
             ],
           ),
         ),

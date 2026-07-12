@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/onboarding/tour_prefs.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
@@ -30,6 +31,21 @@ class ProfileScreen extends ConsumerWidget {
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.profileCouldNotOpenLink)),
+      );
+    }
+  }
+
+  /// Clears every `tour_seen_*` flag for the signed-in user, so each toured
+  /// screen's coach marks fire again lazily on its next visit.
+  Future<void> _replayTour(BuildContext context, String userId) async {
+    await TourPrefs.resetAll(userId);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Tour reset — it'll show again as you revisit each screen.",
+          ),
+        ),
       );
     }
   }
@@ -75,8 +91,10 @@ class ProfileScreen extends ConsumerWidget {
           // (which also offers "Wrong email?" → change email).
           if (user != null && !user.emailVerified) ...[
             ListTile(
-              leading:
-                  Icon(Icons.mark_email_unread_outlined, color: colors.warning),
+              leading: Icon(
+                Icons.mark_email_unread_outlined,
+                color: colors.warning,
+              ),
               title: Text(l10n.profileEmailNotVerified),
               subtitle: Text(l10n.profileVerifyNudge),
               trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
@@ -111,32 +129,34 @@ class ProfileScreen extends ConsumerWidget {
           ),
           Divider(height: 1, color: colors.divider),
           ListTile(
-            leading:
-                Icon(Icons.description_outlined, color: colors.textPrimary),
+            leading: Icon(
+              Icons.description_outlined,
+              color: colors.textPrimary,
+            ),
             title: Text(l10n.profileTerms),
             trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
-            onTap: () => _openExternal(
-              context,
-              Uri.parse('https://stayna.app/terms'),
-            ),
+            onTap: () =>
+                _openExternal(context, Uri.parse('https://stayna.app/terms')),
           ),
           Divider(height: 1, color: colors.divider),
           ListTile(
-            leading:
-                Icon(Icons.privacy_tip_outlined, color: colors.textPrimary),
+            leading: Icon(
+              Icons.privacy_tip_outlined,
+              color: colors.textPrimary,
+            ),
             title: Text(l10n.profilePrivacy),
             trailing: Icon(Icons.open_in_new, color: colors.textSecondary),
-            onTap: () => _openExternal(
-              context,
-              Uri.parse('https://stayna.app/privacy'),
-            ),
+            onTap: () =>
+                _openExternal(context, Uri.parse('https://stayna.app/privacy')),
           ),
           Divider(height: 1, color: colors.divider),
           ListTile(
             leading: Icon(Icons.info_outline, color: colors.textPrimary),
             title: Text(l10n.profileAbout),
             // Resolves to "StayNa 1.0.0 (1)" once PackageInfo loads.
-            subtitle: ref.watch(packageInfoProvider).when(
+            subtitle: ref
+                .watch(packageInfoProvider)
+                .when(
                   loading: () => const Text('…'),
                   error: (_, __) => Text(l10n.appTitle),
                   data: (info) => Text(
@@ -145,16 +165,29 @@ class ProfileScreen extends ConsumerWidget {
                 ),
           ),
           Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading: Icon(Icons.tour_outlined, color: colors.textPrimary),
+            title: const Text('Replay app tour'),
+            subtitle: const Text('Show the guided tips again on each screen'),
+            onTap: user == null ? null : () => _replayTour(context, user.id),
+          ),
+          Divider(height: 1, color: colors.divider),
+          ListTile(
+            leading: Icon(Icons.help_outline, color: colors.textPrimary),
+            title: const Text('FAQs'),
+            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+            onTap: () => context.push('/faq'),
+          ),
+          Divider(height: 1, color: colors.divider),
           // destructive action separated from regular items (MASTER.md)
           Gaps.h24,
           ListTile(
             leading: Icon(Icons.logout, color: colors.danger),
             title: Text(
               l10n.commonLogOut,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyLarge!
-                  .copyWith(color: colors.danger),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge!.copyWith(color: colors.danger),
             ),
             onTap: () async {
               final confirmed = await showDialog<bool>(
@@ -190,10 +223,9 @@ class ProfileScreen extends ConsumerWidget {
             leading: Icon(Icons.delete_forever_outlined, color: colors.danger),
             title: Text(
               l10n.deleteAccountTitle,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyLarge!
-                  .copyWith(color: colors.danger),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge!.copyWith(color: colors.danger),
             ),
             onTap: () => context.push('/profile/delete-account'),
           ),
@@ -228,9 +260,7 @@ class _ProfileHeader extends StatelessWidget {
                           user.name.isNotEmpty
                               ? user.name[0].toUpperCase()
                               : '?',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall!
+                          style: Theme.of(context).textTheme.headlineSmall!
                               .copyWith(color: Colors.white),
                         ),
                       ),
@@ -247,19 +277,17 @@ class _ProfileHeader extends StatelessWidget {
         Text(
           user.email,
           textAlign: TextAlign.center,
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium!
-              .copyWith(color: colors.textSecondary),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
         ),
         if (user.phone != null && user.phone!.isNotEmpty)
           Text(
             user.phone!,
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium!
-                .copyWith(color: colors.textSecondary),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
           ),
       ],
     );
@@ -300,19 +328,21 @@ class _ProfileHeaderError extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 8),
       child: Column(
         children: [
-          Icon(Icons.person_off_outlined, size: 40, color: colors.textSecondary),
+          Icon(
+            Icons.person_off_outlined,
+            size: 40,
+            color: colors.textSecondary,
+          ),
           const SizedBox(height: 12),
           Text(
             apiErrorMessage(error, context.l10n),
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium!
-                .copyWith(color: colors.textSecondary),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 8),
-          TextButton(
-              onPressed: onRetry, child: Text(context.l10n.commonRetry)),
+          TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
         ],
       ),
     );

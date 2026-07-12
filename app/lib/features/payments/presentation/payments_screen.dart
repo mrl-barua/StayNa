@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/app_illustrations.dart';
@@ -45,34 +46,62 @@ class PaymentsScreen extends ConsumerStatefulWidget {
 
 class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   _Filter _filter = _Filter.pending;
+  final _segmentKey = GlobalKey();
+  final _bellKey = GlobalKey();
+  final _searchKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Payments'),
-        actions: const [NotificationBell()],
+        actions: [NotificationBell(key: _bellKey)],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SegmentedButton<_Filter>(
-              segments: const [
-                ButtonSegment(value: _Filter.pending, label: Text('Pending')),
-                ButtonSegment(value: _Filter.history, label: Text('History')),
-              ],
-              selected: {_filter},
-              onSelectionChanged: (selection) =>
-                  setState(() => _filter = selection.first),
-            ),
+      body: ScreenTour(
+        screenId: 'o_payments',
+        steps: [
+          TourStep(
+            targetKey: _segmentKey,
+            title: 'Pending vs. history',
+            body:
+                'Switch between proofs waiting for your review and every '
+                'payment you\'ve already decided.',
           ),
-          Expanded(
-            child: _filter == _Filter.pending
-                ? const _PendingList()
-                : const _HistoryList(),
+          TourStep(
+            targetKey: _searchKey,
+            title: 'Search the queue',
+            body:
+                "Find a submission by the tenant's name or the amount "
+                'they paid.',
+          ),
+          TourStep(
+            targetKey: _bellKey,
+            title: 'Get notified',
+            body: 'New payment submissions notify you here.',
           ),
         ],
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: SegmentedButton<_Filter>(
+                key: _segmentKey,
+                segments: const [
+                  ButtonSegment(value: _Filter.pending, label: Text('Pending')),
+                  ButtonSegment(value: _Filter.history, label: Text('History')),
+                ],
+                selected: {_filter},
+                onSelectionChanged: (selection) =>
+                    setState(() => _filter = selection.first),
+              ),
+            ),
+            Expanded(
+              child: _filter == _Filter.pending
+                  ? _PendingList(searchFieldKey: _searchKey)
+                  : const _HistoryList(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -80,7 +109,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
 /// Pending tab: a single server-filtered page (`status=PENDING`).
 class _PendingList extends ConsumerStatefulWidget {
-  const _PendingList();
+  const _PendingList({this.searchFieldKey});
+
+  /// Tour anchor for the search field below (owned by [PaymentsScreen]).
+  final GlobalKey? searchFieldKey;
 
   @override
   ConsumerState<_PendingList> createState() => _PendingListState();
@@ -113,7 +145,8 @@ class _PendingListState extends ConsumerState<_PendingList> {
               icon: Icons.payments_outlined,
               illustration: AppIllustrationKind.allCaughtUp,
               title: 'No pending payments',
-              message: 'Payment proofs submitted by tenants appear '
+              message:
+                  'Payment proofs submitted by tenants appear '
                   'here for your review.',
             ),
           );
@@ -122,6 +155,7 @@ class _PendingListState extends ConsumerState<_PendingList> {
         return Column(
           children: [
             SearchField(
+              key: widget.searchFieldKey,
               controller: _search,
               hint: 'Search by tenant or amount',
               onChanged: (value) => setState(() => _query = value),
@@ -286,10 +320,9 @@ class _LoadMoreFooter extends StatelessWidget {
                   Flexible(
                     child: Text(
                       'Couldn\'t load more payments',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall!
-                          .copyWith(color: colors.danger),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall!.copyWith(color: colors.danger),
                     ),
                   ),
                 ],
@@ -312,10 +345,9 @@ class _LoadMoreFooter extends StatelessWidget {
       child: Center(
         child: Text(
           'No more payments',
-          style: Theme.of(context)
-              .textTheme
-              .labelSmall!
-              .copyWith(color: colors.textSecondary),
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall!.copyWith(color: colors.textSecondary),
         ),
       ),
     );
@@ -345,8 +377,10 @@ class _PaymentRow extends StatelessWidget {
               child: payment.isDepositSettlement
                   ? ColoredBox(
                       color: colors.background,
-                      child: Icon(Icons.savings_outlined,
-                          color: colors.textSecondary),
+                      child: Icon(
+                        Icons.savings_outlined,
+                        color: colors.textSecondary,
+                      ),
                     )
                   : AuthImage(path: payment.proofPath, cacheWidth: 44),
             ),
@@ -359,8 +393,9 @@ class _PaymentRow extends StatelessWidget {
             '${payment.billDescription} · ${payment.roomName}, '
             '${payment.houseName}\n'
             'Submitted ${formatDate(payment.createdAt)}',
-            style:
-                theme.textTheme.bodySmall!.copyWith(color: colors.textSecondary),
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: colors.textSecondary,
+            ),
           ),
           isThreeLine: true,
           trailing: Row(

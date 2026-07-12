@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
@@ -23,6 +24,9 @@ class BillsScreen extends ConsumerStatefulWidget {
 
 class _BillsScreenState extends ConsumerState<BillsScreen> {
   final _controller = ScrollController();
+  final _outstandingKey = GlobalKey();
+  final _statementKey = GlobalKey();
+  final _settledKey = GlobalKey();
 
   @override
   void initState() {
@@ -61,6 +65,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         actions: [
           if (tenancyId != null)
             IconButton(
+              key: _statementKey,
               tooltip: 'Statement of account',
               icon: const Icon(Icons.description_outlined),
               onPressed: () => context.push('/statement/$tenancyId'),
@@ -93,30 +98,63 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
           }
           // The Outstanding/Settled sectioning applies to the pages loaded so
           // far; older settled bills stream in as the user loads more.
-          final outstanding = [for (final b in all) if (!b.isSettled) b];
-          final settled = [for (final b in all) if (b.isSettled) b];
-          return RefreshIndicator(
-            onRefresh: () => ref.refresh(myBillsProvider.future),
-            child: ListView(
-              controller: _controller,
-              children: [
-                if (outstanding.isNotEmpty) ...[
-                  const SectionHeader(title: 'Outstanding'),
-                  for (final bill in outstanding) _BillRow(bill: bill),
+          final outstanding = [
+            for (final b in all)
+              if (!b.isSettled) b,
+          ];
+          final settled = [
+            for (final b in all)
+              if (b.isSettled) b,
+          ];
+          return ScreenTour(
+            screenId: 't_bills',
+            steps: [
+              TourStep(
+                targetKey: _outstandingKey,
+                title: 'Outstanding bills',
+                body:
+                    'Bills you still owe show up here, soonest due date '
+                    'first. Tap one to see the breakdown and submit a '
+                    'payment.',
+              ),
+              TourStep(
+                targetKey: _statementKey,
+                title: 'Statement of account',
+                body:
+                    'Tap here anytime for a full, dated statement of your '
+                    'charges and payments.',
+              ),
+              TourStep(
+                targetKey: _settledKey,
+                title: 'Settled bills',
+                body:
+                    "Bills you've fully paid move down here — open one to "
+                    'share a PDF receipt for any accepted payment.',
+              ),
+            ],
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(myBillsProvider.future),
+              child: ListView(
+                controller: _controller,
+                children: [
+                  if (outstanding.isNotEmpty) ...[
+                    SectionHeader(key: _outstandingKey, title: 'Outstanding'),
+                    for (final bill in outstanding) _BillRow(bill: bill),
+                  ],
+                  if (settled.isNotEmpty) ...[
+                    SectionHeader(key: _settledKey, title: 'Settled'),
+                    for (final bill in settled) _BillRow(bill: bill),
+                  ],
+                  LoadMoreFooter(
+                    noun: context.l10n.nounBills,
+                    hasMore: state.hasMore,
+                    loading: state.loadingMore,
+                    failed: bills.hasError,
+                    onLoadMore: () =>
+                        ref.read(myBillsProvider.notifier).loadMore(),
+                  ),
                 ],
-                if (settled.isNotEmpty) ...[
-                  const SectionHeader(title: 'Settled'),
-                  for (final bill in settled) _BillRow(bill: bill),
-                ],
-                LoadMoreFooter(
-                  noun: context.l10n.nounBills,
-                  hasMore: state.hasMore,
-                  loading: state.loadingMore,
-                  failed: bills.hasError,
-                  onLoadMore: () =>
-                      ref.read(myBillsProvider.notifier).loadMore(),
-                ),
-              ],
+              ),
             ),
           );
         },
@@ -145,19 +183,17 @@ class _BillRow extends StatelessWidget {
               borderRadius: AppRadius.controlAll,
               border: Border.all(color: colors.divider, width: 0.5),
             ),
-            child: Icon(
-              bill.type.icon,
-              color: colors.textSecondary,
-            ),
+            child: Icon(bill.type.icon, color: colors.textSecondary),
           ),
-          title:
-              Text(bill.description, style: Theme.of(context).textTheme.titleMedium),
+          title: Text(
+            bill.description,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           subtitle: Text(
             '${formatPeso(bill.amount)} · due ${formatDate(bill.dueDate)}',
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall!
-                .copyWith(color: colors.textSecondary),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

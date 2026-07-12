@@ -11,6 +11,9 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/bill_templates/domain/models.dart';
+import '../../features/bill_templates/presentation/bill_template_form_screen.dart';
+import '../../features/bill_templates/presentation/owner_bill_templates_screen.dart';
 import '../../features/bills/domain/models.dart';
 import '../../features/bills/presentation/add_charge_screen.dart';
 import '../../features/bills/presentation/bill_detail_screen.dart';
@@ -49,6 +52,7 @@ import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/reports/presentation/arrears_aging_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
+import '../../features/faq/presentation/faq_screen.dart';
 import '../../features/subscription/presentation/request_downgrade_screen.dart';
 import '../../features/subscription/presentation/request_upgrade_screen.dart';
 import '../../features/tickets/presentation/new_ticket_screen.dart';
@@ -68,14 +72,13 @@ import 'unknown_route_screen.dart';
 // One navigator key per branch, shared between each StatefulShellBranch and the
 // SwipeableShellBody so the pager can read a branch's `canPop` (root-only swipe
 // gate). Length must equal the tab count of the matching shell.
-final _tenantBranchKeys =
-    List.generate(5, (_) => GlobalKey<NavigatorState>());
-final _ownerBranchKeys =
-    List.generate(5, (_) => GlobalKey<NavigatorState>());
+final _tenantBranchKeys = List.generate(5, (_) => GlobalKey<NavigatorState>());
+final _ownerBranchKeys = List.generate(5, (_) => GlobalKey<NavigatorState>());
 
 /// Maps the `?status=` deep-link query to a [BillStatus]; unknown/absent → null
 /// ("All"). Accepts the API casing the owner-wide bills screen emits.
-BillStatus? _billStatusFromQuery(String? value) => switch (value?.toUpperCase()) {
+BillStatus? _billStatusFromQuery(String? value) =>
+    switch (value?.toUpperCase()) {
       'UNPAID' => BillStatus.unpaid,
       'PARTIAL' => BillStatus.partial,
       'PAID' => BillStatus.paid,
@@ -96,24 +99,31 @@ String _paymentsLabel(AppLocalizations l10n) => l10n.tabPayments;
 
 const _tenantTabs = [
   ShellTab(
-      label: _homeLabel, icon: Icons.home_outlined, selectedIcon: Icons.home),
+    label: _homeLabel,
+    icon: Icons.home_outlined,
+    selectedIcon: Icons.home,
+  ),
   ShellTab(
-      label: _billsLabel,
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long),
+    label: _billsLabel,
+    icon: Icons.receipt_long_outlined,
+    selectedIcon: Icons.receipt_long,
+  ),
   ShellTab(
-      label: _ticketsLabel,
-      icon: Icons.support_agent_outlined,
-      selectedIcon: Icons.support_agent),
+    label: _ticketsLabel,
+    icon: Icons.support_agent_outlined,
+    selectedIcon: Icons.support_agent,
+  ),
   ShellTab(
-      label: _alertsLabel,
-      icon: Icons.notifications_outlined,
-      selectedIcon: Icons.notifications,
-      showsUnreadBadge: true),
+    label: _alertsLabel,
+    icon: Icons.notifications_outlined,
+    selectedIcon: Icons.notifications,
+    showsUnreadBadge: true,
+  ),
   ShellTab(
-      label: _profileLabel,
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person),
+    label: _profileLabel,
+    icon: Icons.person_outline,
+    selectedIcon: Icons.person,
+  ),
 ];
 
 /// The auth-driven route decision, extracted from the [GoRouter] `redirect`
@@ -125,7 +135,8 @@ String? authRedirect({
   required String location,
 }) {
   // Screens reachable while signed out.
-  final onAuthScreen = location == '/login' ||
+  final onAuthScreen =
+      location == '/login' ||
       location == '/register' ||
       location == '/forgot-password';
 
@@ -167,25 +178,30 @@ String? authRedirect({
 
 const _ownerTabs = [
   ShellTab(
-      label: _dashboardLabel,
-      icon: Icons.space_dashboard_outlined,
-      selectedIcon: Icons.space_dashboard),
+    label: _dashboardLabel,
+    icon: Icons.space_dashboard_outlined,
+    selectedIcon: Icons.space_dashboard,
+  ),
   ShellTab(
-      label: _roomsLabel,
-      icon: Icons.meeting_room_outlined,
-      selectedIcon: Icons.meeting_room),
+    label: _roomsLabel,
+    icon: Icons.meeting_room_outlined,
+    selectedIcon: Icons.meeting_room,
+  ),
   ShellTab(
-      label: _paymentsLabel,
-      icon: Icons.payments_outlined,
-      selectedIcon: Icons.payments),
+    label: _paymentsLabel,
+    icon: Icons.payments_outlined,
+    selectedIcon: Icons.payments,
+  ),
   ShellTab(
-      label: _ticketsLabel,
-      icon: Icons.support_agent_outlined,
-      selectedIcon: Icons.support_agent),
+    label: _ticketsLabel,
+    icon: Icons.support_agent_outlined,
+    selectedIcon: Icons.support_agent,
+  ),
   ShellTab(
-      label: _profileLabel,
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person),
+    label: _profileLabel,
+    icon: Icons.person_outline,
+    selectedIcon: Icons.person,
+  ),
 ];
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -213,8 +229,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
-          path: '/register',
-          builder: (context, state) => const RegisterScreen()),
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
       GoRoute(
         path: '/forgot-password',
         builder: (context, state) => const ForgotPasswordScreen(),
@@ -230,9 +247,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the tenant from their bills screen.
       GoRoute(
         path: '/statement/:tenancyId',
-        builder: (context, state) => StatementScreen(
-          tenancyId: state.pathParameters['tenancyId']!,
-        ),
+        builder: (context, state) =>
+            StatementScreen(tenancyId: state.pathParameters['tenancyId']!),
       ),
       // Neutral path so either role can edit their own profile.
       GoRoute(
@@ -273,138 +289,156 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/appearance',
         builder: (context, state) => const AppearanceScreen(),
       ),
+      // Neutral path so either role reaches the shared FAQ screen from
+      // Profile → Help & support (IMPROVEMENTS.md §2).
+      GoRoute(path: '/faq', builder: (context, state) => const FaqScreen()),
       StatefulShellRoute(
         builder: (context, state, navigationShell) =>
             RoleShell(navigationShell: navigationShell, tabs: _tenantTabs),
         navigatorContainerBuilder: (context, navigationShell, children) =>
             SwipeableShellBody(
-          navigationShell: navigationShell,
-          branches: children,
-          branchKeys: _tenantBranchKeys,
-        ),
+              navigationShell: navigationShell,
+              branches: children,
+              branchKeys: _tenantBranchKeys,
+            ),
         branches: [
-          StatefulShellBranch(navigatorKey: _tenantBranchKeys[0], routes: [
-            GoRoute(
-              path: '/t/home',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: MyRoomScreen()),
-              routes: [
-                // `extra` carries the tenant's own tenancy id (fast path);
-                // null on a cold deep link — the screens then resolve it via
-                // the my-room provider instead of crashing on the cast.
-                GoRoute(
-                  path: 'order',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: TenantCatalogScreen(
-                      tenancyId: state.extra as String?,
-                    ),
-                  ),
-                ),
-                GoRoute(
-                  path: 'orders',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: TenantOrdersScreen(
-                      tenancyId: state.extra as String?,
-                    ),
-                  ),
-                ),
-                GoRoute(
-                  path: 'house-rules',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: const TenantHouseRulesScreen(),
-                  ),
-                ),
-                GoRoute(
-                  path: 'visitor-passes',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: const VisitorPassesScreen(),
-                  ),
-                  routes: [
-                    GoRoute(
-                      path: 'new',
-                      pageBuilder: (context, state) => const MaterialPage(
-                        fullscreenDialog: true,
-                        child: NewVisitorPassScreen(),
+          StatefulShellBranch(
+            navigatorKey: _tenantBranchKeys[0],
+            routes: [
+              GoRoute(
+                path: '/t/home',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: MyRoomScreen()),
+                routes: [
+                  // `extra` carries the tenant's own tenancy id (fast path);
+                  // null on a cold deep link — the screens then resolve it via
+                  // the my-room provider instead of crashing on the cast.
+                  GoRoute(
+                    path: 'order',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: TenantCatalogScreen(
+                        tenancyId: state.extra as String?,
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _tenantBranchKeys[1], routes: [
-            GoRoute(
-              path: '/t/bills',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: BillsScreen()),
-              routes: [
-                GoRoute(
-                  path: 'bill/:billId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: BillDetailScreen(
-                      billId: state.pathParameters['billId']!,
+                  ),
+                  GoRoute(
+                    path: 'orders',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: TenantOrdersScreen(
+                        tenancyId: state.extra as String?,
+                      ),
                     ),
                   ),
-                  routes: [
-                    GoRoute(
-                      path: 'pay',
-                      pageBuilder: (context, state) => MaterialPage(
-                        fullscreenDialog: true,
-                        child: SubmitPaymentScreen(
-                          billId: state.pathParameters['billId']!,
-                          bill: state.extra as Bill?,
+                  GoRoute(
+                    path: 'house-rules',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const TenantHouseRulesScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'visitor-passes',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const VisitorPassesScreen(),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        pageBuilder: (context, state) => const MaterialPage(
+                          fullscreenDialog: true,
+                          child: NewVisitorPassScreen(),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _tenantBranchKeys[2], routes: [
-            GoRoute(
-              path: '/t/tickets',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: TicketsScreen()),
-              routes: [
-                GoRoute(
-                  path: 'new',
-                  pageBuilder: (context, state) => const MaterialPage(
-                    fullscreenDialog: true,
-                    child: NewTicketScreen(),
+                    ],
                   ),
-                ),
-                GoRoute(
-                  path: 'ticket/:ticketId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: TicketDetailScreen(
-                      ticketId: state.pathParameters['ticketId']!,
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _tenantBranchKeys[1],
+            routes: [
+              GoRoute(
+                path: '/t/bills',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: BillsScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'bill/:billId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: BillDetailScreen(
+                        billId: state.pathParameters['billId']!,
+                      ),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'pay',
+                        pageBuilder: (context, state) => MaterialPage(
+                          fullscreenDialog: true,
+                          child: SubmitPaymentScreen(
+                            billId: state.pathParameters['billId']!,
+                            bill: state.extra as Bill?,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _tenantBranchKeys[2],
+            routes: [
+              GoRoute(
+                path: '/t/tickets',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: TicketsScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    pageBuilder: (context, state) => const MaterialPage(
+                      fullscreenDialog: true,
+                      child: NewTicketScreen(),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _tenantBranchKeys[3], routes: [
-            GoRoute(
-              path: '/t/alerts',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: NotificationsScreen()),
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _tenantBranchKeys[4], routes: [
-            GoRoute(
-              path: '/t/profile',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: ProfileScreen()),
-            ),
-          ]),
+                  GoRoute(
+                    path: 'ticket/:ticketId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: TicketDetailScreen(
+                        ticketId: state.pathParameters['ticketId']!,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _tenantBranchKeys[3],
+            routes: [
+              GoRoute(
+                path: '/t/alerts',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: NotificationsScreen()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _tenantBranchKeys[4],
+            routes: [
+              GoRoute(
+                path: '/t/profile',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ProfileScreen()),
+              ),
+            ],
+          ),
         ],
       ),
       StatefulShellRoute(
@@ -412,295 +446,339 @@ final routerProvider = Provider<GoRouter>((ref) {
             RoleShell(navigationShell: navigationShell, tabs: _ownerTabs),
         navigatorContainerBuilder: (context, navigationShell, children) =>
             SwipeableShellBody(
-          navigationShell: navigationShell,
-          branches: children,
-          branchKeys: _ownerBranchKeys,
-        ),
+              navigationShell: navigationShell,
+              branches: children,
+              branchKeys: _ownerBranchKeys,
+            ),
         branches: [
-          StatefulShellBranch(navigatorKey: _ownerBranchKeys[0], routes: [
-            GoRoute(
-              path: '/o/dashboard',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: DashboardScreen()),
-              routes: [
-                GoRoute(
-                  path: 'upgrade',
-                  pageBuilder: (context, state) => MaterialPage(
-                    fullscreenDialog: true,
-                    child: RequestUpgradeScreen(
-                      subscription: state.extra as Subscription?,
+          StatefulShellBranch(
+            navigatorKey: _ownerBranchKeys[0],
+            routes: [
+              GoRoute(
+                path: '/o/dashboard',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: DashboardScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'upgrade',
+                    pageBuilder: (context, state) => MaterialPage(
+                      fullscreenDialog: true,
+                      child: RequestUpgradeScreen(
+                        subscription: state.extra as Subscription?,
+                      ),
                     ),
                   ),
-                ),
-                GoRoute(
-                  path: 'downgrade',
-                  pageBuilder: (context, state) => MaterialPage(
-                    fullscreenDialog: true,
-                    child: RequestDowngradeScreen(
-                      subscription: state.extra as Subscription?,
+                  GoRoute(
+                    path: 'downgrade',
+                    pageBuilder: (context, state) => MaterialPage(
+                      fullscreenDialog: true,
+                      child: RequestDowngradeScreen(
+                        subscription: state.extra as Subscription?,
+                      ),
                     ),
                   ),
-                ),
-                GoRoute(
-                  path: 'arrears',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: const ArrearsAgingScreen(),
+                  GoRoute(
+                    path: 'arrears',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const ArrearsAgingScreen(),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            // Owner-wide bills, optionally pre-filtered via ?status= (still
-            // reachable from other surfaces; the dashboard's overdue attention
-            // row now deep-links to /o/dashboard/arrears).
-            GoRoute(
-              path: '/o/bills',
-              pageBuilder: (context, state) => bubbleRevealPage(
-                state: state,
-                child: OwnerBillsScreen(
-                  initialStatus: _billStatusFromQuery(
-                    state.uri.queryParameters['status'],
-                  ),
-                ),
+                ],
               ),
-              routes: [
-                GoRoute(
-                  path: 'bill/:billId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: BillDetailScreen(
-                      billId: state.pathParameters['billId']!,
-                      canSubmitPayment: false,
-                      canVoid: true,
+              // Owner-wide bills, optionally pre-filtered via ?status= (still
+              // reachable from other surfaces; the dashboard's overdue attention
+              // row now deep-links to /o/dashboard/arrears).
+              GoRoute(
+                path: '/o/bills',
+                pageBuilder: (context, state) => bubbleRevealPage(
+                  state: state,
+                  child: OwnerBillsScreen(
+                    initialStatus: _billStatusFromQuery(
+                      state.uri.queryParameters['status'],
                     ),
                   ),
                 ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _ownerBranchKeys[1], routes: [
-            GoRoute(
-              path: '/o/rooms',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: RoomsScreen()),
-              routes: [
-                GoRoute(
-                  path: 'new-house',
-                  builder: (context, state) =>
-                      HouseFormScreen(existing: state.extra as House?),
-                ),
-                GoRoute(
-                  path: 'new-room',
-                  builder: (context, state) => RoomFormScreen(
-                    houseId: state.uri.queryParameters['houseId'],
-                  ),
-                ),
-                GoRoute(
-                  path: 'house/:houseId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: HouseDetailScreen(
-                      houseId: state.pathParameters['houseId']!,
-                    ),
-                  ),
-                  routes: [
-                    GoRoute(
-                      path: 'edit',
-                      builder: (context, state) =>
-                          HouseFormScreen(existing: state.extra as House?),
-                    ),
-                    GoRoute(
-                      path: 'catalog',
-                      pageBuilder: (context, state) => bubbleRevealPage(
-                        state: state,
-                        child: OwnerCatalogScreen(
-                          houseId: state.pathParameters['houseId']!,
-                        ),
+                routes: [
+                  GoRoute(
+                    path: 'bill/:billId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: BillDetailScreen(
+                        billId: state.pathParameters['billId']!,
+                        canSubmitPayment: false,
+                        canVoid: true,
                       ),
-                      routes: [
-                        GoRoute(
-                          path: 'new',
-                          pageBuilder: (context, state) => MaterialPage(
-                            fullscreenDialog: true,
-                            child: CatalogItemFormScreen(
-                              houseId: state.pathParameters['houseId']!,
-                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _ownerBranchKeys[1],
+            routes: [
+              GoRoute(
+                path: '/o/rooms',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: RoomsScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'new-house',
+                    builder: (context, state) =>
+                        HouseFormScreen(existing: state.extra as House?),
+                  ),
+                  GoRoute(
+                    path: 'new-room',
+                    builder: (context, state) => RoomFormScreen(
+                      houseId: state.uri.queryParameters['houseId'],
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'house/:houseId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: HouseDetailScreen(
+                        houseId: state.pathParameters['houseId']!,
+                      ),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        builder: (context, state) =>
+                            HouseFormScreen(existing: state.extra as House?),
+                      ),
+                      GoRoute(
+                        path: 'catalog',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: OwnerCatalogScreen(
+                            houseId: state.pathParameters['houseId']!,
                           ),
                         ),
-                        GoRoute(
-                          path: ':itemId/edit',
-                          pageBuilder: (context, state) => MaterialPage(
-                            fullscreenDialog: true,
-                            child: CatalogItemFormScreen(
-                              houseId: state.pathParameters['houseId']!,
-                              existing: state.extra
-                                  as ordering.CatalogItem?,
+                        routes: [
+                          GoRoute(
+                            path: 'new',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: CatalogItemFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    GoRoute(
-                      path: 'orders',
-                      pageBuilder: (context, state) => bubbleRevealPage(
-                        state: state,
-                        child: OwnerOrdersScreen(
-                          houseId: state.pathParameters['houseId']!,
+                          GoRoute(
+                            path: ':itemId/edit',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: CatalogItemFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                                existing: state.extra as ordering.CatalogItem?,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'orders',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: OwnerOrdersScreen(
+                            houseId: state.pathParameters['houseId']!,
+                          ),
                         ),
                       ),
-                    ),
-                    GoRoute(
-                      path: 'rules',
-                      pageBuilder: (context, state) => bubbleRevealPage(
-                        state: state,
-                        child: OwnerHouseRulesScreen(
-                          houseId: state.pathParameters['houseId']!,
+                      GoRoute(
+                        path: 'rules',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: OwnerHouseRulesScreen(
+                            houseId: state.pathParameters['houseId']!,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                GoRoute(
-                  path: 'room/:roomId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: RoomDetailScreen(
-                      roomId: state.pathParameters['roomId']!,
-                    ),
+                      GoRoute(
+                        path: 'bill-templates',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: OwnerBillTemplatesScreen(
+                            houseId: state.pathParameters['houseId']!,
+                          ),
+                        ),
+                        routes: [
+                          GoRoute(
+                            path: 'new',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: BillTemplateFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                              ),
+                            ),
+                          ),
+                          GoRoute(
+                            path: ':templateId/edit',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: BillTemplateFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                                existing: state.extra as BillTemplate?,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  routes: [
-                    GoRoute(
-                      path: 'edit',
-                      builder: (context, state) => RoomFormScreen(
-                        existing: state.extra as RoomSummary?,
-                      ),
-                    ),
-                    GoRoute(
-                      path: 'add-tenant',
-                      builder: (context, state) => TenantFormScreen(
+                  GoRoute(
+                    path: 'room/:roomId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: RoomDetailScreen(
                         roomId: state.pathParameters['roomId']!,
-                        room: state.extra as RoomSummary?,
                       ),
                     ),
-                    GoRoute(
-                      path: 'tenancy/:tenancyId/edit',
-                      builder: (context, state) => TenantFormScreen(
-                        roomId: state.pathParameters['roomId']!,
-                        existing: state.extra as Tenancy?,
-                      ),
-                    ),
-                    GoRoute(
-                      path: 'tenancy/:tenancyId',
-                      pageBuilder: (context, state) => bubbleRevealPage(
-                        state: state,
-                        child: TenantDetailScreen(
-                          tenancyId: state.pathParameters['tenancyId']!,
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        builder: (context, state) => RoomFormScreen(
+                          existing: state.extra as RoomSummary?,
                         ),
                       ),
-                      routes: [
-                        GoRoute(
-                          path: 'identity',
-                          // `extra` is the fast path; a cold deep link fetches
-                          // the detail by the :tenancyId param instead.
-                          builder: (context, state) => TenantIdentityScreen(
+                      GoRoute(
+                        path: 'add-tenant',
+                        builder: (context, state) => TenantFormScreen(
+                          roomId: state.pathParameters['roomId']!,
+                          room: state.extra as RoomSummary?,
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'tenancy/:tenancyId/edit',
+                        builder: (context, state) => TenantFormScreen(
+                          roomId: state.pathParameters['roomId']!,
+                          existing: state.extra as Tenancy?,
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'tenancy/:tenancyId',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: TenantDetailScreen(
                             tenancyId: state.pathParameters['tenancyId']!,
-                            detail: state.extra as TenancyDetail?,
                           ),
                         ),
-                        GoRoute(
-                          path: 'add-guest',
-                          pageBuilder: (context, state) => MaterialPage(
-                            fullscreenDialog: true,
-                            child: GuestFormScreen(
+                        routes: [
+                          GoRoute(
+                            path: 'identity',
+                            // `extra` is the fast path; a cold deep link fetches
+                            // the detail by the :tenancyId param instead.
+                            builder: (context, state) => TenantIdentityScreen(
+                              tenancyId: state.pathParameters['tenancyId']!,
+                              detail: state.extra as TenancyDetail?,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'add-guest',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: GuestFormScreen(
+                                tenancyId: state.pathParameters['tenancyId']!,
+                                roomId: state.pathParameters['roomId']!,
+                              ),
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'add-charge',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: AddChargeScreen(
+                                tenancyId: state.pathParameters['tenancyId']!,
+                              ),
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'transfer',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: TransferRoomScreen(
+                                tenancyId: state.pathParameters['tenancyId']!,
+                              ),
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'guest/:guestId',
+                            builder: (context, state) => GuestFormScreen(
                               tenancyId: state.pathParameters['tenancyId']!,
                               roomId: state.pathParameters['roomId']!,
+                              existing: state.extra as Guest?,
                             ),
                           ),
-                        ),
-                        GoRoute(
-                          path: 'add-charge',
-                          pageBuilder: (context, state) => MaterialPage(
-                            fullscreenDialog: true,
-                            child: AddChargeScreen(
-                              tenancyId: state.pathParameters['tenancyId']!,
-                            ),
-                          ),
-                        ),
-                        GoRoute(
-                          path: 'transfer',
-                          pageBuilder: (context, state) => MaterialPage(
-                            fullscreenDialog: true,
-                            child: TransferRoomScreen(
-                              tenancyId: state.pathParameters['tenancyId']!,
-                            ),
-                          ),
-                        ),
-                        GoRoute(
-                          path: 'guest/:guestId',
-                          builder: (context, state) => GuestFormScreen(
-                            tenancyId: state.pathParameters['tenancyId']!,
-                            roomId: state.pathParameters['roomId']!,
-                            existing: state.extra as Guest?,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _ownerBranchKeys[2], routes: [
-            GoRoute(
-              path: '/o/payments',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: PaymentsScreen()),
-              routes: [
-                GoRoute(
-                  path: 'review/:paymentId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: PaymentReviewScreen(
-                      paymentId: state.pathParameters['paymentId']!,
-                      payment: state.extra as PaymentReview?,
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _ownerBranchKeys[2],
+            routes: [
+              GoRoute(
+                path: '/o/payments',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: PaymentsScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'review/:paymentId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: PaymentReviewScreen(
+                        paymentId: state.pathParameters['paymentId']!,
+                        payment: state.extra as PaymentReview?,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _ownerBranchKeys[3], routes: [
-            GoRoute(
-              path: '/o/tickets',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: OwnerTicketsScreen()),
-              routes: [
-                GoRoute(
-                  path: 'ticket/:ticketId',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: TicketDetailScreen(
-                      ticketId: state.pathParameters['ticketId']!,
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _ownerBranchKeys[3],
+            routes: [
+              GoRoute(
+                path: '/o/tickets',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: OwnerTicketsScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'ticket/:ticketId',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: TicketDetailScreen(
+                        ticketId: state.pathParameters['ticketId']!,
+                      ),
                     ),
                   ),
-                ),
-                GoRoute(
-                  path: 'visitor-passes',
-                  pageBuilder: (context, state) => bubbleRevealPage(
-                    state: state,
-                    child: const OwnerVisitorPassesScreen(),
+                  GoRoute(
+                    path: 'visitor-passes',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const OwnerVisitorPassesScreen(),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(navigatorKey: _ownerBranchKeys[4], routes: [
-            GoRoute(
-              path: '/o/profile',
-              pageBuilder: (context, state) =>
-                  const NoTransitionPage(child: ProfileScreen()),
-            ),
-          ]),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _ownerBranchKeys[4],
+            routes: [
+              GoRoute(
+                path: '/o/profile',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ProfileScreen()),
+              ),
+            ],
+          ),
         ],
       ),
     ],

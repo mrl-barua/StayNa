@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
@@ -13,6 +14,13 @@ import '../domain/models.dart';
 
 class MyRoomScreen extends ConsumerWidget {
   const MyRoomScreen({super.key});
+
+  // Stable across rebuilds (this widget is stateless and rebuilt on every
+  // provider change) so the tour's GlobalKeys keep pointing at the same
+  // target across frames.
+  static final _headerKey = GlobalKey();
+  static final _detailsKey = GlobalKey();
+  static final _policiesKey = GlobalKey();
 
   Future<void> _refresh(WidgetRef ref) {
     ref.invalidate(vacanciesProvider);
@@ -44,119 +52,160 @@ class MyRoomScreen extends ConsumerWidget {
               ),
             );
           }
-          return RefreshIndicator(
-            onRefresh: () => _refresh(ref),
-            child: ListView(
-              children: [
-                _RoomHeaderCard(room: room),
-                _DetailsCard(room: room),
-                SectionHeader(title: "What's in your room"),
-                if (room.items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
-                    child: Text(
-                      'No items listed for this room.',
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+          return ScreenTour(
+            screenId: 't_my_room',
+            steps: [
+              TourStep(
+                targetKey: _headerKey,
+                title: 'Welcome to StayNa',
+                body:
+                    "This is your room at a glance — rent, house, and "
+                    "when it's due.",
+              ),
+              TourStep(
+                targetKey: _detailsKey,
+                title: 'Lease details',
+                body:
+                    'Move-in date, deposit/advance held, and any payment '
+                    "terms your owner has set for you.",
+              ),
+              TourStep(
+                targetKey: _policiesKey,
+                title: 'House rules & visitor passes',
+                body:
+                    'Check the house rules and request permission for a '
+                    'visitor from here.',
+              ),
+            ],
+            child: RefreshIndicator(
+              onRefresh: () => _refresh(ref),
+              child: ListView(
+                children: [
+                  _RoomHeaderCard(key: _headerKey, room: room),
+                  _DetailsCard(key: _detailsKey, room: room),
+                  SectionHeader(title: "What's in your room"),
+                  if (room.items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'No items listed for this room.',
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  for (final item in room.items)
+                    Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.inventory_2_outlined,
                             color: context.colors.textSecondary,
                           ),
-                    ),
-                  ),
-                for (final item in room.items)
-                  Column(
-                    children: [
-                      ListTile(
-                        leading: Icon(Icons.inventory_2_outlined,
-                            color: context.colors.textSecondary),
-                        title: Text('${item.name} ×${item.quantity}'),
-                        subtitle: item.conditionNote == null ||
-                                item.conditionNote!.isEmpty
-                            ? null
-                            : Text(
-                                item.conditionNote!,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .copyWith(
-                                        color: context.colors.textSecondary),
-                              ),
-                      ),
-                      Divider(
+                          title: Text('${item.name} ×${item.quantity}'),
+                          subtitle:
+                              item.conditionNote == null ||
+                                  item.conditionNote!.isEmpty
+                              ? null
+                              : Text(
+                                  item.conditionNote!,
+                                  style: Theme.of(context).textTheme.bodySmall!
+                                      .copyWith(
+                                        color: context.colors.textSecondary,
+                                      ),
+                                ),
+                        ),
+                        Divider(
                           height: 0.5,
                           indent: 72,
-                          color: context.colors.divider),
+                          color: context.colors.divider,
+                        ),
+                      ],
+                    ),
+                  const SectionHeader(title: 'Policies'),
+                  Column(
+                    key: _policiesKey,
+                    children: [
+                      ListTile(
+                        leading: Icon(
+                          Icons.gavel_outlined,
+                          color: context.colors.textSecondary,
+                        ),
+                        title: const Text('House rules'),
+                        subtitle: const Text('What applies in your house'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/t/home/house-rules'),
+                      ),
+                      Divider(
+                        height: 0.5,
+                        indent: 72,
+                        color: context.colors.divider,
+                      ),
+                      ListTile(
+                        leading: Icon(
+                          Icons.badge_outlined,
+                          color: context.colors.textSecondary,
+                        ),
+                        title: const Text('Visitor passes'),
+                        subtitle: const Text(
+                          'Request permission for a visitor',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/t/home/visitor-passes'),
+                      ),
+                      Divider(
+                        height: 0.5,
+                        indent: 72,
+                        color: context.colors.divider,
+                      ),
                     ],
                   ),
-                const SectionHeader(title: 'Policies'),
-                Column(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.gavel_outlined,
-                          color: context.colors.textSecondary),
-                      title: const Text('House rules'),
-                      subtitle: const Text('What applies in your house'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/t/home/house-rules'),
+                  if (room.orderingEnabled) ...[
+                    const SectionHeader(title: 'Ordering'),
+                    Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.shopping_bag_outlined,
+                            color: context.colors.textSecondary,
+                          ),
+                          title: const Text('Order food & supplies'),
+                          subtitle: const Text('Browse available items'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () =>
+                              context.push('/t/home/order', extra: room.id),
+                        ),
+                        Divider(
+                          height: 0.5,
+                          indent: 72,
+                          color: context.colors.divider,
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.receipt_long_outlined,
+                            color: context.colors.textSecondary,
+                          ),
+                          title: const Text('My orders'),
+                          subtitle: const Text('Track your order history'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () =>
+                              context.push('/t/home/orders', extra: room.id),
+                        ),
+                        Divider(
+                          height: 0.5,
+                          indent: 72,
+                          color: context.colors.divider,
+                        ),
+                      ],
                     ),
-                    Divider(
-                        height: 0.5,
-                        indent: 72,
-                        color: context.colors.divider),
-                    ListTile(
-                      leading: Icon(Icons.badge_outlined,
-                          color: context.colors.textSecondary),
-                      title: const Text('Visitor passes'),
-                      subtitle:
-                          const Text('Request permission for a visitor'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/t/home/visitor-passes'),
-                    ),
-                    Divider(
-                        height: 0.5,
-                        indent: 72,
-                        color: context.colors.divider),
                   ],
-                ),
-                if (room.orderingEnabled) ...[
-                  const SectionHeader(title: 'Ordering'),
-                  Column(
-                    children: [
-                      ListTile(
-                        leading: Icon(Icons.shopping_bag_outlined,
-                            color: context.colors.textSecondary),
-                        title: const Text('Order food & supplies'),
-                        subtitle: const Text('Browse available items'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => context.push(
-                          '/t/home/order',
-                          extra: room.id,
-                        ),
-                      ),
-                      Divider(
-                          height: 0.5,
-                          indent: 72,
-                          color: context.colors.divider),
-                      ListTile(
-                        leading: Icon(Icons.receipt_long_outlined,
-                            color: context.colors.textSecondary),
-                        title: const Text('My orders'),
-                        subtitle: const Text('Track your order history'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => context.push(
-                          '/t/home/orders',
-                          extra: room.id,
-                        ),
-                      ),
-                      Divider(
-                          height: 0.5,
-                          indent: 72,
-                          color: context.colors.divider),
-                    ],
-                  ),
+                  const _VacanciesSection(),
+                  const SizedBox(height: 32),
                 ],
-                const _VacanciesSection(),
-                const SizedBox(height: 32),
-              ],
+              ),
             ),
           );
         },
@@ -166,7 +215,7 @@ class MyRoomScreen extends ConsumerWidget {
 }
 
 class _RoomHeaderCard extends StatelessWidget {
-  const _RoomHeaderCard({required this.room});
+  const _RoomHeaderCard({super.key, required this.room});
 
   final MyRoom room;
 
@@ -185,8 +234,9 @@ class _RoomHeaderCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${room.houseName} · ${room.houseAddress}',
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: context.colors.textSecondary),
+                style: theme.textTheme.bodyMedium!.copyWith(
+                  color: context.colors.textSecondary,
+                ),
               ),
               const SizedBox(height: 16),
               Row(
@@ -223,7 +273,7 @@ class _RoomHeaderCard extends StatelessWidget {
 }
 
 class _DetailsCard extends StatelessWidget {
-  const _DetailsCard({required this.room});
+  const _DetailsCard({super.key, required this.room});
 
   final MyRoom room;
 
@@ -232,38 +282,40 @@ class _DetailsCard extends StatelessWidget {
     final theme = Theme.of(context);
 
     Widget row(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: theme.textTheme.bodyMedium!
-                      .copyWith(color: context.colors.textSecondary),
-                ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium!.copyWith(
+                color: context.colors.textSecondary,
               ),
-              Text(value, style: theme.textTheme.bodyMedium),
-            ],
+            ),
           ),
-        );
+          Text(value, style: theme.textTheme.bodyMedium),
+        ],
+      ),
+    );
 
     // Free-text terms can run long — stacked (label above, wrapped value
     // below) instead of the fixed-width `row` above, which would overflow.
     Widget longRow(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: context.colors.textSecondary),
-              ),
-              const SizedBox(height: 2),
-              Text(value, style: theme.textTheme.bodyMedium),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              color: context.colors.textSecondary,
+            ),
           ),
-        );
+          const SizedBox(height: 2),
+          Text(value, style: theme.textTheme.bodyMedium),
+        ],
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -273,8 +325,10 @@ class _DetailsCard extends StatelessWidget {
           child: Column(
             children: [
               row('Moved in', formatDate(room.moveIn)),
-              row('Room sharing',
-                  '${room.occupied} of ${room.capacity} slots occupied'),
+              row(
+                'Room sharing',
+                '${room.occupied} of ${room.capacity} slots occupied',
+              ),
               if (room.depositHeld > 0)
                 row('Deposit held', formatPeso(room.depositHeld)),
               if (room.advanceHeld > 0)
@@ -317,15 +371,16 @@ class _VacanciesSection extends ConsumerWidget {
               Column(
                 children: [
                   ListTile(
-                    leading: Icon(Icons.meeting_room_outlined,
-                        color: context.colors.textSecondary),
+                    leading: Icon(
+                      Icons.meeting_room_outlined,
+                      color: context.colors.textSecondary,
+                    ),
                     title: Text(vacancy.name),
                     subtitle: Text(
                       vacancy.houseName,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall!
-                          .copyWith(color: context.colors.textSecondary),
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
                     ),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -344,17 +399,19 @@ class _VacanciesSection extends ConsumerWidget {
                     ),
                   ),
                   Divider(
-                      height: 0.5, indent: 72, color: context.colors.divider),
+                    height: 0.5,
+                    indent: 72,
+                    color: context.colors.divider,
+                  ),
                 ],
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 'Interested in transferring? Talk to your owner.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall!
-                    .copyWith(color: context.colors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: context.colors.textSecondary,
+                ),
               ),
             ),
           ],

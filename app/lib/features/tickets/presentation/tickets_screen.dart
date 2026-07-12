@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
@@ -20,6 +21,8 @@ class TicketsScreen extends ConsumerStatefulWidget {
 
 class _TicketsScreenState extends ConsumerState<TicketsScreen> {
   final _controller = ScrollController();
+  final _newTicketKey = GlobalKey();
+  final _activeKey = GlobalKey();
 
   @override
   void initState() {
@@ -53,6 +56,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
         title: const Text('Tickets'),
         actions: [
           IconButton(
+            key: _newTicketKey,
             tooltip: 'New ticket',
             icon: const Icon(Icons.add),
             onPressed: () => context.push('/t/tickets/new'),
@@ -76,53 +80,81 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
               child: EmptyStateView(
                 icon: Icons.support_agent_outlined,
                 title: 'No tickets yet',
-                message: 'Report maintenance issues, noise complaints or '
+                message:
+                    'Report maintenance issues, noise complaints or '
                     'billing questions here.',
                 actionLabel: 'New ticket',
                 onAction: () => context.push('/t/tickets/new'),
               ),
             );
           }
-          final active = [for (final t in all) if (!t.isResolved) t];
-          final resolved = [for (final t in all) if (t.isResolved) t];
-          return RefreshIndicator(
-            onRefresh: () => ref.refresh(myTicketsProvider.future),
-            child: ListView(
-              controller: _controller,
-              children: [
-                if (active.isNotEmpty) ...[
-                  SectionHeader(
-                    title: 'Active',
-                    trailing: _CountLabel(count: active.length),
-                  ),
-                  for (final ticket in active)
-                    TicketRow(
-                      ticket: ticket,
-                      onTap: () =>
-                          context.push('/t/tickets/ticket/${ticket.id}'),
+          final active = [
+            for (final t in all)
+              if (!t.isResolved) t,
+          ];
+          final resolved = [
+            for (final t in all)
+              if (t.isResolved) t,
+          ];
+          return ScreenTour(
+            screenId: 't_tickets',
+            steps: [
+              TourStep(
+                targetKey: _newTicketKey,
+                title: 'File a ticket',
+                body:
+                    'Report a maintenance issue, a noise complaint, or a '
+                    'billing question — your owner is notified right away.',
+              ),
+              TourStep(
+                targetKey: _activeKey,
+                title: 'Track its status',
+                body:
+                    'Open tickets show up here and move from Open to In '
+                    'progress to Resolved — tap one to add photos or chat '
+                    'with your owner.',
+              ),
+            ],
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(myTicketsProvider.future),
+              child: ListView(
+                controller: _controller,
+                children: [
+                  if (active.isNotEmpty) ...[
+                    SectionHeader(
+                      key: _activeKey,
+                      title: 'Active',
+                      trailing: _CountLabel(count: active.length),
                     ),
-                ],
-                if (resolved.isNotEmpty) ...[
-                  SectionHeader(
-                    title: 'Resolved',
-                    trailing: _CountLabel(count: resolved.length),
-                  ),
-                  for (final ticket in resolved)
-                    TicketRow(
-                      ticket: ticket,
-                      onTap: () =>
-                          context.push('/t/tickets/ticket/${ticket.id}'),
+                    for (final ticket in active)
+                      TicketRow(
+                        ticket: ticket,
+                        onTap: () =>
+                            context.push('/t/tickets/ticket/${ticket.id}'),
+                      ),
+                  ],
+                  if (resolved.isNotEmpty) ...[
+                    SectionHeader(
+                      title: 'Resolved',
+                      trailing: _CountLabel(count: resolved.length),
                     ),
+                    for (final ticket in resolved)
+                      TicketRow(
+                        ticket: ticket,
+                        onTap: () =>
+                            context.push('/t/tickets/ticket/${ticket.id}'),
+                      ),
+                  ],
+                  LoadMoreFooter(
+                    noun: context.l10n.nounTickets,
+                    hasMore: state.hasMore,
+                    loading: state.loadingMore,
+                    failed: tickets.hasError,
+                    onLoadMore: () =>
+                        ref.read(myTicketsProvider.notifier).loadMore(),
+                  ),
                 ],
-                LoadMoreFooter(
-                  noun: context.l10n.nounTickets,
-                  hasMore: state.hasMore,
-                  loading: state.loadingMore,
-                  failed: tickets.hasError,
-                  onLoadMore: () =>
-                      ref.read(myTicketsProvider.notifier).loadMore(),
-                ),
-              ],
+              ),
             ),
           );
         },
@@ -140,9 +172,9 @@ class _CountLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       '$count',
-      style: Theme.of(context).textTheme.labelSmall!.copyWith(
-            color: context.colors.textSecondary,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.labelSmall!.copyWith(color: context.colors.textSecondary),
     );
   }
 }

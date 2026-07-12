@@ -43,12 +43,20 @@ class OrderingRepository {
     required String price,
     String? category,
     int? stockCount,
+    String? promoPrice,
+    DateTime? promoStartsAt,
+    DateTime? promoEndsAt,
   }) async {
     final res = await _dio.post('/houses/$houseId/catalog', data: {
       'name': name,
       'price': price,
       if (category != null && category.isNotEmpty) 'category': category,
       if (stockCount != null) 'stockCount': stockCount,
+      if (promoPrice != null) 'promoPrice': promoPrice,
+      if (promoStartsAt != null)
+        'promoStartsAt': promoStartsAt.toUtc().toIso8601String(),
+      if (promoEndsAt != null)
+        'promoEndsAt': promoEndsAt.toUtc().toIso8601String(),
     });
     return CatalogItem.fromJson(res.data as Map<String, dynamic>);
   }
@@ -57,6 +65,14 @@ class OrderingRepository {
   /// set it. [clearStockCount] sends an explicit `null` to revert a
   /// previously tracked item back to untracked/unlimited — a plain nullable
   /// default can't distinguish "omit" from "explicit null" on the wire.
+  ///
+  /// The promo trio is bundled: passing [promoPrice] (re)asserts the promo
+  /// and always sends the window bounds too — explicit `null` for any bound
+  /// the caller left unset, since a kept-but-narrowed window must still
+  /// overwrite the previous bound rather than leave it unchanged. Leaving
+  /// [promoPrice] null (with [clearPromo] false) omits the whole trio, i.e.
+  /// no change. [clearPromo] sends explicit nulls for all three to remove an
+  /// existing promo.
   Future<CatalogItem> updateItem(
     String itemId, {
     String? name,
@@ -65,6 +81,10 @@ class OrderingRepository {
     bool? available,
     int? stockCount,
     bool clearStockCount = false,
+    String? promoPrice,
+    DateTime? promoStartsAt,
+    DateTime? promoEndsAt,
+    bool clearPromo = false,
   }) async {
     final res = await _dio.patch('/catalog/$itemId', data: {
       if (name != null) 'name': name,
@@ -75,6 +95,15 @@ class OrderingRepository {
         'stockCount': null
       else if (stockCount != null)
         'stockCount': stockCount,
+      if (clearPromo) ...{
+        'promoPrice': null,
+        'promoStartsAt': null,
+        'promoEndsAt': null,
+      } else if (promoPrice != null) ...{
+        'promoPrice': promoPrice,
+        'promoStartsAt': promoStartsAt?.toUtc().toIso8601String(),
+        'promoEndsAt': promoEndsAt?.toUtc().toIso8601String(),
+      },
     });
     return CatalogItem.fromJson(res.data as Map<String, dynamic>);
   }

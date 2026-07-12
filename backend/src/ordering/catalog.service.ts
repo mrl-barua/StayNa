@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -13,6 +14,7 @@ import {
 } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { withEffectivePrice } from './catalog-pricing';
 
 @Injectable()
 export class CatalogService {
@@ -53,6 +55,9 @@ export class CatalogService {
       price: string;
       category?: string;
       stockCount?: number;
+      promoPrice?: string;
+      promoStartsAt?: string;
+      promoEndsAt?: string;
     },
   ) {
     await this.assertOwnerPro(ownerId);
@@ -61,7 +66,24 @@ export class CatalogService {
     if (decimalPrice.lte(0)) {
       throw new BadRequestException('Price must be greater than zero.');
     }
-    return this.prisma.catalogItem.create({
+    let promoPrice: Prisma.Decimal | undefined;
+    if (dto.promoPrice !== undefined) {
+      promoPrice = new Prisma.Decimal(dto.promoPrice);
+      if (promoPrice.lte(0)) {
+        throw new BadRequestException('Promo price must be greater than zero.');
+      }
+      if (promoPrice.gte(decimalPrice)) {
+        throw new ConflictException(
+          'Promo price must be less than the regular price.',
+        );
+      }
+    }
+    const promoStartsAt = dto.promoStartsAt
+      ? new Date(dto.promoStartsAt)
+      : undefined;
+    const promoEndsAt = dto.promoEndsAt ? new Date(dto.promoEndsAt) : undefined;
+    this.assertPromoWindowOrder(promoStartsAt ?? null, promoEndsAt ?? null);
+    const item = await this.prisma.catalogItem.create({
       data: {
         houseId,
         name: dto.name,
@@ -69,8 +91,12 @@ export class CatalogService {
         category: dto.category,
         // Omitted (undefined) = untracked/unlimited stock.
         stockCount: dto.stockCount,
+        promoPrice,
+        promoStartsAt,
+        promoEndsAt,
       },
     });
+    return withEffectivePrice(item);
   }
 
   async updateItem(
@@ -82,9 +108,12 @@ export class CatalogService {
       category?: string;
       available?: boolean;
       stockCount?: number | null;
+      promoPrice?: string | null;
+      promoStartsAt?: string | null;
+      promoEndsAt?: string | null;
     },
   ) {
-    await this.assertItemOwned(ownerId, itemId);
+    const existing = await this.assertItemOwned(ownerId, itemId);
     let decimalPrice: Prisma.Decimal | undefined;
     if (dto.price !== undefined) {
       decimalPrice = new Prisma.Decimal(dto.price);
@@ -92,7 +121,45 @@ export class CatalogService {
         throw new BadRequestException('Price must be greater than zero.');
       }
     }
-    return this.prisma.catalogItem.update({
+
+    // Tri-state: undefined = unchanged, null = explicit clear, else = set.
+    let promoPrice: Prisma.Decimal | null | undefined;
+    if (dto.promoPrice === null) {
+      promoPrice = null;
+    } else if (dto.promoPrice !== undefined) {
+      promoPrice = new Prisma.Decimal(dto.promoPrice);
+      if (promoPrice.lte(0)) {
+        throw new BadRequestException('Promo price must be greater than zero.');
+      }
+    }
+    const effectivePriceFloor = decimalPrice ?? existing.price;
+    const effectivePromoPrice =
+      promoPrice !== undefined ? promoPrice : existing.promoPrice;
+    if (effectivePromoPrice != null && effectivePromoPrice.gte(effectivePriceFloor)) {
+      throw new ConflictException(
+        'Promo price must be less than the regular price.',
+      );
+    }
+
+    let promoStartsAt: Date | null | undefined;
+    if (dto.promoStartsAt === null) {
+      promoStartsAt = null;
+    } else if (dto.promoStartsAt !== undefined) {
+      promoStartsAt = new Date(dto.promoStartsAt);
+    }
+    let promoEndsAt: Date | null | undefined;
+    if (dto.promoEndsAt === null) {
+      promoEndsAt = null;
+    } else if (dto.promoEndsAt !== undefined) {
+      promoEndsAt = new Date(dto.promoEndsAt);
+    }
+    const effectiveStartsAt =
+      promoStartsAt !== undefined ? promoStartsAt : existing.promoStartsAt;
+    const effectiveEndsAt =
+      promoEndsAt !== undefined ? promoEndsAt : existing.promoEndsAt;
+    this.assertPromoWindowOrder(effectiveStartsAt, effectiveEndsAt);
+
+    const item = await this.prisma.catalogItem.update({
       where: { id: itemId },
       data: {
         name: dto.name,
@@ -101,8 +168,24 @@ export class CatalogService {
         available: dto.available,
         // Omitted = unchanged; explicit null clears tracking back to unlimited.
         stockCount: dto.stockCount,
+        promoPrice,
+        promoStartsAt,
+        promoEndsAt,
       },
     });
+    return withEffectivePrice(item);
+  }
+
+  /** Rejects a promo window whose end is not strictly after its start. */
+  private assertPromoWindowOrder(
+    startsAt: Date | null,
+    endsAt: Date | null,
+  ): void {
+    if (startsAt && endsAt && endsAt <= startsAt) {
+      throw new BadRequestException(
+        'promoEndsAt must be after promoStartsAt.',
+      );
+    }
   }
 
   async archiveItem(ownerId: string, itemId: string): Promise<{ id: string }> {
@@ -133,7 +216,8 @@ export class CatalogService {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    return toCursorPage(rows, limit);
+    const page = toCursorPage(rows, limit);
+    return { ...page, items: page.items.map(withEffectivePrice) };
   }
 
   async listAvailableForTenancy(
@@ -169,7 +253,8 @@ export class CatalogService {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    return toCursorPage(rows, limit);
+    const page = toCursorPage(rows, limit);
+    return { ...page, items: page.items.map(withEffectivePrice) };
   }
 
   private async assertHouseOwned(ownerId: string, houseId: string) {
@@ -183,8 +268,8 @@ export class CatalogService {
   private async assertItemOwned(ownerId: string, itemId: string) {
     const item = await this.prisma.catalogItem.findFirst({
       where: { id: itemId, archivedAt: null, house: { ownerId } },
-      select: { id: true },
     });
     if (!item) throw new NotFoundException('Catalog item not found');
+    return item;
   }
 }

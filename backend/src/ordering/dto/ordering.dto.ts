@@ -7,6 +7,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -46,6 +47,28 @@ export class CreateCatalogItemDto {
   @IsInt()
   @Min(0)
   stockCount?: number;
+  @ApiProperty({
+    required: false,
+    description:
+      '₱ promo price, up to 2dp, as a string. Must be less than `price`.',
+  })
+  @IsOptional()
+  @Matches(PRICE_REGEX, { message: PRICE_MESSAGE })
+  promoPrice?: string;
+  @ApiProperty({
+    required: false,
+    description: 'Promo window start (ISO datetime). Omit for immediately active.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  promoStartsAt?: string;
+  @ApiProperty({
+    required: false,
+    description: 'Promo window end (ISO datetime). Omit for open-ended.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  promoEndsAt?: string;
 }
 
 export class UpdateCatalogItemDto {
@@ -77,6 +100,32 @@ export class UpdateCatalogItemDto {
   @IsInt()
   @Min(0)
   stockCount?: number | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description:
+      '₱ promo price, up to 2dp, as a string. Must be less than `price`. ' +
+      'Pass null to clear the promo.',
+  })
+  @IsOptional()
+  @Matches(PRICE_REGEX, { message: PRICE_MESSAGE })
+  promoPrice?: string | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description: 'Promo window start (ISO datetime). Pass null to clear.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  promoStartsAt?: string | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description: 'Promo window end (ISO datetime). Pass null to clear.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  promoEndsAt?: string | null;
 }
 
 export class OrderLineDto {

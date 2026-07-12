@@ -94,6 +94,12 @@ model User {
   permanentAddress String?
   idType           String?
   idNumber         String?
+  /// Opt-in (owner-only) to the monthly emailed report exports — prior-month
+  /// revenue XLSX + current arrears XLSX, sent on the 1st of each month by
+  /// MonthlyReportEmailCron. Available regardless of tier; the cron applies
+  /// the same PRO gate as the report endpoints, so a non-Pro owner may flip
+  /// this on but won't actually receive mail until they qualify.
+  monthlyReportEmails Boolean @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -183,6 +189,7 @@ model BoardingHouse {
   catalogItems  CatalogItem[]
   billTemplates BillTemplate[]
   houseRules    HouseRule[]
+  expenses      Expense[]
 
   @@index([ownerId])
 }
@@ -510,6 +517,12 @@ model CatalogItem {
   price      Decimal   @db.Decimal(10, 2)
   category   String?
   available  Boolean   @default(true)
+  /// Promotions — optional discounted price with an optional active date
+  /// window (null bound = open-ended). Always strictly less than `price`;
+  /// enforced at the DTO/service layer, not the DB.
+  promoPrice     Decimal?  @db.Decimal(10, 2)
+  promoStartsAt  DateTime?
+  promoEndsAt    DateTime?
   /// IMPROVEMENTS §6 — remaining units. Null = untracked/unlimited (never
   /// decremented or guarded). Non-negative; decremented atomically on order
   /// placement and restored on tenant cancel, owner reject/cancel, and refund.
@@ -598,6 +611,33 @@ model BillTemplate {
 
   @@index([houseId])
   @@index([tenancyId])
+}
+
+enum ExpenseCategory {
+  REPAIRS
+  UTILITIES
+  SUPPLIES
+  TAXES
+  OTHER
+}
+
+/// An owner-recorded house expense (repairs, utilities, supplies, taxes, ...),
+/// used by the P&L report to net against revenue per house per month.
+/// Ownership is derived via house.ownerId — no denormalized ownerId. Hard
+/// delete (unlike BillTemplate) — nothing downstream references an expense.
+model Expense {
+  id         String          @id @default(uuid())
+  houseId    String
+  category   ExpenseCategory
+  amount     Decimal         @db.Decimal(10, 2)
+  incurredOn DateTime        @db.Date
+  note       String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  house BoardingHouse @relation(fields: [houseId], references: [id])
+
+  @@index([houseId])
 }
 
 /// A house rule ("house law") the owner defines per house: curfew, visitors,

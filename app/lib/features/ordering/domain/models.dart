@@ -80,8 +80,12 @@ class CatalogItem {
     required this.name,
     required this.price,
     required this.available,
+    required this.effectivePrice,
     this.category,
     this.stockCount,
+    this.promoPrice,
+    this.promoStartsAt,
+    this.promoEndsAt,
   });
 
   factory CatalogItem.fromJson(Map<String, dynamic> json) => CatalogItem(
@@ -92,6 +96,20 @@ class CatalogItem {
         category: json['category'] as String?,
         available: json['available'] as bool? ?? true,
         stockCount: json['stockCount'] as int?,
+        promoPrice: json['promoPrice'] == null
+            ? null
+            : parseDecimal(json['promoPrice']),
+        promoStartsAt: json['promoStartsAt'] == null
+            ? null
+            : DateTime.parse(json['promoStartsAt'] as String),
+        promoEndsAt: json['promoEndsAt'] == null
+            ? null
+            : DateTime.parse(json['promoEndsAt'] as String),
+        // Servers that omit the computed field (shouldn't happen) fall back
+        // to the regular price rather than crashing the parse.
+        effectivePrice: json['effectivePrice'] == null
+            ? parseDecimal(json['price'])
+            : parseDecimal(json['effectivePrice']),
       );
 
   final String id;
@@ -103,6 +121,18 @@ class CatalogItem {
 
   /// Remaining units. Null = untracked/unlimited — never checked or shown.
   final int? stockCount;
+
+  /// Promotions — optional discounted price with an optional active window.
+  final double? promoPrice;
+  final DateTime? promoStartsAt;
+  final DateTime? promoEndsAt;
+
+  /// The price in effect right now (server-computed): the promo price when
+  /// one is active, otherwise [price]. Compare against [price] to know
+  /// whether a promo is currently active — no window math needed client-side.
+  final double effectivePrice;
+
+  bool get hasActivePromo => promoPrice != null && effectivePrice < price;
 
   /// Whether this item tracks stock at all (regardless of remaining count).
   bool get isTracked => stockCount != null;

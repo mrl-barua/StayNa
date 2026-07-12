@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -105,14 +106,49 @@ class _CatalogRow extends ConsumerWidget {
     final outOfStock = item.isOutOfStock;
     // Once stock is tracked, the stepper may never add past what's left.
     final canAddMore = !item.isTracked || qty < item.stockCount!;
+    final priceRow = item.hasActivePromo
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                formatPeso(item.price),
+                style: priceStyle.copyWith(
+                  decoration: TextDecoration.lineThrough,
+                  color: context.colors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                formatPeso(item.effectivePrice),
+                style: priceStyle.copyWith(
+                  color: context.colors.success,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          )
+        : Text(formatPeso(item.price), style: priceStyle);
     return ListTile(
-      title: Text(item.name),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(item.name)),
+          if (item.hasActivePromo) ...[
+            const SizedBox(width: 8),
+            StatusBadge(
+              label: 'Promo',
+              color: context.colors.success,
+              icon: Icons.local_offer_outlined,
+            ),
+          ],
+        ],
+      ),
       subtitle: item.isTracked
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(formatPeso(item.price), style: priceStyle),
+                priceRow,
                 Text(
                   outOfStock ? 'Out of stock' : '${item.stockCount} left',
                   style: theme.textTheme.bodySmall!.copyWith(
@@ -123,7 +159,7 @@ class _CatalogRow extends ConsumerWidget {
                 ),
               ],
             )
-          : Text(formatPeso(item.price), style: priceStyle),
+          : priceRow,
       trailing: qty == 0
           ? OutlinedButton(
               onPressed: (item.available && !outOfStock)
@@ -226,7 +262,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(child: Text('${e.value}× ${e.key.name}')),
-                Text(formatPeso(e.key.price * e.value)),
+                Text(formatPeso(e.key.effectivePrice * e.value)),
                 IconButton(
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () => notifier.decrement(e.key),

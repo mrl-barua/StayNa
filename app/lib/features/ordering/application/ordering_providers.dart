@@ -34,7 +34,7 @@ class CartState {
   final Map<CatalogItem, int> items; // item -> quantity
 
   double get total =>
-      items.entries.fold(0, (sum, e) => sum + e.key.price * e.value);
+      items.entries.fold(0, (sum, e) => sum + e.key.effectivePrice * e.value);
   int get count => items.values.fold(0, (sum, q) => sum + q);
   bool get isEmpty => items.isEmpty;
 

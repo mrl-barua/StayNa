@@ -26,6 +26,7 @@ import {
 } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogService } from './catalog.service';
+import { effectivePrice } from './catalog-pricing';
 
 interface PlaceOrderInput {
   lines: { catalogItemId: string; quantity: number }[];
@@ -71,7 +72,9 @@ export class OrdersService {
     }
 
     // Re-read each item from the house's live catalog; reject anything missing,
-    // archived, unavailable, or from another house. Snapshot name + price.
+    // archived, unavailable, or from another house. Snapshot name + the price
+    // in effect right now (promo or regular) so a promo expiring between
+    // place and confirm never changes what was already billed.
     const ids = dto.lines.map((l) => l.catalogItemId);
     const items = await this.prisma.catalogItem.findMany({
       where: {
@@ -92,11 +95,12 @@ export class OrdersService {
           'Quantity must be a positive whole number.',
         );
       }
-      const lineTotal = item.price.times(l.quantity);
+      const unitPrice = effectivePrice(item);
+      const lineTotal = unitPrice.times(l.quantity);
       return {
         catalogItemId: item.id,
         nameSnapshot: item.name,
-        unitPriceSnapshot: item.price,
+        unitPriceSnapshot: unitPrice,
         quantity: l.quantity,
         lineTotal,
       };

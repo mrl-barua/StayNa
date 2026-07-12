@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -122,11 +123,27 @@ class _CatalogTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final onPromo = item.hasActivePromo;
     return ListTile(
-      title: Text(item.name),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(item.name)),
+          if (item.promoPrice != null) ...[
+            const SizedBox(width: 8),
+            StatusBadge(
+              label: onPromo ? 'Promo' : 'Promo scheduled',
+              color: onPromo ? colors.success : colors.textSecondary,
+              icon: Icons.local_offer_outlined,
+            ),
+          ],
+        ],
+      ),
       subtitle: Text(
         [
-          formatPeso(item.price),
+          onPromo
+              ? '${formatPeso(item.effectivePrice)} (was ${formatPeso(item.price)})'
+              : formatPeso(item.price),
           if (item.category != null) item.category!,
           if (item.isTracked)
             item.isOutOfStock ? 'Out of stock' : '${item.stockCount} in stock',

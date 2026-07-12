@@ -12,9 +12,11 @@ import '../../../core/utils/image_picking.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/tickets_providers.dart';
 import '../data/tickets_repository.dart';
 import '../domain/models.dart';
+import 'widgets/ticket_widgets.dart';
 
 const _maxPhotos = 3;
 
@@ -43,6 +45,7 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
   }
 
   Future<void> _addPhoto() async {
+    final l10n = context.l10n;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -51,12 +54,12 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photo'),
+              title: Text(l10n.profileTakePhoto),
               onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(l10n.profileChooseFromGallery),
               onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
             ),
           ],
@@ -90,9 +93,10 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
       ref.invalidate(myTicketsProvider);
       if (mounted) {
         Haptics.success();
+        final l10n = context.l10n;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ticket filed — the owner was notified')),
+          SnackBar(content: Text(l10n.ticketsFiledSnackbar)),
         );
       }
     } catch (e) {
@@ -108,8 +112,9 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('New ticket')),
+      appBar: AppBar(title: Text(l10n.ticketsNewTicketTitle)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -120,14 +125,15 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Category', style: Theme.of(context).textTheme.labelMedium),
+                Text(l10n.ticketsCategoryLabel,
+                    style: Theme.of(context).textTheme.labelMedium),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   children: [
                     for (final category in TicketCategory.values)
                       ChoiceChip(
-                        label: Text(category.label),
+                        label: Text(ticketCategoryLabel(context, category)),
                         selected: _category == category,
                         onSelected: (_) =>
                             setState(() => _category = category),
@@ -136,27 +142,28 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
                 ),
                 const SizedBox(height: 24),
                 LabeledTextField(
-                  label: 'Title',
+                  label: l10n.ticketsTitleFieldLabel,
                   controller: _title,
-                  hint: 'e.g. Leaking faucet in the bathroom',
+                  hint: l10n.ticketsTitleFieldHint,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'A title is required' : null,
-                ),
-                const SizedBox(height: 24),
-                LabeledTextField(
-                  label: 'Description',
-                  controller: _description,
-                  hint: 'What happened, since when, where exactly?',
-                  textCapitalization: TextCapitalization.sentences,
-                  maxLines: 5,
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'A description is required'
+                      ? l10n.ticketsTitleRequired
                       : null,
                 ),
                 const SizedBox(height: 24),
-                Text('Photos (optional, up to $_maxPhotos)',
+                LabeledTextField(
+                  label: l10n.ticketsDescriptionFieldLabel,
+                  controller: _description,
+                  hint: l10n.ticketsDescriptionFieldHint,
+                  textCapitalization: TextCapitalization.sentences,
+                  maxLines: 5,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? l10n.ticketsDescriptionRequired
+                      : null,
+                ),
+                const SizedBox(height: 24),
+                Text(l10n.ticketsPhotosLabel(_maxPhotos),
                     style: Theme.of(context).textTheme.labelMedium),
                 const SizedBox(height: 8),
                 _PhotoStrip(
@@ -178,7 +185,7 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('File ticket'),
+                      : Text(l10n.ticketsFileButton),
                 ),
               ],
             ),

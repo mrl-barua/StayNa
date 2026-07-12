@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/statements_providers.dart';
 import '../data/statements_repository.dart';
 import '../domain/models.dart';
@@ -80,10 +81,11 @@ class _StatementScreenState extends ConsumerState<StatementScreen> {
       toDate: _toArg,
     );
     final statement = ref.watch(provider);
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Statement of Account'),
+        title: Text(l10n.statementsTitle),
         actions: [
           if (statement.hasValue)
             _exporting
@@ -98,7 +100,7 @@ class _StatementScreenState extends ConsumerState<StatementScreen> {
                     ),
                   )
                 : IconButton(
-                    tooltip: 'Export PDF',
+                    tooltip: l10n.statementsExportPdfTooltip,
                     icon: const Icon(Icons.ios_share_outlined),
                     onPressed: _exportPdf,
                   ),
@@ -120,9 +122,9 @@ class _StatementScreenState extends ConsumerState<StatementScreen> {
                 statement: data,
                 onEditRange: () => _pickRange(data),
               ),
-              const SectionHeader(title: 'Ledger'),
+              SectionHeader(title: l10n.statementsLedgerSection),
               _LedgerCard(statement: data),
-              const SectionHeader(title: 'Memos'),
+              SectionHeader(title: l10n.statementsMemosSection),
               _MemosCard(memos: data.memos),
             ],
           ),
@@ -157,9 +159,15 @@ class _StatementHeader extends StatelessWidget {
                     .copyWith(color: colors.textSecondary),
               ),
               const SizedBox(height: 12),
-              _HeaderRow(label: 'Tenant', value: statement.tenantName),
-              _HeaderRow(label: 'Room', value: statement.roomName),
-              _HeaderRow(label: 'Owner', value: statement.ownerName),
+              _HeaderRow(
+                  label: context.l10n.paymentsFieldTenant,
+                  value: statement.tenantName),
+              _HeaderRow(
+                  label: context.l10n.paymentsFieldRoom,
+                  value: statement.roomName),
+              _HeaderRow(
+                  label: context.l10n.statementsFieldOwner,
+                  value: statement.ownerName),
             ],
           ),
         ),
@@ -217,13 +225,14 @@ class _PeriodCard extends StatelessWidget {
             style: theme.textTheme.titleSmall,
           ),
           subtitle: Text(
-            'Generated ${formatDate(statement.generatedAt)}',
+            context.l10n.statementsGeneratedOn(
+                formatDate(statement.generatedAt)),
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),
           trailing: TextButton(
             onPressed: onEditRange,
-            child: const Text('Change'),
+            child: Text(context.l10n.statementsChangeRangeButton),
           ),
         ),
       ),
@@ -239,6 +248,7 @@ class _LedgerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Card(
@@ -246,7 +256,7 @@ class _LedgerCard extends StatelessWidget {
           children: [
             _LedgerRow(
               date: null,
-              description: 'Opening balance',
+              description: l10n.statementsOpeningBalance,
               amount: null,
               balance: statement.openingBalance,
               emphasize: true,
@@ -256,7 +266,7 @@ class _LedgerCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 16, vertical: 16),
                 child: Text(
-                  'No charges or payments in this period.',
+                  l10n.statementsNoEntriesMessage,
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium!
@@ -279,17 +289,17 @@ class _LedgerCard extends StatelessWidget {
                 ),
             Divider(height: 0.5, color: colors.divider),
             _TotalsRow(
-              label: 'Charges',
+              label: l10n.statementsTotalCharges,
               value: formatMoneyString(statement.totalCharges),
             ),
             _TotalsRow(
-              label: 'Payments',
+              label: l10n.statementsTotalPayments,
               value: formatMoneyString(statement.totalPayments),
               valueColor: colors.success,
             ),
             _LedgerRow(
               date: null,
-              description: 'Closing balance',
+              description: l10n.statementsClosingBalance,
               amount: null,
               balance: statement.closingBalance,
               emphasize: true,
@@ -390,7 +400,7 @@ class _TotalsRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text('Total $label',
+            child: Text(label,
                 style: theme.textTheme.bodyMedium!
                     .copyWith(color: colors.textSecondary)),
           ),
@@ -413,23 +423,24 @@ class _MemosCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Card(
         child: Column(
           children: [
             _MemoTile(
-              label: 'Deposit held',
+              label: l10n.statementsDepositHeldLabel,
               value: formatMoneyString(memos.depositHeld),
             ),
             _MemoTile(
-              label: 'Advance held',
+              label: l10n.statementsAdvanceHeldLabel,
               value: formatMoneyString(memos.advanceHeld),
             ),
             _MemoTile(
-              label: 'Pending review',
+              label: l10n.billsPendingReviewLabel,
               value: memos.pendingCount == 0
-                  ? 'None'
+                  ? l10n.statementsPendingNone
                   : '${memos.pendingCount} · '
                       '${formatMoneyString(memos.pendingTotal)}',
               last: true,
@@ -437,8 +448,7 @@ class _MemosCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
-                'Memos are informational and not part of the running balance. '
-                'Payments still in review are excluded until accepted.',
+                l10n.statementsMemosFootnote,
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall!

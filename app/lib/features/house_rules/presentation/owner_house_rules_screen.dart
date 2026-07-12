@@ -8,6 +8,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../rooms/application/rooms_providers.dart';
 import '../application/house_rules_providers.dart';
 import '../data/house_rules_repository.dart';
@@ -24,6 +25,7 @@ class OwnerHouseRulesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final rules = ref.watch(houseRulesProvider(houseId));
     // Derive the archived flag from the cached rooms overview so a cold deep
     // link stays correct; while it loads, default to editable (server-guarded).
@@ -37,13 +39,13 @@ class OwnerHouseRulesScreen extends ConsumerWidget {
         false;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('House rules')),
+      appBar: AppBar(title: Text(l10n.houseRulesTitle)),
       floatingActionButton: archived
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _showRuleSheet(context, ref, houseId),
               icon: const Icon(Icons.add),
-              label: const Text('Add rule'),
+              label: Text(l10n.houseRulesAddButton),
             ),
       body: rules.when(
         loading: () => const SkeletonList(rows: 4),
@@ -57,11 +59,10 @@ class OwnerHouseRulesScreen extends ConsumerWidget {
                     ref.refresh(houseRulesProvider(houseId).future),
                 child: EmptyStateView(
                   icon: Icons.gavel_outlined,
-                  title: 'No rules yet',
+                  title: l10n.houseRulesEmptyTitle,
                   message: archived
-                      ? 'This house has no rules on record.'
-                      : 'Write down your house rules — curfew, visitors, '
-                          'noise — so tenants know what applies.',
+                      ? l10n.houseRulesEmptyArchivedBody
+                      : l10n.houseRulesEmptyBody,
                 ),
               )
             : _RulesList(houseId: houseId, rules: items, archived: archived),
@@ -111,22 +112,21 @@ class _RulesList extends ConsumerWidget {
     WidgetRef ref,
     HouseRule rule,
   ) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete rule?'),
-        content: Text(
-          '"${rule.title}" will be removed for all tenants of this house.',
-        ),
+        title: Text(l10n.houseRulesDeleteConfirmTitle),
+        content: Text(l10n.houseRulesDeleteConfirmBody(rule.title)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: const Text('Delete'),
+            child: Text(l10n.commonDelete),
           ),
         ],
       ),
@@ -137,7 +137,7 @@ class _RulesList extends ConsumerWidget {
       ref.invalidate(houseRulesProvider(houseId));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Rule deleted')),
+          SnackBar(content: Text(l10n.houseRulesDeletedSnackbar)),
         );
       }
     } catch (e) {
@@ -192,7 +192,7 @@ class _RulesList extends ConsumerWidget {
                 ? null
                 : IconButton(
                     icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Delete',
+                    tooltip: context.l10n.commonDelete,
                     onPressed: () => _delete(context, ref, rule),
                   ),
           );
@@ -204,6 +204,7 @@ class _RulesList extends ConsumerWidget {
 
 /// Read-only body view (archived houses, where the edit sheet is hidden).
 void _showRuleDetail(BuildContext context, HouseRule rule) {
+  final l10n = context.l10n;
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -212,7 +213,7 @@ void _showRuleDetail(BuildContext context, HouseRule rule) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Close'),
+          child: Text(l10n.commonClose),
         ),
       ],
     ),
@@ -266,6 +267,7 @@ class _RuleFormSheetState extends ConsumerState<_RuleFormSheet> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final l10n = context.l10n;
     setState(() {
       _busy = true;
       _error = null;
@@ -290,7 +292,9 @@ class _RuleFormSheetState extends ConsumerState<_RuleFormSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              widget.existing == null ? 'Rule added' : 'Rule updated',
+              widget.existing == null
+                  ? l10n.houseRulesAddedSnackbar
+                  : l10n.houseRulesUpdatedSnackbar,
             ),
           ),
         );
@@ -306,6 +310,7 @@ class _RuleFormSheetState extends ConsumerState<_RuleFormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final editing = widget.existing != null;
     return Form(
       key: _form,
@@ -315,34 +320,34 @@ class _RuleFormSheetState extends ConsumerState<_RuleFormSheet> {
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
         children: [
           Text(
-            editing ? 'Edit rule' : 'Add rule',
+            editing ? l10n.houseRulesEditTitle : l10n.houseRulesAddButton,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
           LabeledTextField(
-            label: 'Title',
+            label: l10n.houseRulesTitleFieldLabel,
             controller: _title,
-            hint: 'e.g. Quiet hours',
+            hint: l10n.houseRulesTitleFieldHint,
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.next,
             validator: (v) {
               final s = (v ?? '').trim();
-              if (s.isEmpty) return 'Required';
-              if (s.length > 120) return 'Keep it under 120 characters';
+              if (s.isEmpty) return l10n.houseRulesRequiredValidator;
+              if (s.length > 120) return l10n.houseRulesMaxLengthError(120);
               return null;
             },
           ),
           const SizedBox(height: 16),
           LabeledTextField(
-            label: 'Rule',
+            label: l10n.houseRulesBodyFieldLabel,
             controller: _body,
-            hint: 'e.g. No loud music or noise from 10 PM to 6 AM.',
+            hint: l10n.houseRulesBodyFieldHint,
             textCapitalization: TextCapitalization.sentences,
             maxLines: 5,
             validator: (v) {
               final s = (v ?? '').trim();
-              if (s.isEmpty) return 'Required';
-              if (s.length > 2000) return 'Keep it under 2000 characters';
+              if (s.isEmpty) return l10n.houseRulesRequiredValidator;
+              if (s.length > 2000) return l10n.houseRulesMaxLengthError(2000);
               return null;
             },
           ),
@@ -353,7 +358,7 @@ class _RuleFormSheetState extends ConsumerState<_RuleFormSheet> {
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _busy ? null : _save,
-            child: Text(editing ? 'Save changes' : 'Add rule'),
+            child: Text(editing ? l10n.profileSaveChanges : l10n.houseRulesAddButton),
           ),
         ],
       ),

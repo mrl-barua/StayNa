@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/dashboard_summary.dart';
 
 /// Donut showing the share of room slots currently filled, with the rate and
@@ -26,7 +27,8 @@ class OccupancyDonut extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Occupancy', style: theme.textTheme.titleSmall),
+            Text(context.l10n.dashboardOccupancyLabel,
+                style: theme.textTheme.titleSmall),
             const SizedBox(height: 12),
             SizedBox(
               height: 120,

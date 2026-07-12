@@ -2,7 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/models.dart';
+
+/// Localized display label for a visitor pass lifecycle status.
+String visitorPassStatusLabel(BuildContext context, VisitorPassStatus status) {
+  final l10n = context.l10n;
+  return switch (status) {
+    VisitorPassStatus.pending => l10n.visitorPassStatusPending,
+    VisitorPassStatus.approved => l10n.visitorPassStatusApproved,
+    VisitorPassStatus.denied => l10n.visitorPassStatusDenied,
+    VisitorPassStatus.cancelled => l10n.visitorPassStatusCancelled,
+  };
+}
 
 /// MASTER.md semantic mapping: Approved = success, Pending = warning,
 /// Denied = danger; Cancelled stays neutral.
@@ -12,7 +24,7 @@ StatusBadge visitorPassStatusBadge(
 ) {
   final colors = context.colors;
   return StatusBadge(
-    label: status.label,
+    label: visitorPassStatusLabel(context, status),
     color: switch (status) {
       VisitorPassStatus.approved => colors.success,
       VisitorPassStatus.pending => colors.warning,

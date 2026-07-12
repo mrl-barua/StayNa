@@ -13,6 +13,7 @@ import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -60,6 +61,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
   }
 
   Future<void> _pickPhoto() async {
+    final l10n = context.l10n;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -68,12 +70,12 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photo'),
+              title: Text(l10n.profileTakePhoto),
               onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(l10n.profileChooseFromGallery),
               onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
             ),
           ],
@@ -125,7 +127,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
         Haptics.warning();
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -133,8 +135,11 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Edit guest' : 'Add guest')),
+      appBar: AppBar(
+        title: Text(_isEdit ? l10n.guestFormEditTitle : l10n.guestFormAddTitle),
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -169,29 +174,32 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                   const SizedBox(height: 24),
                 ],
                 LabeledTextField(
-                  label: 'Guest name',
+                  label: l10n.guestNameLabel,
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? l10n.validatorNameRequired
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Monthly fee (₱, optional)',
+                  label: l10n.guestFeeLabel,
                   controller: _fee,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
                   helper: _isEdit
-                      ? 'Updates the snapshotted fee for this guest.'
-                      : "Leave blank to use the room or house default.",
+                      ? l10n.guestFeeHelperEdit
+                      : l10n.guestFeeHelperAdd,
                   onFieldSubmitted: (_) => _save(),
                   validator: (v) {
                     final text = v?.trim() ?? '';
                     if (text.isEmpty) return null;
                     final n = double.tryParse(text);
-                    if (n == null || n < 0) return 'Enter a valid amount';
+                    if (n == null || n < 0) {
+                      return l10n.roomsInvalidAmountValidator;
+                    }
                     return null;
                   },
                 ),
@@ -209,7 +217,9 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(_isEdit ? 'Save changes' : 'Add guest'),
+                      : Text(
+                          _isEdit ? l10n.profileSaveChanges : l10n.guestFormAddTitle,
+                        ),
                 ),
               ],
             ),

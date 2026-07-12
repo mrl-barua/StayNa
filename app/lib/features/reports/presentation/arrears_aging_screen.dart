@@ -9,11 +9,10 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/reports_providers.dart';
 import '../data/reports_repository.dart';
 import '../domain/models.dart';
-
-const _bucketLabels = ['0–30', '31–60', '61–90', '90+'];
 
 List<double> _row(BucketTotals b) => [b.b1_30, b.b31_60, b.b61_90, b.b90];
 
@@ -22,15 +21,16 @@ class ArrearsAgingScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final report = ref.watch(arrearsReportProvider);
     final canExport = report.valueOrNull?.isEmpty == false;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Arrears aging'),
+        title: Text(l10n.reportsArrearsAgingTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.ios_share),
-            tooltip: 'Export',
+            tooltip: l10n.reportsExportTooltip,
             onPressed: canExport ? () => _showExportSheet(context, ref) : null,
           ),
         ],
@@ -44,11 +44,11 @@ class ArrearsAgingScreen extends ConsumerWidget {
         data: (r) => r.isEmpty
             ? RefreshableEmpty(
                 onRefresh: () => ref.refresh(arrearsReportProvider.future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                   icon: Icons.verified_outlined,
                   illustration: AppIllustrationKind.allCaughtUp,
-                  title: 'No arrears',
-                  message: "Everyone's paid up — no overdue balances.",
+                  title: l10n.arrearsEmptyTitle,
+                  message: l10n.arrearsEmptyMessage,
                 ),
               )
             : RefreshIndicator(
@@ -65,6 +65,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
   }
 
   void _showExportSheet(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -73,7 +74,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.picture_as_pdf_outlined),
-              title: const Text('Export as PDF'),
+              title: Text(l10n.reportsExportAsPdf),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.pdf);
@@ -81,7 +82,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.table_chart_outlined),
-              title: const Text('Export as CSV'),
+              title: Text(l10n.reportsExportAsCsv),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.csv);
@@ -89,7 +90,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.grid_on_outlined),
-              title: const Text('Export as XLSX'),
+              title: Text(l10n.reportsExportAsXlsx),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.xlsx);
@@ -103,8 +104,9 @@ class ArrearsAgingScreen extends ConsumerWidget {
 
   Future<void> _export(BuildContext context, WidgetRef ref, _ExportFormat fmt) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     final repo = ref.read(reportsRepositoryProvider);
-    messenger.showSnackBar(const SnackBar(content: Text('Preparing export…')));
+    messenger.showSnackBar(SnackBar(content: Text(l10n.reportsPreparingExport)));
     try {
       final bytes = switch (fmt) {
         _ExportFormat.pdf => await repo.arrearsPdf(),
@@ -128,7 +130,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
         mimeType: mime,
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
     }
   }
 }
@@ -142,16 +144,23 @@ class _TotalsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final vals = _row(byBucket);
+    final bucketLabels = [
+      l10n.arrearsBucket0to30,
+      l10n.arrearsBucket31to60,
+      l10n.arrearsBucket61to90,
+      l10n.arrearsBucket90plus,
+    ];
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Total overdue ${formatPeso(total)}',
+            l10n.arrearsTotalOverdue(formatPeso(total)),
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
@@ -161,7 +170,7 @@ class _TotalsHeader extends StatelessWidget {
                 Expanded(
                   child: Column(
                     children: [
-                      Text(_bucketLabels[i], style: theme.textTheme.bodySmall),
+                      Text(bucketLabels[i], style: theme.textTheme.bodySmall),
                       Text(
                         formatPeso(vals[i]),
                         style: theme.textTheme.labelMedium!.copyWith(
@@ -192,7 +201,7 @@ class _HouseTile extends StatelessWidget {
         house.houseName,
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      subtitle: Text('Overdue ${formatPeso(house.total)}'),
+      subtitle: Text(context.l10n.arrearsHouseOverdue(formatPeso(house.total))),
       children: [for (final t in house.tenants) _TenantTile(tenant: t)],
     );
   }
@@ -204,12 +213,14 @@ class _TenantTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     return ExpansionTile(
       tilePadding: const EdgeInsets.only(left: 32, right: 16),
       title: Row(
         children: [
-          Expanded(child: Text(tenant.tenantName ?? 'Unclaimed tenancy')),
+          Expanded(
+              child: Text(tenant.tenantName ?? l10n.arrearsUnclaimedTenancy)),
           if (tenant.movedOut)
             Container(
               padding:
@@ -219,7 +230,7 @@ class _TenantTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
-                'Moved out',
+                l10n.arrearsMovedOutBadge,
                 style: Theme.of(context)
                     .textTheme
                     .labelSmall!
@@ -228,15 +239,16 @@ class _TenantTile extends StatelessWidget {
             ),
         ],
       ),
-      subtitle: Text('Owes ${formatPeso(tenant.total)}'),
+      subtitle: Text(l10n.arrearsOwesAmount(formatPeso(tenant.total))),
       children: [
         for (final b in tenant.bills)
           ListTile(
             contentPadding:
                 const EdgeInsets.only(left: 48, right: 16),
-            title: Text('${b.type} · due ${formatDate(b.dueDate)}'),
+            title: Text(l10n.arrearsBillDue(b.type, formatDate(b.dueDate))),
             subtitle: Text(
-              '${b.daysPastDue} days overdue${b.bucket == 'b90' ? ' · 90+' : ''}',
+              '${l10n.daysOverdue(b.daysPastDue)}'
+              '${b.bucket == 'b90' ? l10n.arrearsBucket90Suffix : ''}',
               style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: b.bucket == 'b90'
                         ? colors.danger

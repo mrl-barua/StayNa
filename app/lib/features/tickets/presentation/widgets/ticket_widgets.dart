@@ -23,9 +23,19 @@ IconData ticketStatusIcon(TicketStatus status) => switch (status) {
       TicketStatus.resolved => Icons.check_circle_outline,
     };
 
+/// Localized display label for a ticket lifecycle status.
+String ticketStatusLabel(BuildContext context, TicketStatus status) {
+  final l10n = context.l10n;
+  return switch (status) {
+    TicketStatus.open => l10n.ticketsStatusOpen,
+    TicketStatus.inProgress => l10n.ticketsStatusInProgress,
+    TicketStatus.resolved => l10n.ticketsStatusResolved,
+  };
+}
+
 StatusBadge ticketStatusBadge(BuildContext context, TicketStatus status) {
   return StatusBadge(
-    label: status.label,
+    label: ticketStatusLabel(context, status),
     color: ticketStatusColor(context, status),
     icon: ticketStatusIcon(status),
   );
@@ -37,6 +47,17 @@ IconData ticketCategoryIcon(TicketCategory category) => switch (category) {
       TicketCategory.billing => Icons.receipt_long_outlined,
       TicketCategory.other => Icons.help_outline,
     };
+
+/// Localized display label for a ticket category.
+String ticketCategoryLabel(BuildContext context, TicketCategory category) {
+  final l10n = context.l10n;
+  return switch (category) {
+    TicketCategory.maintenance => l10n.ticketsCategoryMaintenance,
+    TicketCategory.neighbor => l10n.ticketsCategoryNeighbor,
+    TicketCategory.billing => l10n.ticketsCategoryBilling,
+    TicketCategory.other => l10n.ticketsCategoryOther,
+  };
+}
 
 /// Feed-style ticket row shared by the tenant and owner lists; the owner
 /// variant adds who filed it and where. Trailing carries the status badge
@@ -57,7 +78,7 @@ class TicketRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final meta = '${ticket.category.label} · '
+    final meta = '${ticketCategoryLabel(context, ticket.category)} · '
         '${formatRelativeDate(context.l10n, ticket.createdAt)}';
     return Column(
       children: [
@@ -146,7 +167,7 @@ class TicketStatusStepper extends StatelessWidget {
               ),
             ),
           _Step(
-            label: steps[i].label,
+            label: ticketStatusLabel(context, steps[i]),
             icon: i < active
                 ? Icons.check_circle
                 : i == active

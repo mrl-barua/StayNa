@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -58,7 +59,7 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -67,9 +68,10 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEdit ? 'Edit boarding house' : 'New boarding house'),
+        title: Text(isEdit ? l10n.houseFormEditTitle : l10n.houseFormNewTitle),
       ),
       body: SafeArea(
         bottom: false,
@@ -82,23 +84,24 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Name',
+                  label: l10n.fieldNameLabel,
                   controller: _name,
-                  hint: 'e.g. Mabini Street House',
+                  hint: l10n.houseNameHint,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? l10n.validatorNameRequired
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Address',
+                  label: l10n.houseAddressLabel,
                   controller: _address,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
                   validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Address is required'
+                      ? l10n.houseAddressRequired
                       : null,
                 ),
                 if (_error != null) ...[
@@ -115,7 +118,11 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(isEdit ? 'Save changes' : 'Create house'),
+                      : Text(
+                          isEdit
+                              ? l10n.profileSaveChanges
+                              : l10n.houseFormCreateButton,
+                        ),
                 ),
               ],
             ),

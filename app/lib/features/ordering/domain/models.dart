@@ -27,6 +27,10 @@ enum OrderStatus {
         OrderStatus.refunded => 'REFUNDED',
       };
 
+  /// English fallback label, kept for non-widget contexts (e.g. tests). UI
+  /// code should use `orderStatusLabel(context, status)` in
+  /// `presentation/widgets/order_badges.dart` instead, which is localized via
+  /// `context.l10n` — this domain enum has no BuildContext of its own.
   String get label => switch (this) {
         OrderStatus.pending => 'Pending',
         OrderStatus.confirmed => 'Confirmed',
@@ -65,6 +69,10 @@ enum OrderSlot {
         OrderSlot.evening => 'EVENING',
       };
 
+  /// English fallback label, kept for non-widget contexts (e.g. tests). UI
+  /// code should use `orderSlotLabel(context, slot)` in
+  /// `presentation/widgets/order_badges.dart` instead, which is localized via
+  /// `context.l10n` — this domain enum has no BuildContext of its own.
   String get label => switch (this) {
         OrderSlot.morning => 'Morning',
         OrderSlot.afternoon => 'Afternoon',

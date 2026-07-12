@@ -52,14 +52,15 @@ class _VisitorPassesScreenState extends ConsumerState<VisitorPassesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final passes = ref.watch(myVisitorPassesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Visitor passes')),
+      appBar: AppBar(title: Text(l10n.visitorPassesTitle)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/t/home/visitor-passes/new'),
         icon: const Icon(Icons.add),
-        label: const Text('Request visitor pass'),
+        label: Text(l10n.visitorPassRequestTitle),
       ),
       // skipError keeps the loaded pages on a failed loadMore (the error
       // surfaces inline in the footer instead).
@@ -76,10 +77,9 @@ class _VisitorPassesScreenState extends ConsumerState<VisitorPassesScreen> {
               onRefresh: () => ref.refresh(myVisitorPassesProvider.future),
               child: EmptyStateView(
                 icon: Icons.badge_outlined,
-                title: 'No visitor passes yet',
-                message: 'Request permission for a short-stay visitor — '
-                    'the owner approves or denies it.',
-                actionLabel: 'Request visitor pass',
+                title: l10n.visitorPassEmptyTitle,
+                message: l10n.visitorPassEmptyBody,
+                actionLabel: l10n.visitorPassRequestTitle,
                 onAction: () => context.push('/t/home/visitor-passes/new'),
               ),
             );
@@ -91,7 +91,7 @@ class _VisitorPassesScreenState extends ConsumerState<VisitorPassesScreen> {
               children: [
                 for (final pass in state.items) _PassCard(pass: pass),
                 LoadMoreFooter(
-                  noun: 'visitor passes',
+                  noun: l10n.visitorPassNounPlural,
                   hasMore: state.hasMore,
                   loading: state.loadingMore,
                   failed: passes.hasError,
@@ -122,19 +122,20 @@ class _PassCardState extends ConsumerState<_PassCard> {
   bool _busy = false;
 
   Future<void> _cancel() async {
+    final l10n = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancel visitor pass?'),
-        content: const Text('This request will be withdrawn.'),
+        title: Text(l10n.visitorPassCancelConfirmTitle),
+        content: Text(l10n.visitorPassCancelConfirmBody),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Keep')),
+              child: Text(l10n.visitorPassKeepButton)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: const Text('Cancel pass'),
+            child: Text(l10n.visitorPassCancelButton),
           ),
         ],
       ),
@@ -147,7 +148,7 @@ class _PassCardState extends ConsumerState<_PassCard> {
       if (!mounted) return;
       ref.invalidate(myVisitorPassesProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Visitor pass cancelled')),
+        SnackBar(content: Text(l10n.visitorPassCancelledSnackbar)),
       );
     } catch (e) {
       if (mounted) {
@@ -164,6 +165,7 @@ class _PassCardState extends ConsumerState<_PassCard> {
     final pass = widget.pass;
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
         Padding(
@@ -183,7 +185,10 @@ class _PassCardState extends ConsumerState<_PassCard> {
               Text(pass.visitorName, style: theme.textTheme.titleMedium),
               const SizedBox(height: 2),
               Text(
-                'Visit ${formatDate(pass.visitDate)} · ${pass.durationLabel}',
+                l10n.visitorPassVisitSummary(
+                  formatDate(pass.visitDate),
+                  l10n.visitorPassDurationDays(pass.durationDays),
+                ),
                 style: theme.textTheme.bodyMedium!
                     .copyWith(color: colors.textSecondary),
               ),
@@ -198,7 +203,7 @@ class _PassCardState extends ConsumerState<_PassCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'Denied: ${pass.decisionNote}',
+                    l10n.visitorPassDeniedNotePrefix(pass.decisionNote!),
                     style: theme.textTheme.bodyMedium!
                         .copyWith(color: colors.danger),
                   ),
@@ -212,7 +217,7 @@ class _PassCardState extends ConsumerState<_PassCard> {
                       child: CircularProgressIndicator(strokeWidth: 2))
                 else
                   OutlinedButton(
-                      onPressed: _cancel, child: const Text('Cancel')),
+                      onPressed: _cancel, child: Text(l10n.commonCancel)),
               ],
             ],
           ),

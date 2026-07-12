@@ -22,9 +22,10 @@ class OwnerOrdersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(ownerOrdersProvider(houseId));
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Orders'),
+        title: Text(l10n.orderOwnerListTitle),
         bottom: orders.maybeWhen(
           data: (list) {
             final pending =
@@ -36,7 +37,7 @@ class OwnerOrdersScreen extends ConsumerWidget {
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 0, 8),
-                  child: Text('$pending awaiting confirmation',
+                  child: Text(l10n.orderPendingBanner(pending),
                       style: TextStyle(color: context.colors.warning)),
                 ),
               ),
@@ -55,10 +56,10 @@ class OwnerOrdersScreen extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () =>
                     ref.refresh(ownerOrdersProvider(houseId).future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                     icon: Icons.receipt_long_outlined,
-                    title: 'No orders yet',
-                    message: 'Orders from your tenants will appear here.'),
+                    title: l10n.orderEmptyTitle,
+                    message: l10n.orderOwnerEmptyBody),
               )
             : RefreshIndicator(
                 onRefresh: () =>
@@ -125,7 +126,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(ctx.l10n.commonCancel)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: danger
@@ -140,25 +141,25 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   }
 
   Future<void> _decline() async {
+    final l10n = context.l10n;
     _declineController.clear();
     final reason = await showDialog<String?>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Decline order?'),
+        title: Text(l10n.orderDeclineTitle),
         content: TextField(
           controller: _declineController,
           maxLength: 280,
-          decoration:
-              const InputDecoration(labelText: 'Reason (optional)'),
+          decoration: InputDecoration(labelText: l10n.orderDeclineReasonLabel),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel')),
+              child: Text(l10n.commonCancel)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, _declineController.text.trim()),
             style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: const Text('Decline'),
+            child: Text(l10n.orderDeclineAction),
           ),
         ],
       ),
@@ -170,11 +171,11 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   }
 
   Future<void> _refund(Order o) async {
+    final l10n = context.l10n;
     final ok = await _confirmDialog(
-      'Refund order?',
-      'The order will be marked refunded and its unpaid bill voided. '
-          'If the tenant already paid, you still owe them that amount back.',
-      'Refund order',
+      l10n.orderRefundConfirmTitle,
+      l10n.orderRefundConfirmBody,
+      l10n.orderRefundConfirmAction,
       danger: true,
     );
     if (!mounted || !ok) return;
@@ -192,8 +193,8 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
       ref.invalidate(dashboardSummaryProvider);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(result.refundDue > 0
-            ? 'Order refunded — ${formatPeso(result.refundDue)} due back to tenant'
-            : 'Order refunded'),
+            ? l10n.orderRefundedWithDueSnack(formatPeso(result.refundDue))
+            : l10n.orderRefundedSnack),
       ));
     } catch (e) {
       if (mounted) {
@@ -209,6 +210,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   Widget build(BuildContext context) {
     final o = widget.order;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -228,19 +230,21 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 '  ·  ${formatPeso(l.lineTotal)}'),
           if (o.note != null && o.note!.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text('Note: ${o.note}',
+            Text(l10n.orderNoteLabel(o.note!),
                 style: theme.textTheme.bodyMedium!.copyWith(
                     color: context.colors.textSecondary,
                     fontStyle: FontStyle.italic)),
           ],
           if (o.requestedSlot != null) ...[
             const SizedBox(height: 4),
-            Text('Requested: ${o.requestedSlot!.label}',
+            Text(
+                l10n.orderRequestedLabel(
+                    orderSlotLabel(context, o.requestedSlot!)),
                 style: theme.textTheme.bodyMedium!
                     .copyWith(color: context.colors.textSecondary)),
           ],
           const SizedBox(height: 8),
-          Text('Total ${formatPeso(o.total)}',
+          Text(l10n.orderTotalLabel(formatPeso(o.total)),
               style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           _actions(o),
@@ -250,6 +254,7 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   }
 
   Widget _actions(Order o) {
+    final l10n = context.l10n;
     if (_busy) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
@@ -266,40 +271,41 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
             FilledButton(
               onPressed: () async {
                 final ok = await _confirmDialog(
-                    'Confirm order?',
-                    'A bill for ${formatPeso(o.total)} will be created for the tenant.',
-                    'Confirm');
+                    l10n.orderConfirmTitle,
+                    l10n.orderConfirmBody(formatPeso(o.total)),
+                    l10n.orderConfirmAction);
                 if (!mounted) return;
                 if (ok) await _run((r) => r.confirm(o.id));
               },
-              child: const Text('Confirm'),
+              child: Text(l10n.orderConfirmAction),
             ),
-            OutlinedButton(onPressed: _decline, child: const Text('Decline')),
+            OutlinedButton(
+                onPressed: _decline, child: Text(l10n.orderDeclineAction)),
           ],
         OrderStatus.confirmed => [
             FilledButton(
                 onPressed: () => _run((r) => r.fulfill(o.id)),
-                child: const Text('Mark delivered')),
+                child: Text(l10n.orderMarkDeliveredAction)),
             OutlinedButton(
               onPressed: () async {
                 final ok = await _confirmDialog(
-                    'Cancel order?',
-                    'This voids the linked bill (${formatPeso(o.total)}). This cannot be undone.',
-                    'Cancel order',
+                    l10n.orderCancelTitle,
+                    l10n.orderCancelBody(formatPeso(o.total)),
+                    l10n.orderCancelAction,
                     danger: true);
                 if (!mounted) return;
                 if (ok) await _run((r) => r.cancel(o.id));
               },
-              child: const Text('Cancel order'),
+              child: Text(l10n.orderCancelAction),
             ),
             OutlinedButton(
               onPressed: () => _refund(o),
-              child: const Text('Refund'),
+              child: Text(l10n.orderRefundAction),
             ),
           ],
         _ => [
             if (o.declineReason != null)
-              Text('Reason: ${o.declineReason}',
+              Text(l10n.orderDeclineReasonDisplay(o.declineReason!),
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium!

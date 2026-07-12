@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/async_states.dart';
 import '../../../../core/widgets/skeleton.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../my_room/application/my_room_providers.dart';
 
 /// Resolves the signed-in tenant's own tenancy id via [myRoomProvider] for
@@ -37,11 +38,10 @@ class ResolveMyTenancy extends ConsumerWidget {
       data: (room) => room == null
           ? Scaffold(
               appBar: AppBar(title: Text(title)),
-              body: const EmptyStateView(
+              body: EmptyStateView(
                 icon: Icons.night_shelter_outlined,
-                title: 'No active room',
-                message: 'Your account is not linked to a room right now. '
-                    'Contact your boarding house owner.',
+                title: context.l10n.orderNoActiveRoomTitle,
+                message: context.l10n.orderNoActiveRoomBody,
               ),
             )
           : builder(room.id),

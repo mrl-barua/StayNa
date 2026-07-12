@@ -25,7 +25,7 @@ class TenantOrdersScreen extends StatelessWidget {
     final passed = tenancyId;
     if (passed != null) return _TenantOrdersBody(tenancyId: passed);
     return ResolveMyTenancy(
-      title: 'My orders',
+      title: context.l10n.orderMyOrdersTitle,
       builder: (resolved) => _TenantOrdersBody(tenancyId: resolved),
     );
   }
@@ -38,8 +38,9 @@ class _TenantOrdersBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(tenantOrdersProvider(tenancyId));
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('My orders')),
+      appBar: AppBar(title: Text(l10n.orderMyOrdersTitle)),
       body: orders.when(
         loading: () => const SkeletonList(rows: 4),
         error: (e, _) => ErrorRetryView(
@@ -50,11 +51,10 @@ class _TenantOrdersBody extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () =>
                     ref.refresh(tenantOrdersProvider(tenancyId).future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                     icon: Icons.shopping_bag_outlined,
-                    title: 'No orders yet',
-                    message:
-                        'Place an order from the catalog and track it here.'),
+                    title: l10n.orderEmptyTitle,
+                    message: l10n.orderTenantEmptyBody),
               )
             : RefreshIndicator(
                 onRefresh: () =>
@@ -84,19 +84,20 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
   bool _busy = false;
 
   Future<void> _cancel() async {
+    final l10n = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancel order?'),
-        content: const Text('This request will be withdrawn.'),
+        title: Text(l10n.orderCancelTitle),
+        content: Text(l10n.orderCancelWithdrawBody),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Keep')),
+              child: Text(l10n.orderCancelKeepAction)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: const Text('Cancel order'),
+            child: Text(l10n.orderCancelAction),
           ),
         ],
       ),
@@ -122,6 +123,7 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
   Widget build(BuildContext context) {
     final o = widget.order;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -141,17 +143,19 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
           if (o.requestedSlot != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Requested: ${o.requestedSlot!.label}',
+              child: Text(
+                  l10n.orderRequestedLabel(
+                      orderSlotLabel(context, o.requestedSlot!)),
                   style: theme.textTheme.bodyMedium!
                       .copyWith(color: context.colors.textSecondary)),
             ),
           const SizedBox(height: 4),
-          Text('Total ${formatPeso(o.total)}',
+          Text(l10n.orderTotalLabel(formatPeso(o.total)),
               style: theme.textTheme.titleMedium),
           if (o.status == OrderStatus.declined && o.declineReason != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Declined: ${o.declineReason}',
+              child: Text(l10n.orderDeclinedReasonDisplay(o.declineReason!),
                   style: theme.textTheme.bodyMedium!
                       .copyWith(color: context.colors.danger)),
             ),
@@ -169,11 +173,11 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
                   FilledButton(
                     onPressed: () =>
                         context.push('/t/bills/bill/${o.linkedBillId}'),
-                    child: const Text('Pay'),
+                    child: Text(l10n.orderPayAction),
                   ),
                 if (o.status == OrderStatus.pending)
                   OutlinedButton(
-                      onPressed: _cancel, child: const Text('Cancel')),
+                      onPressed: _cancel, child: Text(l10n.commonCancel)),
               ],
             ),
         ],

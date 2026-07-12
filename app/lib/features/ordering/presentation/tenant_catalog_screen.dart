@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -24,7 +25,7 @@ class TenantCatalogScreen extends StatelessWidget {
     final passed = tenancyId;
     if (passed != null) return _TenantCatalogBody(tenancyId: passed);
     return ResolveMyTenancy(
-      title: 'Order',
+      title: context.l10n.catalogOrderTitle,
       builder: (resolved) => _TenantCatalogBody(tenancyId: resolved),
     );
   }
@@ -38,8 +39,9 @@ class _TenantCatalogBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(tenantCatalogProvider(tenancyId));
     final cart = ref.watch(orderCartProvider(tenancyId));
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Order')),
+      appBar: AppBar(title: Text(l10n.catalogOrderTitle)),
       bottomNavigationBar: cart.isEmpty
           ? null
           : SafeArea(
@@ -47,8 +49,8 @@ class _TenantCatalogBody extends ConsumerWidget {
                 padding: const EdgeInsets.all(12),
                 child: FilledButton(
                   onPressed: () => _openCart(context, ref),
-                  child: Text(
-                      'Review · ${cart.count} item(s) · ${formatPeso(cart.total)}'),
+                  child: Text(l10n.cartReviewButton(
+                      cart.count, formatPeso(cart.total))),
                 ),
               ),
             ),
@@ -62,10 +64,10 @@ class _TenantCatalogBody extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () =>
                     ref.refresh(tenantCatalogProvider(tenancyId).future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                     icon: Icons.shopping_bag_outlined,
-                    title: 'Nothing available',
-                    message: "Your landlord hasn't listed any items yet."),
+                    title: l10n.catalogTenantEmptyTitle,
+                    message: l10n.catalogTenantEmptyBody),
               )
             : RefreshIndicator(
                 onRefresh: () =>
@@ -101,6 +103,7 @@ class _CatalogRow extends ConsumerWidget {
     final qty = cart.items[item] ?? 0;
     final notifier = ref.read(orderCartProvider(tenancyId).notifier);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final priceStyle =
         theme.textTheme.bodyMedium!.copyWith(color: context.colors.textSecondary);
     final outOfStock = item.isOutOfStock;
@@ -136,7 +139,7 @@ class _CatalogRow extends ConsumerWidget {
           if (item.hasActivePromo) ...[
             const SizedBox(width: 8),
             StatusBadge(
-              label: 'Promo',
+              label: l10n.catalogPromoBadge,
               color: context.colors.success,
               icon: Icons.local_offer_outlined,
             ),
@@ -150,7 +153,9 @@ class _CatalogRow extends ConsumerWidget {
               children: [
                 priceRow,
                 Text(
-                  outOfStock ? 'Out of stock' : '${item.stockCount} left',
+                  outOfStock
+                      ? l10n.catalogOutOfStock
+                      : l10n.catalogStockLeft(item.stockCount!),
                   style: theme.textTheme.bodySmall!.copyWith(
                     color: outOfStock
                         ? context.colors.danger
@@ -165,7 +170,7 @@ class _CatalogRow extends ConsumerWidget {
               onPressed: (item.available && !outOfStock)
                   ? () => notifier.add(item)
                   : null,
-              child: const Text('Add'),
+              child: Text(l10n.catalogAddToCart),
             )
           : Row(
               mainAxisSize: MainAxisSize.min,
@@ -234,6 +239,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
   Widget build(BuildContext context) {
     final cart = ref.watch(orderCartProvider(widget.tenancyId));
     final notifier = ref.read(orderCartProvider(widget.tenancyId).notifier);
+    final l10n = context.l10n;
 
     if (cart.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -253,7 +259,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Your order',
+            l10n.cartTitle,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -273,25 +279,28 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              'Total ${formatPeso(cart.total)}',
+              l10n.orderTotalLabel(formatPeso(cart.total)),
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           TextField(
             controller: _note,
             maxLength: 280,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
+            decoration: InputDecoration(labelText: l10n.cartNoteLabel),
           ),
           DropdownButtonFormField<OrderSlot?>(
             initialValue: _slot,
             decoration:
-                const InputDecoration(labelText: 'Delivery time (optional)'),
-            items: const [
-              DropdownMenuItem(value: null, child: Text('None')),
-              DropdownMenuItem(value: OrderSlot.morning, child: Text('Morning')),
+                InputDecoration(labelText: l10n.cartDeliveryTimeLabel),
+            items: [
+              DropdownMenuItem(value: null, child: Text(l10n.orderNoneOption)),
               DropdownMenuItem(
-                  value: OrderSlot.afternoon, child: Text('Afternoon')),
-              DropdownMenuItem(value: OrderSlot.evening, child: Text('Evening')),
+                  value: OrderSlot.morning, child: Text(l10n.orderSlotMorning)),
+              DropdownMenuItem(
+                  value: OrderSlot.afternoon,
+                  child: Text(l10n.orderSlotAfternoon)),
+              DropdownMenuItem(
+                  value: OrderSlot.evening, child: Text(l10n.orderSlotEvening)),
             ],
             onChanged: (v) => setState(() => _slot = v),
           ),
@@ -306,7 +315,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                       width: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Place order'),
+                  : Text(l10n.orderPlaceButton),
             ),
           ),
         ],

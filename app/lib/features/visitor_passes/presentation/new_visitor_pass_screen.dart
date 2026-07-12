@@ -7,6 +7,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/visitor_passes_providers.dart';
 import '../data/visitor_passes_repository.dart';
 
@@ -69,11 +70,10 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
       ref.invalidate(myVisitorPassesProvider);
       if (mounted) {
         Haptics.success();
+        final l10n = context.l10n;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content:
-                  Text('Visitor pass requested — the owner was notified')),
+          SnackBar(content: Text(l10n.visitorPassRequestedSnackbar)),
         );
       }
     } catch (e) {
@@ -89,8 +89,9 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Request visitor pass')),
+      appBar: AppBar(title: Text(l10n.visitorPassRequestTitle)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -101,20 +102,20 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Visitor name',
+                  label: l10n.visitorPassNameFieldLabel,
                   controller: _visitorName,
-                  hint: 'e.g. Maria Santos',
+                  hint: l10n.visitorPassNameFieldHint,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'A visitor name is required'
+                      ? l10n.visitorPassNameRequired
                       : null,
                 ),
                 const SizedBox(height: 16),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Visit date',
+                    Text(l10n.visitorPassDateLabel,
                         style: Theme.of(context).textTheme.labelMedium),
                     const SizedBox(height: 8),
                     InkWell(
@@ -134,24 +135,25 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Duration (days)',
+                  label: l10n.visitorPassDurationFieldLabel,
                   controller: _duration,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
-                  helper: 'Up to $_maxDurationDays days',
+                  helper: l10n.visitorPassDurationHelper(_maxDurationDays),
                   validator: (v) {
                     final n = int.tryParse((v ?? '').trim());
                     if (n == null || n < 1 || n > _maxDurationDays) {
-                      return 'Enter 1–$_maxDurationDays days';
+                      return l10n.visitorPassDurationRangeError(
+                          _maxDurationDays);
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Note (optional)',
+                  label: l10n.visitorPassNoteFieldLabel,
                   controller: _note,
-                  hint: 'e.g. My cousin visiting for the fiesta',
+                  hint: l10n.visitorPassNoteFieldHint,
                   textCapitalization: TextCapitalization.sentences,
                   maxLines: 3,
                 ),
@@ -169,7 +171,7 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Request pass'),
+                      : Text(l10n.visitorPassRequestButton),
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -81,7 +82,7 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -90,8 +91,11 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(isEdit ? 'Edit room' : 'New room')),
+      appBar: AppBar(
+        title: Text(isEdit ? l10n.roomsFormEditTitle : l10n.roomsFormNewTitle),
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -103,48 +107,51 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Room name',
+                  label: l10n.roomsNameLabel,
                   controller: _name,
-                  hint: 'e.g. Room 2A',
+                  hint: l10n.roomsNameHint,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? l10n.validatorNameRequired
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Capacity (beds)',
+                  label: l10n.roomsCapacityLabel,
                   controller: _capacity,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
-                  helper: 'How many tenants can share this room',
+                  helper: l10n.roomsCapacityHelper,
                   validator: (v) {
                     final n = int.tryParse(v?.trim() ?? '');
                     if (n == null || n < 1 || n > 20) {
-                      return 'Enter a number from 1 to 20';
+                      return l10n.roomsCapacityValidator;
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Monthly rate (₱)',
+                  label: l10n.roomsMonthlyRateLabel,
                   controller: _rate,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
-                  helper: 'Default rent for new tenants in this room',
+                  helper: l10n.roomsMonthlyRateHelper,
                   validator: (v) {
                     final n = double.tryParse(v?.trim() ?? '');
-                    if (n == null || n <= 0) return 'Enter a valid amount';
+                    if (n == null || n <= 0) {
+                      return l10n.roomsInvalidAmountValidator;
+                    }
                     return null;
                   },
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Notes (optional)',
+                  label: l10n.roomsNotesLabel,
                   controller: _notes,
-                  hint: 'e.g. Window facing street',
+                  hint: l10n.roomsNotesHint,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
@@ -163,7 +170,11 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(isEdit ? 'Save changes' : 'Create room'),
+                      : Text(
+                          isEdit
+                              ? l10n.profileSaveChanges
+                              : l10n.roomsCreateRoomButton,
+                        ),
                 ),
               ],
             ),

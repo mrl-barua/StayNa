@@ -12,6 +12,7 @@ import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
+import '../../../l10n/l10n.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
@@ -65,6 +66,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
   }
 
   void _openAddSheet(BuildContext context, List<HouseWithRooms> groups) {
+    final l10n = context.l10n;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -76,7 +78,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
               if (!group.house.isArchived)
                 ListTile(
                   leading: const Icon(Icons.meeting_room_outlined),
-                  title: Text('Add room to ${group.house.name}'),
+                  title: Text(l10n.roomsAddRoomToHouse(group.house.name)),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.push('/o/rooms/new-room?houseId=${group.house.id}');
@@ -84,7 +86,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                 ),
             ListTile(
               leading: const Icon(Icons.add_home_outlined),
-              title: const Text('Add boarding house'),
+              title: Text(l10n.houseAddBoardingHouseAction),
               onTap: () {
                 Navigator.pop(sheetContext);
                 context.push('/o/rooms/new-house');
@@ -99,15 +101,16 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(roomsOverviewProvider);
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rooms'),
+        title: Text(l10n.tabRooms),
         actions: [
           if (overview.valueOrNull != null)
             IconButton(
               key: _addKey,
-              tooltip: 'Add',
+              tooltip: l10n.roomsAddButton,
               icon: const Icon(Icons.add),
               onPressed: () => _openAddSheet(context, overview.value!),
             ),
@@ -126,10 +129,9 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
               onRefresh: () => ref.refresh(roomsOverviewProvider.future),
               child: EmptyStateView(
                 icon: Icons.add_home_outlined,
-                title: 'No boarding house yet',
-                message:
-                    'Create your boarding house first, then add its rooms and tenants.',
-                actionLabel: 'Add boarding house',
+                title: l10n.houseEmptyTitle,
+                message: l10n.houseEmptyBody,
+                actionLabel: l10n.houseAddBoardingHouseAction,
                 onAction: () => context.push('/o/rooms/new-house'),
               ),
             );
@@ -140,24 +142,18 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
             steps: [
               TourStep(
                 targetKey: _addKey,
-                title: 'Add a house or room',
-                body:
-                    'Start here to add a boarding house, then add its '
-                    'rooms.',
+                title: l10n.roomsTourAddTitle,
+                body: l10n.roomsTourAddBody,
               ),
               TourStep(
                 targetKey: _searchKey,
-                title: 'Search everything',
-                body:
-                    'Find a house or room by name or address across your '
-                    'whole portfolio.',
+                title: l10n.roomsTourSearchTitle,
+                body: l10n.roomsTourSearchBody,
               ),
               TourStep(
                 targetKey: _firstHouseKey,
-                title: 'Houses and rooms',
-                body:
-                    'Tap a house for its rooms, rules, and catalog; tap a '
-                    "room to see who's staying there.",
+                title: l10n.roomsTourHousesTitle,
+                body: l10n.roomsTourHousesBody,
               ),
             ],
             child: Column(
@@ -165,7 +161,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                 SearchField(
                   key: _searchKey,
                   controller: _search,
-                  hint: 'Search houses and rooms',
+                  hint: l10n.roomsSearchHint,
                   onChanged: (value) => setState(() => _query = value),
                 ),
                 Expanded(
@@ -173,11 +169,11 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                       ? RefreshableEmpty(
                           onRefresh: () =>
                               ref.refresh(roomsOverviewProvider.future),
-                          child: const EmptyStateView(
+                          child: EmptyStateView(
                             icon: Icons.search_off_outlined,
                             illustration: AppIllustrationKind.searchNoResults,
-                            title: 'No matches',
-                            message: 'No house or room matches your search.',
+                            title: l10n.searchNoMatchesTitle,
+                            message: l10n.roomsNoMatchesBody,
                           ),
                         )
                       : RefreshIndicator(
@@ -198,7 +194,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                                         vertical: 12,
                                       ),
                                       child: Text(
-                                        'No rooms yet — add the first one.',
+                                        l10n.roomsNoRoomsYet,
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium!
@@ -235,6 +231,7 @@ class _HouseHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final house = group.house;
     final colors = context.colors;
+    final l10n = context.l10n;
     // Archived houses lose both swipe panes: edit and re-archive are rejected
     // server-side (DESIGN.md: swipes mirror real actions).
     return SwipeActions(
@@ -245,7 +242,7 @@ class _HouseHeader extends ConsumerWidget {
       onDestructive: house.isArchived
           ? null
           : () => confirmArchiveHouse(context, ref, house.id),
-      destructiveLabel: 'Archive',
+      destructiveLabel: l10n.roomsArchiveAction,
       destructiveIcon: Icons.archive_outlined,
       child: InkWell(
         onTap: () => context.push('/o/rooms/house/${house.id}'),
@@ -264,14 +261,17 @@ class _HouseHeader extends ConsumerWidget {
               ),
               if (house.isArchived) ...[
                 StatusBadge(
-                  label: 'Archived',
+                  label: l10n.roomsArchivedBadge,
                   color: colors.textSecondary,
                   icon: Icons.archive_outlined,
                 ),
                 Gaps.w8,
               ],
               Text(
-                '${house.occupiedSlots}/${house.totalCapacity} occupied',
+                l10n.roomsOccupiedOfTotal(
+                  house.occupiedSlots,
+                  house.totalCapacity,
+                ),
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall!.copyWith(color: colors.textSecondary),
@@ -298,6 +298,7 @@ class _RoomRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
         SwipeActions(
@@ -305,7 +306,7 @@ class _RoomRow extends ConsumerWidget {
           onEdit: () =>
               context.push('/o/rooms/room/${room.id}/edit', extra: room),
           onDestructive: () => confirmArchiveRoom(context, ref, room.id),
-          destructiveLabel: 'Archive',
+          destructiveLabel: l10n.roomsArchiveAction,
           destructiveIcon: Icons.archive_outlined,
           child: ListTile(
             onTap: () => context.push('/o/rooms/room/${room.id}'),
@@ -327,8 +328,11 @@ class _RoomRow extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             subtitle: Text(
-              '${formatPeso(room.monthlyRate)} monthly · '
-              '${room.occupied}/${room.capacity} occupied',
+              l10n.roomsMonthlyOccupied(
+                formatPeso(room.monthlyRate),
+                room.occupied,
+                room.capacity,
+              ),
               style: Theme.of(
                 context,
               ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
@@ -337,9 +341,12 @@ class _RoomRow extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 room.isFull
-                    ? StatusBadge(label: 'Full', color: colors.textSecondary)
+                    ? StatusBadge(
+                        label: l10n.roomsFullBadge,
+                        color: colors.textSecondary,
+                      )
                     : StatusBadge(
-                        label: '${room.freeSlots} free',
+                        label: l10n.roomsFreeSlots(room.freeSlots),
                         color: colors.success,
                       ),
                 Gaps.w4,

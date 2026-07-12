@@ -47,6 +47,39 @@ class ThemeModeController extends Notifier<ThemeMode> {
 final themeModeProvider =
     NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);
 
+const _appLocaleKey = 'app_locale';
+
+/// Personal language preference — null means "follow the system locale" (and
+/// falls back to English if the system locale isn't one StayNa supports).
+/// Local to the device, available to every user.
+class AppLocaleController extends Notifier<Locale?> {
+  @override
+  Locale? build() =>
+      _decode(ref.watch(sharedPrefsProvider).getString(_appLocaleKey));
+
+  Future<void> set(Locale? locale) async {
+    state = locale;
+    await ref
+        .read(sharedPrefsProvider)
+        .setString(_appLocaleKey, _encode(locale));
+  }
+
+  static Locale? _decode(String? value) => switch (value) {
+        'en' => const Locale('en'),
+        'fil' => const Locale('fil'),
+        _ => null,
+      };
+
+  static String _encode(Locale? locale) => switch (locale?.languageCode) {
+        'en' => 'en',
+        'fil' => 'fil',
+        _ => 'system',
+      };
+}
+
+final appLocaleProvider =
+    NotifierProvider<AppLocaleController, Locale?>(AppLocaleController.new);
+
 /// The authoritative brand from the network, resolved by role: owners read
 /// GET /branding/me; tenants read the brand embedded in tenancies/me (zero
 /// extra round-trips). Null while logged out or before it resolves.

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
 import '../../../../core/widgets/async_states.dart';
 import '../../../../core/widgets/section_widgets.dart';
+import '../../../../l10n/l10n.dart';
 import '../../application/bills_providers.dart';
 import '../../domain/models.dart';
 import 'badges.dart';
@@ -39,17 +40,18 @@ class _TenancyBillsSectionState extends ConsumerState<TenancyBillsSection> {
   @override
   Widget build(BuildContext context) {
     final bills = ref.watch(tenancyBillsProvider(widget.tenancyId));
+    final l10n = context.l10n;
     return Column(
       children: [
         SectionHeader(
-          title: 'Bills',
+          title: l10n.tabBills,
           trailing: widget.canAdd
               ? TextButton(
                   onPressed: () => context.push(
                     '/o/rooms/room/${widget.roomId}'
                     '/tenancy/${widget.tenancyId}/add-charge',
                   ),
-                  child: const Text('Add charge'),
+                  child: Text(l10n.billsAddChargeAction),
                 )
               : null,
         ),
@@ -65,7 +67,7 @@ class _TenancyBillsSectionState extends ConsumerState<TenancyBillsSection> {
           ),
           data: (list) {
             if (list.isEmpty) {
-              return const SectionHint('No bills for this tenancy yet.');
+              return SectionHint(l10n.billsNoBillsForTenancy);
             }
             final visible =
                 _expanded ? list : list.take(_collapsedCount).toList();
@@ -76,7 +78,9 @@ class _TenancyBillsSectionState extends ConsumerState<TenancyBillsSection> {
                   TextButton(
                     onPressed: () => setState(() => _expanded = !_expanded),
                     child: Text(
-                      _expanded ? 'Show less' : 'Show all (${list.length})',
+                      _expanded
+                          ? l10n.billsShowLess
+                          : l10n.billsShowAllCount(list.length),
                     ),
                   ),
               ],
@@ -104,7 +108,10 @@ class _BillRow extends StatelessWidget {
           leading: Icon(bill.type.icon, color: colors.textSecondary),
           title: Text(bill.description),
           subtitle: Text(
-            '${bill.type.label} · due ${formatDate(bill.dueDate)}',
+            context.l10n.billsTypeAndDue(
+              billTypeLabel(context, bill.type),
+              formatDate(bill.dueDate),
+            ),
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),

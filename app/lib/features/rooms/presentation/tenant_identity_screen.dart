@@ -10,6 +10,7 @@ import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -35,14 +36,15 @@ class TenantIdentityScreen extends ConsumerWidget {
     final passed = detail;
     if (passed != null) return _IdentityForm(detail: passed);
 
+    final l10n = context.l10n;
     final async = ref.watch(tenancyDetailProvider(tenancyId));
     return async.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('Address & ID')),
+        appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
         body: const SkeletonList(rows: 3),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Address & ID')),
+        appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(tenancyDetailProvider(tenancyId)),
@@ -94,9 +96,10 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
       ref.invalidate(tenancyDetailProvider(widget.detail.tenancy.id));
       if (mounted) {
         Haptics.success();
+        final l10n = context.l10n;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tenant details updated')),
+          SnackBar(content: Text(l10n.tenancyDetailsUpdatedSnack)),
         );
       }
     } catch (e) {
@@ -104,7 +107,7 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
         Haptics.warning();
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -113,8 +116,9 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Address & ID')),
+      appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -126,8 +130,7 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'These details are private — visible only to you. Use them '
-                  'for your own records (e.g. collected on paper at move-in).',
+                  l10n.tenancyIdentityIntro,
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium!
@@ -135,26 +138,26 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                 ),
                 const SizedBox(height: 24),
                 LabeledTextField(
-                  label: 'Permanent address',
+                  label: l10n.tenancyPermanentAddressLabel,
                   controller: _address,
-                  hint: 'e.g. 123 Mabini St, Quezon City',
+                  hint: l10n.tenancyAddressHint,
                   maxLines: 2,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'ID type',
+                  label: l10n.tenancyIdTypeLabel,
                   controller: _idType,
-                  hint: "e.g. Driver's License",
+                  hint: l10n.tenancyIdTypeHint,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'ID number',
+                  label: l10n.tenancyIdNumberLabel,
                   controller: _idNumber,
-                  hint: 'e.g. N01-23-456789',
+                  hint: l10n.tenancyIdNumberHint,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _save(),
                 ),
@@ -172,7 +175,7 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Save changes'),
+                      : Text(l10n.profileSaveChanges),
                 ),
               ],
             ),

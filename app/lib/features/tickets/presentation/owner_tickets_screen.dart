@@ -73,6 +73,7 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tickets = ref.watch(ownerTicketsProvider);
     // Counts surface the loaded queue size in the filter itself; plain labels
     // while loading so the control never jumps.
@@ -82,11 +83,11 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tickets'),
+        title: Text(l10n.tabTickets),
         actions: [
           IconButton(
             key: _visitorKey,
-            tooltip: 'Visitor passes',
+            tooltip: l10n.ticketsVisitorPassesTooltip,
             icon: const Icon(Icons.badge_outlined),
             onPressed: () => context.push('/o/tickets/visitor-passes'),
           ),
@@ -98,22 +99,18 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
         steps: [
           TourStep(
             targetKey: _searchKey,
-            title: 'Search the queue',
-            body: 'Find a ticket by its title or the tenant who filed it.',
+            title: l10n.ticketsTourSearchTitle,
+            body: l10n.ticketsTourSearchBody,
           ),
           TourStep(
             targetKey: _segmentKey,
-            title: 'Active vs. resolved',
-            body:
-                'Switch between tickets that still need attention and '
-                "ones you've closed out.",
+            title: l10n.ticketsTourFilterTitle,
+            body: l10n.ticketsTourFilterBody,
           ),
           TourStep(
             targetKey: _visitorKey,
-            title: 'Visitor passes',
-            body:
-                'Review visitor pass requests your tenants send in, right '
-                'from here.',
+            title: l10n.ticketsVisitorPassesTooltip,
+            body: l10n.ticketsTourVisitorBody,
           ),
         ],
         child: Column(
@@ -121,7 +118,7 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
             SearchField(
               key: _searchKey,
               controller: _search,
-              hint: 'Search by title or tenant',
+              hint: l10n.ticketsSearchHint,
               onChanged: (value) => setState(() => _query = value),
             ),
             Padding(
@@ -132,15 +129,17 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                   ButtonSegment(
                     value: _Filter.active,
                     label: Text(
-                      activeCount == null ? 'Active' : 'Active ($activeCount)',
+                      activeCount == null
+                          ? l10n.ticketsFilterActive
+                          : l10n.ticketsFilterActiveCount(activeCount),
                     ),
                   ),
                   ButtonSegment(
                     value: _Filter.resolved,
                     label: Text(
                       resolvedCount == null
-                          ? 'Resolved'
-                          : 'Resolved ($resolvedCount)',
+                          ? l10n.ticketsFilterResolved
+                          : l10n.ticketsFilterResolvedCount(resolvedCount),
                     ),
                   ),
                 ],
@@ -181,17 +180,16 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     return RefreshableEmpty(
                       onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                       child: _filter == _Filter.active
-                          ? const EmptyStateView(
+                          ? EmptyStateView(
                               icon: Icons.support_agent_outlined,
                               illustration: AppIllustrationKind.allCaughtUp,
-                              title: 'No active tickets',
-                              message:
-                                  'Issues your tenants report appear here.',
+                              title: l10n.ticketsEmptyActiveTitle,
+                              message: l10n.ticketsEmptyActiveBody,
                             )
-                          : const EmptyStateView(
+                          : EmptyStateView(
                               icon: Icons.task_alt,
-                              title: 'No resolved tickets yet',
-                              message: 'Tickets you resolve appear here.',
+                              title: l10n.ticketsEmptyResolvedTitle,
+                              message: l10n.ticketsEmptyResolvedBody,
                             ),
                     );
                   }
@@ -201,11 +199,11 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     // being empty, which the branch above covers.
                     return RefreshableEmpty(
                       onRefresh: () => ref.refresh(ownerTicketsProvider.future),
-                      child: const EmptyStateView(
+                      child: EmptyStateView(
                         icon: Icons.search_off_outlined,
                         illustration: AppIllustrationKind.searchNoResults,
-                        title: 'No matches',
-                        message: 'No tickets match your search.',
+                        title: l10n.searchNoMatchesTitle,
+                        message: l10n.ticketsNoMatchesBody,
                       ),
                     );
                   }

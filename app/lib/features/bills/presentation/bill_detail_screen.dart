@@ -52,8 +52,8 @@ class BillDetailScreen extends ConsumerWidget {
       ref.invalidate(pendingPaymentsProvider);
       ref.invalidate(dashboardSummaryProvider);
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Bill voided')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.billsBillVoided)));
         context.pop();
       }
     } catch (e) {
@@ -67,14 +67,15 @@ class BillDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bill = ref.watch(billDetailProvider(billId));
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bill'),
+        title: Text(l10n.billsDetailTitle),
         actions: [
           if (canVoid && bill.valueOrNull != null)
             IconButton(
-              tooltip: 'Void bill',
+              tooltip: l10n.billsVoidBillAction,
               icon: const Icon(Icons.block_outlined),
               onPressed: () => _voidBill(context, ref, bill.valueOrNull!),
             ),
@@ -94,24 +95,26 @@ class BillDetailScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: _BillSummaryCard(bill: bill),
               ),
-              const SectionHeader(title: 'Details'),
+              SectionHeader(title: l10n.billsDetailsSectionTitle),
               DetailRow(
-                label: 'Type',
-                value: bill.type.label,
+                label: l10n.billsFieldType,
+                value: billTypeLabel(context, bill.type),
               ),
               DetailRow(
-                label: 'Billed amount',
+                label: l10n.billsFieldBilledAmount,
                 value: formatPeso(bill.amount),
                 tabular: true,
               ),
-              DetailRow(label: 'Due date', value: formatDate(bill.dueDate)),
               DetailRow(
-                label: 'Payments submitted',
+                  label: l10n.billsFieldDueDate,
+                  value: formatDate(bill.dueDate)),
+              DetailRow(
+                label: l10n.billsFieldPaymentsSubmitted,
                 value: '${bill.payments.length}',
                 tabular: true,
               ),
               SectionHeader(
-                title: 'Payment history',
+                title: l10n.billsSectionPaymentHistory,
                 trailing: bill.payments.isEmpty
                     ? null
                     : Text(
@@ -147,7 +150,7 @@ class BillDetailScreen extends ConsumerWidget {
                       '/t/bills/bill/$billId/pay',
                       extra: bill.valueOrNull,
                     ),
-                    child: const Text('Submit payment'),
+                    child: Text(l10n.billsSubmitPaymentAction),
                   ),
                 ),
               ),
@@ -168,15 +171,16 @@ class _BillSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     final isDark = theme.brightness == Brightness.dark;
 
     final (heroAmount, heroCaption) = switch (bill) {
-      Bill(isSettled: true) => (bill.amount, 'Paid in full'),
+      Bill(isSettled: true) => (bill.amount, l10n.billsHeroPaidInFull),
       Bill(approvedTotal: > 0) => (
           bill.remaining,
-          'Remaining of ${formatPeso(bill.amount)} total',
+          l10n.billsHeroRemainingOfTotal(formatPeso(bill.amount)),
         ),
-      _ => (bill.amount, 'Total due'),
+      _ => (bill.amount, l10n.billsHeroTotalDue),
     };
 
     return Card(
@@ -208,7 +212,7 @@ class _BillSummaryCard extends StatelessWidget {
                     children: [
                       Text(bill.description, style: theme.textTheme.titleLarge),
                       Text(
-                        bill.type.subtitle,
+                        billTypeSubtitle(context, bill.type),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -240,19 +244,19 @@ class _BillSummaryCard extends StatelessWidget {
               const SizedBox(height: 12),
               _LegendRow(
                 color: colors.success,
-                label: 'Paid',
+                label: l10n.billsLegendPaid,
                 amount: bill.approvedTotal,
               ),
               if (bill.pendingTotal > 0)
                 _LegendRow(
                   color: colors.warning,
-                  label: 'Pending review',
+                  label: l10n.billsPendingReviewLabel,
                   amount: bill.pendingTotal,
                 ),
               if (!bill.isSettled && bill.remaining > 0)
                 _LegendRow(
                   color: colors.textSecondary,
-                  label: 'Remaining',
+                  label: l10n.billsLegendRemaining,
                   amount: bill.remaining,
                 ),
             ],
@@ -272,18 +276,16 @@ class _DueChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final days = DateUtils.dateOnly(dueDate)
         .difference(DateUtils.dateOnly(DateTime.now()))
         .inDays;
-    final (label, color) = switch (days) {
-      < 0 => (
-          '${-days} ${days == -1 ? 'day' : 'days'} overdue',
-          colors.danger,
-        ),
-      0 => ('Due today', colors.warning),
-      1 => ('Due tomorrow', colors.warning),
-      <= 3 => ('Due in $days days', colors.warning),
-      _ => ('Due in $days days', colors.textSecondary),
+    final label = days < 0 ? l10n.daysOverdue(-days) : l10n.dueInDays(days);
+    final color = switch (days) {
+      < 0 => colors.danger,
+      0 || 1 => colors.warning,
+      <= 3 => colors.warning,
+      _ => colors.textSecondary,
     };
     return Row(
       children: [
@@ -319,8 +321,10 @@ class _PaymentProgressBar extends StatelessWidget {
     int flexOf(double part) => ((part / total) * 1000).round();
 
     return Semantics(
-      label: 'Payment progress: ${formatPeso(bill.approvedTotal)} of '
-          '${formatPeso(bill.amount)} paid',
+      label: context.l10n.billsPaymentProgressSemantics(
+        formatPeso(bill.approvedTotal),
+        formatPeso(bill.amount),
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(999),
         child: SizedBox(
@@ -406,11 +410,11 @@ class _NoPaymentsYet extends StatelessWidget {
           Icon(Icons.receipt_long_outlined,
               size: 32, color: context.colors.textSecondary),
           const SizedBox(height: 8),
-          Text('No payments yet', style: theme.textTheme.titleMedium),
+          Text(context.l10n.billsNoPaymentsYetTitle,
+              style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(
-            'When you submit a payment, it appears here with its '
-            'review status.',
+            context.l10n.billsNoPaymentsYetBody,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -458,6 +462,7 @@ class _PaymentRowState extends ConsumerState<_PaymentRow> {
     final payment = widget.payment;
     final colors = context.colors;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final rejected = payment.status == PaymentStatus.rejected;
     final accepted = payment.status == PaymentStatus.accepted;
     return Column(
@@ -489,11 +494,14 @@ class _PaymentRowState extends ConsumerState<_PaymentRow> {
           ),
           subtitle: Text(
             payment.isDepositSettlement
-                ? 'Held deposit/advance applied at move-out'
+                ? l10n.paymentsDepositSettlementSubtitle
                 : payment.decidedAt == null
-                    ? 'Submitted ${formatRelativeDate(context.l10n, payment.createdAt)}'
-                    : 'Submitted ${formatRelativeDate(context.l10n, payment.createdAt)} · '
-                        'Reviewed ${formatDate(payment.decidedAt!)}',
+                    ? l10n.paymentsSubmittedOn(
+                        formatRelativeDate(l10n, payment.createdAt))
+                    : l10n.paymentsSubmittedAndReviewed(
+                        formatRelativeDate(l10n, payment.createdAt),
+                        formatDate(payment.decidedAt!),
+                      ),
             style: theme.textTheme.bodySmall!
                 .copyWith(color: colors.textSecondary),
           ),
@@ -513,7 +521,7 @@ class _PaymentRowState extends ConsumerState<_PaymentRow> {
                             ),
                           )
                         : IconButton(
-                            tooltip: 'Share receipt',
+                            tooltip: l10n.paymentsShareReceiptTooltip,
                             icon: const Icon(Icons.receipt_long_outlined),
                             visualDensity: VisualDensity.compact,
                             onPressed: _shareReceipt,
@@ -579,30 +587,26 @@ class _VoidBillDialogState extends State<_VoidBillDialog> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return AlertDialog(
-      title: const Text('Void this bill?'),
+      title: Text(l10n.billsVoidDialogTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'The bill is removed from the tenant\'s bills and statements. '
-            'This cannot be undone.',
-          ),
+          Text(l10n.billsVoidDialogBody),
           if (widget.bill.approvedTotal > 0) ...[
             const SizedBox(height: 12),
             _WarningRow(
               color: colors.danger,
-              text: 'This bill has accepted payments. Voiding removes a '
-                  'paid bill from the tenant\'s ledger and statements.',
+              text: l10n.billsVoidWarningAccepted,
             ),
           ],
           if (widget.bill.pendingTotal > 0) ...[
             const SizedBox(height: 12),
             _WarningRow(
               color: colors.warning,
-              text: 'Pending payment submissions are auto-rejected and '
-                  'the tenant is notified.',
+              text: l10n.billsVoidWarningPending,
             ),
           ],
           const SizedBox(height: 16),
@@ -612,8 +616,8 @@ class _VoidBillDialogState extends State<_VoidBillDialog> {
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              labelText: 'Reason (shown to the tenant)',
-              hintText: 'Wrong amount — re-issued as a corrected bill.',
+              labelText: l10n.billsVoidReasonLabel,
+              hintText: l10n.billsVoidReasonHint,
               hintStyle: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
             ),
@@ -623,14 +627,14 @@ class _VoidBillDialogState extends State<_VoidBillDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: colors.danger),
           onPressed: _reason.text.trim().isEmpty
               ? null
               : () => Navigator.pop(context, _reason.text.trim()),
-          child: const Text('Void bill'),
+          child: Text(l10n.billsVoidBillAction),
         ),
       ],
     );

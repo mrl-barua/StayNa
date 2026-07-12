@@ -19,13 +19,6 @@ enum VisitorPassStatus {
         VisitorPassStatus.denied => 'DENIED',
         VisitorPassStatus.cancelled => 'CANCELLED',
       };
-
-  String get label => switch (this) {
-        VisitorPassStatus.pending => 'Pending',
-        VisitorPassStatus.approved => 'Approved',
-        VisitorPassStatus.denied => 'Denied',
-        VisitorPassStatus.cancelled => 'Cancelled',
-      };
 }
 
 /// A visitor pass as either party sees it. Owner list responses carry the
@@ -81,8 +74,4 @@ class VisitorPass {
   final String? houseName;
 
   bool get isPending => status == VisitorPassStatus.pending;
-
-  /// "2 days" / "1 day", for row subtitles.
-  String get durationLabel =>
-      durationDays == 1 ? '1 day' : '$durationDays days';
 }

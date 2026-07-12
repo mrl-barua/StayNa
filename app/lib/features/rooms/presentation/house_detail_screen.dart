@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../domain/models.dart';
 import 'widgets/house_actions.dart';
@@ -20,14 +21,15 @@ class HouseDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = ref.watch(roomsOverviewProvider);
+    final l10n = context.l10n;
 
     return overview.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('House')),
+        appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
         body: const SkeletonList(rows: 3),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('House')),
+        appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(roomsOverviewProvider),
@@ -37,8 +39,8 @@ class HouseDetailScreen extends ConsumerWidget {
         final group = groups.where((g) => g.house.id == houseId).firstOrNull;
         if (group == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('House')),
-            body: const Center(child: Text('House not found')),
+            appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
+            body: Center(child: Text(l10n.houseNotFound)),
           );
         }
         final house = group.house;
@@ -50,7 +52,7 @@ class HouseDetailScreen extends ConsumerWidget {
             actions: [
               if (!house.isArchived) ...[
                 IconButton(
-                  tooltip: 'Edit house',
+                  tooltip: l10n.houseEditTooltip,
                   icon: const Icon(Icons.edit_outlined),
                   onPressed: () => context.push(
                     '/o/rooms/house/${house.id}/edit',
@@ -71,9 +73,9 @@ class HouseDetailScreen extends ConsumerWidget {
                     }
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'archive',
-                      child: Text('Archive house'),
+                      child: Text(l10n.houseArchiveMenuItem),
                     ),
                   ],
                 ),
@@ -115,14 +117,15 @@ class _DetailsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Details',
+          title: l10n.houseDetailsSectionTitle,
           trailing: house.isArchived
               ? StatusBadge(
-                  label: 'Archived',
+                  label: l10n.roomsArchivedBadge,
                   color: context.colors.textSecondary,
                   icon: Icons.archive_outlined,
                 )
@@ -133,8 +136,12 @@ class _DetailsSection extends StatelessWidget {
           child: Card(
             child: Column(
               children: [
-                _InfoTile(label: 'Name', value: house.name),
-                _InfoTile(label: 'Address', value: house.address, last: true),
+                _InfoTile(label: l10n.fieldNameLabel, value: house.name),
+                _InfoTile(
+                  label: l10n.houseAddressLabel,
+                  value: house.address,
+                  last: true,
+                ),
               ],
             ),
           ),
@@ -198,15 +205,16 @@ class _PoliciesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Policies'),
+        SectionHeader(title: l10n.housePoliciesSectionTitle),
         ListTile(
           leading: const Icon(Icons.gavel_outlined),
-          title: const Text('House rules'),
+          title: Text(l10n.houseRulesTitle),
           subtitle: Text(
-            'What tenants see and acknowledge',
+            l10n.houseRulesOwnerSubtitle,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: const Icon(Icons.chevron_right),
@@ -228,15 +236,16 @@ class _BillingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Billing'),
+        SectionHeader(title: l10n.houseBillingSectionTitle),
         ListTile(
           leading: const Icon(Icons.receipt_long_outlined),
-          title: const Text('Recurring charges'),
+          title: Text(l10n.houseRecurringChargesTitle),
           subtitle: Text(
-            'Electricity, water, wifi — billed automatically each month',
+            l10n.houseRecurringChargesSubtitle,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: const Icon(Icons.chevron_right),
@@ -245,9 +254,9 @@ class _BillingSection extends StatelessWidget {
         Divider(height: 0.5, indent: 72, color: colors.divider),
         ListTile(
           leading: const Icon(Icons.receipt_outlined),
-          title: const Text('Expenses'),
+          title: Text(l10n.houseExpensesTitle),
           subtitle: Text(
-            'Repairs, utilities, supplies — track what this house costs you',
+            l10n.houseExpensesSubtitle,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: const Icon(Icons.chevron_right),
@@ -286,7 +295,7 @@ class _OrderingSectionState extends ConsumerState<_OrderingSection> {
     } on DioException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(apiErrorMessage(e))),
+        SnackBar(content: Text(apiErrorMessage(e, context.l10n))),
         // 403 from the server = non-Pro owner; the message will say to upgrade.
       );
     } finally {
@@ -297,25 +306,26 @@ class _OrderingSectionState extends ConsumerState<_OrderingSection> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Ordering'),
+        SectionHeader(title: l10n.houseOrderingSectionTitle),
         SwitchListTile(
           value: widget.enabled,
           onChanged: _busy ? null : _toggle,
-          title: const Text('Enable ordering'),
+          title: Text(l10n.houseEnableOrderingTitle),
           subtitle: Text(
             widget.enabled
-                ? "Tenants can browse this house's catalog and place orders."
-                : "Turn on to sell water, food, or load to this house's tenants. (Pro)",
+                ? l10n.houseOrderingEnabledSubtitle
+                : l10n.houseOrderingDisabledSubtitle,
             style: TextStyle(color: colors.textSecondary),
           ),
         ),
         if (widget.enabled) ...[
           ListTile(
             leading: const Icon(Icons.menu_book_outlined),
-            title: const Text('Catalog'),
+            title: Text(l10n.houseCatalogTitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () =>
                 context.push('/o/rooms/house/${widget.houseId}/catalog'),
@@ -324,7 +334,7 @@ class _OrderingSectionState extends ConsumerState<_OrderingSection> {
           // Orders route is registered in Task 6 (OwnerOrdersScreen).
           ListTile(
             leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('Orders'),
+            title: Text(l10n.houseOrdersTitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () =>
                 context.push('/o/rooms/house/${widget.houseId}/orders'),

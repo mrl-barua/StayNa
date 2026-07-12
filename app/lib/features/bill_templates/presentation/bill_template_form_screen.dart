@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/bill_templates_providers.dart';
 import '../data/bill_templates_repository.dart';
 import '../domain/models.dart';
@@ -68,7 +69,7 @@ class _BillTemplateFormScreenState
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
     if (!_houseWide && _selectedTenancyId == null) {
-      setState(() => _error = 'Choose a tenant for this template');
+      setState(() => _error = context.l10n.billTemplatesChooseTenantError);
       return;
     }
     setState(() => _saving = true);
@@ -92,10 +93,13 @@ class _BillTemplateFormScreenState
       }
       ref.invalidate(houseBillTemplatesProvider(widget.houseId));
       if (mounted) {
+        final l10n = context.l10n;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_editing ? 'Template updated' : 'Template added'),
+            content: Text(_editing
+                ? l10n.billTemplatesUpdatedSnack
+                : l10n.billTemplatesAddedSnack),
           ),
         );
       }
@@ -113,10 +117,11 @@ class _BillTemplateFormScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _editing ? 'Edit recurring charge' : 'New recurring charge',
+          _editing ? l10n.billTemplatesEditTitle : l10n.billTemplatesNewTitle,
         ),
       ),
       body: SafeArea(
@@ -129,21 +134,21 @@ class _BillTemplateFormScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Name',
+                  label: l10n.fieldNameLabel,
                   controller: _description,
-                  hint: 'e.g. Electricity',
+                  hint: l10n.billTemplatesNameHint,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
                   validator: (v) {
                     final s = (v ?? '').trim();
-                    if (s.isEmpty) return 'Required';
-                    if (s.length > 200) return 'Keep it under 200 characters';
+                    if (s.isEmpty) return l10n.billTemplatesFieldRequired;
+                    if (s.length > 200) return l10n.billTemplatesNameTooLong;
                     return null;
                   },
                 ),
                 Gaps.h16,
                 LabeledTextField(
-                  label: 'Amount (₱)',
+                  label: l10n.billTemplatesAmountLabel,
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -153,35 +158,35 @@ class _BillTemplateFormScreenState
                     final text = normalizeAmountText(v ?? '');
                     final n = double.tryParse(text);
                     if (n == null || n <= 0 || !_amountPattern.hasMatch(text)) {
-                      return 'Enter a valid amount';
+                      return l10n.billTemplatesInvalidAmount;
                     }
                     return null;
                   },
                 ),
                 Gaps.h16,
                 LabeledTextField(
-                  label: 'Due day',
+                  label: l10n.billTemplatesDueDayLabel,
                   controller: _dueDay,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
-                  helper:
-                      'Day of the month the generated bill falls due (1–28)',
+                  helper: l10n.billTemplatesDueDayHelper,
                   validator: (v) {
                     final n = int.tryParse(v?.trim() ?? '');
                     if (n == null || n < 1 || n > 28) {
-                      return 'Enter a day from 1 to 28';
+                      return l10n.billTemplatesDueDayInvalid;
                     }
                     return null;
                   },
                 ),
                 Gaps.h24,
-                Text('Scope', style: Theme.of(context).textTheme.labelMedium),
+                Text(l10n.billTemplatesScopeLabel,
+                    style: Theme.of(context).textTheme.labelMedium),
                 Gaps.h8,
                 if (_editing)
                   Text(
                     widget.existing!.isHouseWide
-                        ? 'Whole house — bills every active tenant each period.'
-                        : 'A single tenant — fixed at creation, cannot be changed.',
+                        ? l10n.billTemplatesWholeHouseDesc
+                        : l10n.billTemplatesSingleTenantFixedDesc,
                     style: Theme.of(context).textTheme.bodyMedium,
                   )
                 else
@@ -212,7 +217,9 @@ class _BillTemplateFormScreenState
                             color: Colors.white,
                           ),
                         )
-                      : Text(_editing ? 'Save changes' : 'Add template'),
+                      : Text(_editing
+                          ? l10n.billTemplatesSaveChanges
+                          : l10n.billTemplatesAddAction),
                 ),
               ],
             ),
@@ -240,25 +247,26 @@ class _ScopePicker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         RadioGroup<bool>(
           groupValue: houseWide,
           onChanged: (v) => onHouseWideChanged(v ?? true),
-          child: const Column(
+          child: Column(
             children: [
               RadioListTile<bool>(
                 contentPadding: EdgeInsets.zero,
                 value: true,
-                title: Text('Whole house'),
-                subtitle: Text('Bills every active tenant each period.'),
+                title: Text(l10n.billTemplatesWholeHouse),
+                subtitle: Text(l10n.billTemplatesWholeHouseHint),
               ),
               RadioListTile<bool>(
                 contentPadding: EdgeInsets.zero,
                 value: false,
-                title: Text('Single tenant'),
-                subtitle: Text('Bills only the tenant you pick below.'),
+                title: Text(l10n.billTemplatesSingleTenant),
+                subtitle: Text(l10n.billTemplatesSingleTenantHint),
               ),
             ],
           ),
@@ -274,10 +282,11 @@ class _ScopePicker extends ConsumerWidget {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
                 data: (tenancies) => tenancies.isEmpty
-                    ? const Text('No active tenants in this house.')
+                    ? Text(l10n.billTemplatesNoActiveTenants)
                     : DropdownButtonFormField<String>(
                         initialValue: selectedTenancyId,
-                        decoration: const InputDecoration(labelText: 'Tenant'),
+                        decoration: InputDecoration(
+                            labelText: l10n.billTemplatesTenantLabel),
                         items: [
                           for (final t in tenancies)
                             DropdownMenuItem(value: t.id, child: Text(t.label)),

@@ -30,9 +30,10 @@ class MyRoomScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final myRoom = ref.watch(myRoomProvider);
+    final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My Room')),
+      appBar: AppBar(title: Text(l10n.myRoomTitle)),
       body: myRoom.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -43,12 +44,10 @@ class MyRoomScreen extends ConsumerWidget {
           if (room == null) {
             return RefreshableEmpty(
               onRefresh: () => _refresh(ref),
-              child: const EmptyStateView(
+              child: EmptyStateView(
                 icon: Icons.night_shelter_outlined,
-                title: 'No active room',
-                message:
-                    'Your account is not linked to a room right now. '
-                    'Contact your boarding house owner.',
+                title: l10n.myRoomEmptyTitle,
+                message: l10n.myRoomEmptyBody,
               ),
             );
           }
@@ -57,24 +56,18 @@ class MyRoomScreen extends ConsumerWidget {
             steps: [
               TourStep(
                 targetKey: _headerKey,
-                title: 'Welcome to StayNa',
-                body:
-                    "This is your room at a glance — rent, house, and "
-                    "when it's due.",
+                title: l10n.myRoomTourWelcomeTitle,
+                body: l10n.myRoomTourWelcomeBody,
               ),
               TourStep(
                 targetKey: _detailsKey,
-                title: 'Lease details',
-                body:
-                    'Move-in date, deposit/advance held, and any payment '
-                    "terms your owner has set for you.",
+                title: l10n.myRoomTourLeaseTitle,
+                body: l10n.myRoomTourLeaseBody,
               ),
               TourStep(
                 targetKey: _policiesKey,
-                title: 'House rules & visitor passes',
-                body:
-                    'Check the house rules and request permission for a '
-                    'visitor from here.',
+                title: l10n.myRoomTourPoliciesTitle,
+                body: l10n.myRoomTourPoliciesBody,
               ),
             ],
             child: RefreshIndicator(
@@ -83,7 +76,7 @@ class MyRoomScreen extends ConsumerWidget {
                 children: [
                   _RoomHeaderCard(key: _headerKey, room: room),
                   _DetailsCard(key: _detailsKey, room: room),
-                  SectionHeader(title: "What's in your room"),
+                  SectionHeader(title: l10n.myRoomItemsSectionTitle),
                   if (room.items.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -91,7 +84,7 @@ class MyRoomScreen extends ConsumerWidget {
                         vertical: 8,
                       ),
                       child: Text(
-                        'No items listed for this room.',
+                        l10n.myRoomNoItems,
                         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: context.colors.textSecondary,
                         ),
@@ -105,7 +98,12 @@ class MyRoomScreen extends ConsumerWidget {
                             Icons.inventory_2_outlined,
                             color: context.colors.textSecondary,
                           ),
-                          title: Text('${item.name} ×${item.quantity}'),
+                          title: Text(
+                            l10n.roomsItemNameQuantity(
+                              item.name,
+                              item.quantity,
+                            ),
+                          ),
                           subtitle:
                               item.conditionNote == null ||
                                   item.conditionNote!.isEmpty
@@ -125,7 +123,7 @@ class MyRoomScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  const SectionHeader(title: 'Policies'),
+                  SectionHeader(title: l10n.housePoliciesSectionTitle),
                   Column(
                     key: _policiesKey,
                     children: [
@@ -134,8 +132,8 @@ class MyRoomScreen extends ConsumerWidget {
                           Icons.gavel_outlined,
                           color: context.colors.textSecondary,
                         ),
-                        title: const Text('House rules'),
-                        subtitle: const Text('What applies in your house'),
+                        title: Text(l10n.houseRulesTitle),
+                        subtitle: Text(l10n.myRoomHouseRulesSubtitle),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => context.push('/t/home/house-rules'),
                       ),
@@ -149,10 +147,8 @@ class MyRoomScreen extends ConsumerWidget {
                           Icons.badge_outlined,
                           color: context.colors.textSecondary,
                         ),
-                        title: const Text('Visitor passes'),
-                        subtitle: const Text(
-                          'Request permission for a visitor',
-                        ),
+                        title: Text(l10n.myRoomVisitorPassesTitle),
+                        subtitle: Text(l10n.myRoomVisitorPassesSubtitle),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => context.push('/t/home/visitor-passes'),
                       ),
@@ -164,7 +160,7 @@ class MyRoomScreen extends ConsumerWidget {
                     ],
                   ),
                   if (room.orderingEnabled) ...[
-                    const SectionHeader(title: 'Ordering'),
+                    SectionHeader(title: l10n.houseOrderingSectionTitle),
                     Column(
                       children: [
                         ListTile(
@@ -172,8 +168,8 @@ class MyRoomScreen extends ConsumerWidget {
                             Icons.shopping_bag_outlined,
                             color: context.colors.textSecondary,
                           ),
-                          title: const Text('Order food & supplies'),
-                          subtitle: const Text('Browse available items'),
+                          title: Text(l10n.myRoomOrderTitle),
+                          subtitle: Text(l10n.myRoomOrderSubtitle),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () =>
                               context.push('/t/home/order', extra: room.id),
@@ -188,8 +184,8 @@ class MyRoomScreen extends ConsumerWidget {
                             Icons.receipt_long_outlined,
                             color: context.colors.textSecondary,
                           ),
-                          title: const Text('My orders'),
-                          subtitle: const Text('Track your order history'),
+                          title: Text(l10n.myRoomMyOrdersTitle),
+                          subtitle: Text(l10n.myRoomMyOrdersSubtitle),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () =>
                               context.push('/t/home/orders', extra: room.id),
@@ -222,6 +218,7 @@ class _RoomHeaderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Card(
@@ -246,7 +243,10 @@ class _RoomHeaderCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Monthly rent', style: theme.textTheme.bodySmall),
+                        Text(
+                          l10n.myRoomMonthlyRentLabel,
+                          style: theme.textTheme.bodySmall,
+                        ),
                         Text(
                           formatPeso(room.monthlyRent),
                           style: theme.textTheme.titleLarge,
@@ -255,7 +255,7 @@ class _RoomHeaderCard extends StatelessWidget {
                     ),
                   ),
                   StatusBadge(
-                    label: 'Due ${formatDueDay(context.l10n, room.dueDay)}',
+                    label: l10n.myRoomDueBadge(formatDueDay(l10n, room.dueDay)),
                     color: context.colors.accent,
                   ),
                 ],
@@ -317,6 +317,7 @@ class _DetailsCard extends StatelessWidget {
       ),
     );
 
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Card(
@@ -324,22 +325,22 @@ class _DetailsCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Column(
             children: [
-              row('Moved in', formatDate(room.moveIn)),
+              row(l10n.tenancyMovedInLabel, formatDate(room.moveIn)),
               row(
-                'Room sharing',
-                '${room.occupied} of ${room.capacity} slots occupied',
+                l10n.myRoomRoomSharingLabel,
+                l10n.myRoomSlotsOccupied(room.occupied, room.capacity),
               ),
               if (room.depositHeld > 0)
-                row('Deposit held', formatPeso(room.depositHeld)),
+                row(l10n.myRoomDepositHeldLabel, formatPeso(room.depositHeld)),
               if (room.advanceHeld > 0)
-                row('Advance held', formatPeso(room.advanceHeld)),
+                row(l10n.myRoomAdvanceHeldLabel, formatPeso(room.advanceHeld)),
               if (room.graceDays > 0)
-                row('Grace period', '${room.graceDays} days'),
+                row(l10n.tenancyGracePeriodLabel, l10n.tenancyDaysCount(room.graceDays)),
               if (room.acceptedMethods != null &&
                   room.acceptedMethods!.isNotEmpty)
-                longRow('Payment methods', room.acceptedMethods!),
+                longRow(l10n.tenancyPaymentMethodsLabel, room.acceptedMethods!),
               if (room.lateRules != null && room.lateRules!.isNotEmpty)
-                longRow('Late payment rules', room.lateRules!),
+                longRow(l10n.tenancyLateRulesLabel, room.lateRules!),
             ],
           ),
         ),
@@ -354,6 +355,7 @@ class _VacanciesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final vacancies = ref.watch(vacanciesProvider);
+    final l10n = context.l10n;
     return vacancies.when(
       loading: () => const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
@@ -366,7 +368,7 @@ class _VacanciesSection extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SectionHeader(title: 'Other rooms available'),
+            SectionHeader(title: l10n.myRoomVacanciesSectionTitle),
             for (final vacancy in rooms)
               Column(
                 children: [
@@ -387,12 +389,14 @@ class _VacanciesSection extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '${formatPeso(vacancy.monthlyRate)}/mo',
+                          l10n.myRoomRatePerMonthShort(
+                            formatPeso(vacancy.monthlyRate),
+                          ),
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                         const SizedBox(height: 2),
                         StatusBadge(
-                          label: '${vacancy.freeSlots} free',
+                          label: l10n.roomsFreeSlots(vacancy.freeSlots),
                           color: context.colors.success,
                         ),
                       ],
@@ -408,7 +412,7 @@ class _VacanciesSection extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
-                'Interested in transferring? Talk to your owner.',
+                l10n.myRoomTransferInterestNote,
                 style: Theme.of(context).textTheme.bodySmall!.copyWith(
                   color: context.colors.textSecondary,
                 ),

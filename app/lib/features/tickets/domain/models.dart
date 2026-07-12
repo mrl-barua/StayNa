@@ -17,13 +17,6 @@ enum TicketCategory {
         TicketCategory.billing => 'BILLING',
         TicketCategory.other => 'OTHER',
       };
-
-  String get label => switch (this) {
-        TicketCategory.maintenance => 'Maintenance',
-        TicketCategory.neighbor => 'Neighbor / noise',
-        TicketCategory.billing => 'Billing',
-        TicketCategory.other => 'Other',
-      };
 }
 
 /// Lifecycle (DESIGN.md): open → in progress → resolved.
@@ -42,12 +35,6 @@ enum TicketStatus {
         TicketStatus.open => 'OPEN',
         TicketStatus.inProgress => 'IN_PROGRESS',
         TicketStatus.resolved => 'RESOLVED',
-      };
-
-  String get label => switch (this) {
-        TicketStatus.open => 'Open',
-        TicketStatus.inProgress => 'In progress',
-        TicketStatus.resolved => 'Resolved',
       };
 }
 

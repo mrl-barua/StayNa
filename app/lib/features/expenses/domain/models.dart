@@ -1,4 +1,5 @@
 import '../../../core/utils/formats.dart';
+import '../../../l10n/gen/app_localizations.dart';
 
 /// A house expense's kind, for the owner's per-house expense log and the P&L
 /// report's category breakdown.
@@ -25,12 +26,14 @@ enum ExpenseCategory {
         ExpenseCategory.other => 'OTHER',
       };
 
-  String get label => switch (this) {
-        ExpenseCategory.repairs => 'Repairs',
-        ExpenseCategory.utilities => 'Utilities',
-        ExpenseCategory.supplies => 'Supplies',
-        ExpenseCategory.taxes => 'Taxes',
-        ExpenseCategory.other => 'Other',
+  /// Display name. Takes [l10n] since this domain enum has no BuildContext
+  /// of its own — callers pass `context.l10n`.
+  String label(AppLocalizations l10n) => switch (this) {
+        ExpenseCategory.repairs => l10n.expensesCategoryRepairs,
+        ExpenseCategory.utilities => l10n.expensesCategoryUtilities,
+        ExpenseCategory.supplies => l10n.expensesCategorySupplies,
+        ExpenseCategory.taxes => l10n.expensesCategoryTaxes,
+        ExpenseCategory.other => l10n.expensesCategoryOther,
       };
 }
 

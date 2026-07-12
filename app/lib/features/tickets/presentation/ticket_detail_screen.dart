@@ -65,15 +65,16 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
   }
 
   Future<void> _setStatus(TicketStatus status) async {
+    final l10n = context.l10n;
     final ok = await _run(() => ref
         .read(ticketsRepositoryProvider)
         .updateStatus(widget.ticketId, status));
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(switch (status) {
-          TicketStatus.open => 'Ticket reopened',
-          TicketStatus.inProgress => 'Marked in progress',
-          TicketStatus.resolved => 'Ticket resolved',
+          TicketStatus.open => l10n.ticketsReopenedSnackbar,
+          TicketStatus.inProgress => l10n.ticketsMarkedInProgressSnackbar,
+          TicketStatus.resolved => l10n.ticketsResolvedSnackbar,
         }),
       ));
     }
@@ -103,7 +104,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
         UserRole.owner;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ticket')),
+      appBar: AppBar(title: Text(context.l10n.ticketsDetailTitle)),
       body: ticket.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -152,6 +153,7 @@ class _TicketBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     return ListView(
       controller: scrollController,
       // Short threads don't fill the viewport; keep the pull gesture working.
@@ -183,7 +185,8 @@ class _TicketBody extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  '${ticket.category.label} · Filed ${formatDate(ticket.createdAt)}',
+                  '${ticketCategoryLabel(context, ticket.category)} · '
+                  '${l10n.ticketsFiledOn(formatDate(ticket.createdAt))}',
                   style: theme.textTheme.bodySmall!
                       .copyWith(color: colors.textSecondary),
                 ),
@@ -258,7 +261,7 @@ class _TicketBody extends StatelessWidget {
             ),
           ),
         SectionHeader(
-          title: 'Comments',
+          title: l10n.ticketsCommentsHeader,
           trailing: ticket.comments.isEmpty
               ? null
               : Text(
@@ -277,8 +280,8 @@ class _TicketBody extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   isOwner
-                      ? 'No comments yet — reply to keep the tenant posted.'
-                      : 'No comments yet — the owner will reply here.',
+                      ? l10n.ticketsNoCommentsOwner
+                      : l10n.ticketsNoCommentsTenant,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall!
                       .copyWith(color: colors.textSecondary),
@@ -337,7 +340,7 @@ class _CommentBubble extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 2),
               child: Text(
                 comment.isOwner
-                    ? '${comment.authorName} · Owner'
+                    ? context.l10n.ticketsAuthorOwnerSuffix(comment.authorName)
                     : comment.authorName,
                 style: theme.textTheme.labelSmall!.copyWith(
                   color: comment.isOwner ? colors.accent : colors.textSecondary,
@@ -413,6 +416,7 @@ class _BottomActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Container(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -439,7 +443,7 @@ class _BottomActions extends StatelessWidget {
                               ? null
                               : () => onSetStatus(TicketStatus.inProgress),
                           icon: const Icon(Icons.timelapse, size: 18),
-                          label: const Text('Start progress'),
+                          label: Text(l10n.ticketsStartProgressButton),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -451,7 +455,7 @@ class _BottomActions extends StatelessWidget {
                               ? null
                               : () => onSetStatus(TicketStatus.resolved),
                           icon: const Icon(Icons.check, size: 18),
-                          label: const Text('Mark resolved'),
+                          label: Text(l10n.ticketsMarkResolvedButton),
                         ),
                       ),
                     if (ticket.isResolved)
@@ -461,7 +465,7 @@ class _BottomActions extends StatelessWidget {
                               ? null
                               : () => onSetStatus(TicketStatus.open),
                           icon: const Icon(Icons.refresh, size: 18),
-                          label: const Text('Reopen ticket'),
+                          label: Text(l10n.ticketsReopenButton),
                         ),
                       ),
                   ],
@@ -479,7 +483,7 @@ class _BottomActions extends StatelessWidget {
                       maxLines: 4,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: InputDecoration(
-                        hintText: 'Add a comment…',
+                        hintText: l10n.ticketsCommentHint,
                         hintStyle: Theme.of(context)
                             .textTheme
                             .bodyLarge!
@@ -489,7 +493,7 @@ class _BottomActions extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    tooltip: 'Send',
+                    tooltip: l10n.ticketsSendTooltip,
                     onPressed: busy ? null : onSendComment,
                     icon: const Icon(Icons.arrow_upward),
                   ),

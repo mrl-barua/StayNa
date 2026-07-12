@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/expenses_providers.dart';
 import '../data/expenses_repository.dart';
 import '../domain/models.dart';
@@ -94,10 +95,13 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       }
       ref.invalidate(houseExpensesProvider);
       if (mounted) {
+        final l10n = context.l10n;
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_editing ? 'Expense updated' : 'Expense added'),
+            content: Text(_editing
+                ? l10n.expensesUpdatedSnack
+                : l10n.expensesAddedSnack),
           ),
         );
       }
@@ -105,7 +109,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     } finally {
@@ -115,9 +119,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_editing ? 'Edit expense' : 'New expense'),
+        title: Text(_editing ? l10n.expensesEditTitle : l10n.expensesNewTitle),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -129,7 +134,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Amount (₱)',
+                  label: l10n.expensesAmountLabel,
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -139,24 +144,26 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                     final text = normalizeAmountText(v ?? '');
                     final n = double.tryParse(text);
                     if (n == null || n <= 0 || !_amountPattern.hasMatch(text)) {
-                      return 'Enter a valid amount';
+                      return l10n.expensesAmountInvalid;
                     }
                     return null;
                   },
                 ),
                 Gaps.h16,
-                Text('Category', style: Theme.of(context).textTheme.labelMedium),
+                Text(l10n.expensesCategoryLabel,
+                    style: Theme.of(context).textTheme.labelMedium),
                 Gaps.h8,
                 DropdownButtonFormField<ExpenseCategory>(
                   initialValue: _category,
                   items: [
                     for (final c in ExpenseCategory.values)
-                      DropdownMenuItem(value: c, child: Text(c.label)),
+                      DropdownMenuItem(value: c, child: Text(c.label(l10n))),
                   ],
                   onChanged: (v) => setState(() => _category = v ?? _category),
                 ),
                 Gaps.h16,
-                Text('Date incurred', style: Theme.of(context).textTheme.labelMedium),
+                Text(l10n.expensesDateIncurredLabel,
+                    style: Theme.of(context).textTheme.labelMedium),
                 Gaps.h8,
                 InkWell(
                   onTap: _pickDate,
@@ -173,14 +180,14 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 ),
                 Gaps.h16,
                 LabeledTextField(
-                  label: 'Note (optional)',
+                  label: l10n.expensesNoteLabel,
                   controller: _note,
-                  hint: 'e.g. Plumber — bathroom leak',
+                  hint: l10n.expensesNoteHint,
                   textCapitalization: TextCapitalization.sentences,
                   maxLines: 3,
                   validator: (v) {
                     final s = (v ?? '').trim();
-                    if (s.length > 500) return 'Keep it under 500 characters';
+                    if (s.length > 500) return l10n.expensesNoteTooLong;
                     return null;
                   },
                 ),
@@ -200,7 +207,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : Text(_editing ? 'Save changes' : 'Add expense'),
+                      : Text(_editing
+                          ? l10n.profileSaveChanges
+                          : l10n.expensesAddButton),
                 ),
               ],
             ),

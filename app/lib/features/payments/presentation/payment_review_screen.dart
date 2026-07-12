@@ -11,6 +11,7 @@ import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../bills/application/bills_providers.dart';
 import '../../bills/domain/models.dart';
 import '../../bills/presentation/widgets/badges.dart';
@@ -33,14 +34,15 @@ class PaymentReviewScreen extends ConsumerWidget {
     final passed = payment;
     if (passed != null) return _PaymentReviewBody(payment: passed);
 
+    final l10n = context.l10n;
     final async = ref.watch(paymentByIdProvider(paymentId));
     return async.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('Review payment')),
+        appBar: AppBar(title: Text(l10n.paymentsReviewTitle)),
         body: const SkeletonList(),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Review payment')),
+        appBar: AppBar(title: Text(l10n.paymentsReviewTitle)),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(paymentByIdProvider(paymentId)),
@@ -48,12 +50,11 @@ class PaymentReviewScreen extends ConsumerWidget {
       ),
       data: (resolved) => resolved == null
           ? Scaffold(
-              appBar: AppBar(title: const Text('Payment')),
-              body: const EmptyStateView(
+              appBar: AppBar(title: Text(l10n.paymentsGenericTitle)),
+              body: EmptyStateView(
                 icon: Icons.payments_outlined,
-                title: 'Payment not found',
-                message: 'It may have been decided already. '
-                    'Open it from the Payments tab.',
+                title: l10n.paymentsNotFoundEmptyTitle,
+                message: l10n.paymentsNotFoundEmptyMessage,
               ),
             )
           : _PaymentReviewBody(payment: resolved),
@@ -125,23 +126,26 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
   /// Accepting a payment posts it to the ledger, so confirm first — mirrors the
   /// reject flow's reason sheet (both money actions are gated).
   Future<void> _accept(PaymentReview payment) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Accept payment?'),
+        title: Text(l10n.paymentsAcceptDialogTitle),
         content: Text(
-          'Accept ${formatPeso(payment.amount)} from ${payment.tenantName} '
-          'for "${payment.billDescription}". This posts to the bill and the '
-          'tenant is notified.',
+          l10n.paymentsAcceptDialogBody(
+            formatPeso(payment.amount),
+            payment.tenantName,
+            payment.billDescription,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Accept'),
+            child: Text(l10n.paymentsAcceptButton),
           ),
         ],
       ),
@@ -149,7 +153,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
     if (confirmed != true || !mounted) return;
     await _decide(
       () => ref.read(paymentsRepositoryProvider).accept(payment.id),
-      'Payment accepted',
+      l10n.paymentsAcceptedSnackbar,
     );
   }
 
@@ -164,7 +168,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
       () => ref
           .read(paymentsRepositoryProvider)
           .reject(payment.id, reason: reason),
-      'Payment rejected',
+      context.l10n.paymentsRejectedSnackbar,
     );
   }
 
@@ -173,9 +177,10 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
     final payment = widget.payment;
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Review payment'),
+        title: Text(l10n.paymentsReviewTitle),
         actions: [
           if (payment.status == PaymentStatus.accepted)
             _sharingReceipt
@@ -190,7 +195,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
                     ),
                   )
                 : IconButton(
-                    tooltip: 'Share receipt',
+                    tooltip: l10n.paymentsShareReceiptTooltip,
                     icon: const Icon(Icons.receipt_long_outlined),
                     onPressed: () => _shareReceipt(payment),
                   ),
@@ -212,7 +217,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
                         size: 48, color: colors.textSecondary),
                     const SizedBox(height: 8),
                     Text(
-                      'Held deposit/advance applied at move-out',
+                      l10n.paymentsDepositSettlementSubtitle,
                       style: theme.textTheme.bodyMedium!
                           .copyWith(color: colors.textSecondary),
                     ),
@@ -249,23 +254,27 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
                     .copyWith(color: colors.danger),
               ),
             ),
-          const SectionHeader(title: 'Details'),
-          DetailRow(labelWidth: 96, label: 'Tenant', value: payment.tenantName),
+          SectionHeader(title: l10n.billsDetailsSectionTitle),
           DetailRow(labelWidth: 96,
-              label: 'Room',
+              label: l10n.paymentsFieldTenant, value: payment.tenantName),
+          DetailRow(labelWidth: 96,
+              label: l10n.paymentsFieldRoom,
               value: '${payment.roomName}, ${payment.houseName}'),
           DetailRow(labelWidth: 96,
-            label: 'Bill',
+            label: l10n.paymentsFieldBill,
             value: '${payment.billDescription} '
                 '(${formatPeso(payment.billAmount)})',
           ),
           DetailRow(labelWidth: 96,
-              label: 'Bill due', value: formatDate(payment.billDueDate)),
+              label: l10n.paymentsFieldBillDue,
+              value: formatDate(payment.billDueDate)),
           DetailRow(labelWidth: 96,
-              label: 'Submitted', value: formatDate(payment.createdAt)),
+              label: l10n.paymentsFieldSubmitted,
+              value: formatDate(payment.createdAt)),
           if (payment.decidedAt != null)
             DetailRow(labelWidth: 96,
-                label: 'Decided', value: formatDate(payment.decidedAt!)),
+                label: l10n.paymentsFieldDecided,
+                value: formatDate(payment.decidedAt!)),
           const SizedBox(height: 24),
         ],
       ),
@@ -282,7 +291,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colors.danger,
                         ),
-                        child: const Text('Reject…'),
+                        child: Text(l10n.paymentsRejectButton),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -296,7 +305,7 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: Colors.white),
                               )
-                            : const Text('Accept'),
+                            : Text(l10n.paymentsAcceptButton),
                       ),
                     ),
                   ],
@@ -329,7 +338,8 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
   void _confirm() {
     final reason = _reason.text.trim();
     if (reason.isEmpty) {
-      setState(() => _error = 'A reason is required — the tenant will see it');
+      setState(
+          () => _error = context.l10n.paymentsRejectReasonRequired);
       return;
     }
     Navigator.pop(context, reason);
@@ -337,6 +347,7 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
         left: 16,
@@ -350,9 +361,9 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LabeledTextField(
-              label: 'Why is this payment rejected?',
+              label: l10n.paymentsRejectReasonLabel,
               controller: _reason,
-              hint: 'e.g. Amount on the receipt does not match',
+              hint: l10n.paymentsRejectReasonHint,
               errorText: _error,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
@@ -364,7 +375,7 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
               style: FilledButton.styleFrom(
                 backgroundColor: context.colors.danger,
               ),
-              child: const Text('Reject payment'),
+              child: Text(l10n.paymentsRejectPaymentButton),
             ),
           ],
         ),

@@ -14,6 +14,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/bills_providers.dart';
 import '../data/bills_repository.dart';
 import '../domain/models.dart';
@@ -49,6 +50,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   }
 
   Future<void> _pickProof() async {
+    final l10n = context.l10n;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -57,12 +59,12 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photo'),
+              title: Text(l10n.profileTakePhoto),
               onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(l10n.profileChooseFromGallery),
               onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
             ),
           ],
@@ -86,9 +88,10 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   }
 
   Future<void> _submit() async {
+    final l10n = context.l10n;
     setState(() {
       _error = null;
-      _proofError = _proof == null ? 'A proof photo is required' : null;
+      _proofError = _proof == null ? l10n.paymentsProofRequired : null;
     });
     if (!_formKey.currentState!.validate() || _proof == null) return;
     setState(() => _submitting = true);
@@ -104,7 +107,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
         Haptics.success();
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment submitted for review')),
+          SnackBar(content: Text(l10n.paymentsSubmittedSnackbar)),
         );
       }
     } catch (e) {
@@ -121,9 +124,10 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final remaining = widget.bill?.remaining;
     return Scaffold(
-      appBar: AppBar(title: const Text('Submit payment')),
+      appBar: AppBar(title: Text(l10n.billsSubmitPaymentAction)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -135,18 +139,18 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Amount paid (₱)',
+                  label: l10n.paymentsAmountPaidLabel,
                   controller: _amount,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
                   helper: remaining == null
-                      ? 'Partial payments are allowed'
-                      : 'Remaining balance: ${formatPeso(remaining)} — '
-                          'partial payments are allowed',
+                      ? l10n.paymentsPartialAllowedHelper
+                      : l10n.paymentsRemainingBalanceHelper(
+                          formatPeso(remaining)),
                   validator: (v) {
                     final n = parseAmount(v);
-                    if (n == null || n <= 0) return 'Enter a valid amount';
+                    if (n == null || n <= 0) return l10n.billsAmountInvalid;
                     return null;
                   },
                 ),
@@ -170,9 +174,8 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'More than the remaining '
-                                '${formatPeso(remaining)} — the extra will '
-                                'still need owner approval',
+                                l10n.paymentsOverpayWarning(
+                                    formatPeso(remaining)),
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall!
@@ -185,7 +188,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                     },
                   ),
                 const SizedBox(height: 24),
-                Text('Proof of payment',
+                Text(l10n.paymentsProofOfPaymentLabel,
                     style: Theme.of(context).textTheme.labelMedium),
                 const SizedBox(height: 8),
                 _ProofPicker(proof: _proof, onTap: _pickProof),
@@ -213,7 +216,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Submit for review'),
+                      : Text(l10n.paymentsSubmitForReviewButton),
                 ),
               ],
             ),
@@ -253,7 +256,7 @@ class _ProofPicker extends StatelessWidget {
                         size: 48, color: colors.textSecondary),
                     const SizedBox(height: 8),
                     Text(
-                      'Add a photo of your receipt or deposit slip',
+                      context.l10n.paymentsAddProofPhotoHint,
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium!
@@ -276,7 +279,7 @@ class _ProofPicker extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          'Change photo',
+                          context.l10n.paymentsChangePhotoLabel,
                           style: Theme.of(context)
                               .textTheme
                               .labelSmall!

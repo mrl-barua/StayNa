@@ -39,15 +39,16 @@ class OwnerBillTemplatesScreen extends ConsumerWidget {
             .isArchived ??
         false;
 
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Recurring charges')),
+      appBar: AppBar(title: Text(l10n.billTemplatesTitle)),
       floatingActionButton: archived
           ? null
           : FloatingActionButton.extended(
               onPressed: () =>
                   context.push('/o/rooms/house/$houseId/bill-templates/new'),
               icon: const Icon(Icons.add),
-              label: const Text('Add template'),
+              label: Text(l10n.billTemplatesAddAction),
             ),
       body: templates.when(
         loading: () => const SkeletonList(rows: 4),
@@ -61,11 +62,10 @@ class OwnerBillTemplatesScreen extends ConsumerWidget {
                     ref.refresh(houseBillTemplatesProvider(houseId).future),
                 child: EmptyStateView(
                   icon: Icons.receipt_long_outlined,
-                  title: 'No recurring charges yet',
+                  title: l10n.billTemplatesEmptyTitle,
                   message: archived
-                      ? 'This house has no recurring charges on record.'
-                      : 'Set up electricity, water or wifi once and StayNa '
-                            'bills it automatically every month.',
+                      ? l10n.billTemplatesEmptyArchivedBody
+                      : l10n.billTemplatesEmptyBody,
                 ),
               )
             : _TemplatesList(
@@ -94,24 +94,25 @@ class _TemplatesList extends ConsumerWidget {
     WidgetRef ref,
     BillTemplate template,
   ) async {
+    final l10n = context.l10n;
     final deactivating = template.active;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          deactivating ? 'Deactivate template?' : 'Reactivate template?',
+          deactivating
+              ? l10n.billTemplatesDeactivateTitle
+              : l10n.billTemplatesReactivateTitle,
         ),
         content: Text(
           deactivating
-              ? '"${template.description}" will stop generating bills. '
-                    'Already-issued bills are untouched.'
-              : '"${template.description}" will resume generating bills '
-                    'every month.',
+              ? l10n.billTemplatesDeactivateBody(template.description)
+              : l10n.billTemplatesReactivateBody(template.description),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -120,7 +121,11 @@ class _TemplatesList extends ConsumerWidget {
                     foregroundColor: dialogContext.colors.danger,
                   )
                 : null,
-            child: Text(deactivating ? 'Deactivate' : 'Reactivate'),
+            child: Text(
+              deactivating
+                  ? l10n.billTemplatesDeactivateAction
+                  : l10n.billTemplatesReactivateAction,
+            ),
           ),
         ],
       ),
@@ -137,7 +142,9 @@ class _TemplatesList extends ConsumerWidget {
       messenger?.showSnackBar(
         SnackBar(
           content: Text(
-            deactivating ? 'Template deactivated' : 'Template reactivated',
+            deactivating
+                ? l10n.billTemplatesDeactivatedSnack
+                : l10n.billTemplatesReactivatedSnack,
           ),
         ),
       );
@@ -170,19 +177,22 @@ class _TemplatesList extends ConsumerWidget {
             Divider(height: 0.5, indent: 16, color: colors.divider),
         itemBuilder: (context, index) {
           final template = templates[index];
+          final l10n = context.l10n;
           return ListTile(
             title: Text(template.description),
             subtitle: Text(
               '${formatPeso(template.amount)} · '
               '${formatDueDay(context.l10n, template.dueDay)} · '
-              '${template.isHouseWide ? 'Whole house' : tenantNames[template.tenancyId] ?? 'Single tenant'}',
+              '${template.isHouseWide ? l10n.billTemplatesWholeHouse : tenantNames[template.tenancyId] ?? l10n.billTemplatesSingleTenant}',
               style: TextStyle(color: colors.textSecondary),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 StatusBadge(
-                  label: template.active ? 'Active' : 'Inactive',
+                  label: template.active
+                      ? l10n.billTemplatesActiveStatus
+                      : l10n.billTemplatesInactiveStatus,
                   color: template.active
                       ? colors.success
                       : colors.textSecondary,
@@ -195,7 +205,9 @@ class _TemplatesList extends ConsumerWidget {
                           ? Icons.pause_circle_outline
                           : Icons.play_circle_outline,
                     ),
-                    tooltip: template.active ? 'Deactivate' : 'Reactivate',
+                    tooltip: template.active
+                        ? l10n.billTemplatesDeactivateAction
+                        : l10n.billTemplatesReactivateAction,
                     onPressed: () => _toggleActive(context, ref, template),
                   ),
                 ],

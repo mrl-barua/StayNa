@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_palettes.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../branding/application/branding_providers.dart';
@@ -23,12 +24,40 @@ class AppearanceScreen extends ConsumerWidget {
         ref.watch(authControllerProvider).valueOrNull?.role == UserRole.owner;
     final brand = ref.watch(brandProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final appLocale = ref.watch(appLocaleProvider);
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Appearance')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
+          // Language — personal, every user.
+          _SectionHeader(l10n.languageTitle),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SegmentedButton<Locale?>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: null,
+                  label: Text(l10n.languageSystemDefault),
+                ),
+                ButtonSegment(
+                  value: const Locale('en'),
+                  label: Text(l10n.languageEnglish),
+                ),
+                ButtonSegment(
+                  value: const Locale('fil'),
+                  label: Text(l10n.languageFilipino),
+                ),
+              ],
+              selected: {appLocale},
+              onSelectionChanged: (selection) =>
+                  ref.read(appLocaleProvider.notifier).set(selection.first),
+            ),
+          ),
+
           // Brightness — personal, every user.
           const _SectionHeader('Brightness'),
           Padding(
@@ -100,7 +129,7 @@ class AppearanceScreen extends ConsumerWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(apiErrorMessage(error))),
+          SnackBar(content: Text(apiErrorMessage(error, context.l10n))),
         );
       }
     }

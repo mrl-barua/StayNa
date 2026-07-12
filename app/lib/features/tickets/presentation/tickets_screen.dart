@@ -49,15 +49,16 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tickets = ref.watch(myTicketsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tickets'),
+        title: Text(l10n.tabTickets),
         actions: [
           IconButton(
             key: _newTicketKey,
-            tooltip: 'New ticket',
+            tooltip: l10n.ticketsNewTicketTitle,
             icon: const Icon(Icons.add),
             onPressed: () => context.push('/t/tickets/new'),
           ),
@@ -79,11 +80,9 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
               onRefresh: () => ref.refresh(myTicketsProvider.future),
               child: EmptyStateView(
                 icon: Icons.support_agent_outlined,
-                title: 'No tickets yet',
-                message:
-                    'Report maintenance issues, noise complaints or '
-                    'billing questions here.',
-                actionLabel: 'New ticket',
+                title: l10n.ticketsEmptyTitle,
+                message: l10n.ticketsEmptyBody,
+                actionLabel: l10n.ticketsNewTicketTitle,
                 onAction: () => context.push('/t/tickets/new'),
               ),
             );
@@ -101,18 +100,13 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
             steps: [
               TourStep(
                 targetKey: _newTicketKey,
-                title: 'File a ticket',
-                body:
-                    'Report a maintenance issue, a noise complaint, or a '
-                    'billing question — your owner is notified right away.',
+                title: l10n.ticketsTourFileTitle,
+                body: l10n.ticketsTourFileBody,
               ),
               TourStep(
                 targetKey: _activeKey,
-                title: 'Track its status',
-                body:
-                    'Open tickets show up here and move from Open to In '
-                    'progress to Resolved — tap one to add photos or chat '
-                    'with your owner.',
+                title: l10n.ticketsTourTrackTitle,
+                body: l10n.ticketsTourTrackBody,
               ),
             ],
             child: RefreshIndicator(
@@ -123,7 +117,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                   if (active.isNotEmpty) ...[
                     SectionHeader(
                       key: _activeKey,
-                      title: 'Active',
+                      title: l10n.ticketsFilterActive,
                       trailing: _CountLabel(count: active.length),
                     ),
                     for (final ticket in active)
@@ -135,7 +129,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                   ],
                   if (resolved.isNotEmpty) ...[
                     SectionHeader(
-                      title: 'Resolved',
+                      title: l10n.ticketsFilterResolved,
                       trailing: _CountLabel(count: resolved.length),
                     ),
                     for (final ticket in resolved)

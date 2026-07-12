@@ -10,6 +10,7 @@ import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/subscription_providers.dart';
 import '../data/subscription_repository.dart';
 import '../domain/models.dart';
@@ -42,7 +43,7 @@ class RequestDowngradeScreen extends ConsumerWidget {
         body: SafeArea(child: SkeletonList()),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Request downgrade')),
+        appBar: AppBar(title: Text(context.l10n.subscriptionRequestDowngradeTitle)),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(subscriptionProvider),
@@ -99,13 +100,12 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
           );
       ref.invalidate(subscriptionProvider);
       if (mounted) {
+        final l10n = context.l10n;
         Haptics.success();
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Downgrade request sent. We'll be in touch to arrange it.",
-            ),
+          SnackBar(
+            content: Text(l10n.subscriptionDowngradeRequestSentSnack),
           ),
         );
       }
@@ -114,7 +114,7 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
         Haptics.warning();
         setState(() {
           _submitting = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -122,11 +122,12 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     if (widget.options.isEmpty) {
       // Already on Free — the lowest tier, so there's nothing to downgrade to.
       return Scaffold(
-        appBar: AppBar(title: const Text('Request downgrade')),
+        appBar: AppBar(title: Text(l10n.subscriptionRequestDowngradeTitle)),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -135,8 +136,8 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  "You're already on the ${widget.currentTier.label} plan — the "
-                  "lowest tier, so there's nothing to downgrade to.",
+                  l10n.subscriptionAlreadyLowestBody(
+                      widget.currentTier.label(l10n)),
                   textAlign: TextAlign.center,
                   style: Theme.of(context)
                       .textTheme
@@ -146,7 +147,7 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: () => context.pop(),
-                  child: const Text('Close'),
+                  child: Text(l10n.commonClose),
                 ),
               ],
             ),
@@ -155,7 +156,7 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Request downgrade')),
+      appBar: AppBar(title: Text(l10n.subscriptionRequestDowngradeTitle)),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -164,9 +165,8 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                "You're currently on the ${widget.currentTier.label} plan. "
-                'Pick a lower tier — an admin will confirm and handle the '
-                'change with you.',
+                l10n.subscriptionPickLowerTierBody(
+                    widget.currentTier.label(l10n)),
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium!
@@ -181,9 +181,9 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
                 ),
               const SizedBox(height: 24),
               LabeledTextField(
-                label: 'Note (optional)',
+                label: l10n.subscriptionNoteLabel,
                 controller: _note,
-                hint: 'e.g. Scaling back to one house.',
+                hint: l10n.subscriptionDowngradeNoteHint,
                 maxLines: 3,
                 textCapitalization: TextCapitalization.sentences,
               ),
@@ -201,7 +201,8 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white),
                       )
-                    : Text('Request ${_selected!.label}'),
+                    : Text(l10n.subscriptionRequestTierButton(
+                        _selected!.label(l10n))),
               ),
             ],
           ),
@@ -224,6 +225,7 @@ class _TierOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -249,12 +251,12 @@ class _TierOption extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          tier.label,
+                          tier.label(l10n),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          tier.priceLabel,
+                          tier.priceLabel(l10n),
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium!
@@ -264,7 +266,7 @@ class _TierOption extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      tier.allowanceLabel,
+                      tier.allowanceLabel(l10n),
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium!

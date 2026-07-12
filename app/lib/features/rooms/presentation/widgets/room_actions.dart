@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/haptics.dart';
+import '../../../../l10n/l10n.dart';
 import '../../application/rooms_providers.dart';
 import '../../data/rooms_repository.dart';
 
@@ -15,25 +16,23 @@ Future<void> confirmArchiveRoom(
   String roomId, {
   VoidCallback? onArchived,
 }) async {
+  final l10n = context.l10n;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Archive this room?'),
-      content: const Text(
-        'The room is hidden from lists but its history is kept. '
-        'Only empty rooms can be archived.',
-      ),
+      title: Text(l10n.roomsArchiveConfirmTitle),
+      content: Text(l10n.roomsArchiveConfirmBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: dialogContext.colors.danger,
           ),
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Archive'),
+          child: Text(l10n.roomsArchiveAction),
         ),
       ],
     ),
@@ -48,36 +47,35 @@ Future<void> confirmArchiveRoom(
     ref.invalidate(roomsOverviewProvider);
     ref.invalidate(roomDetailProvider(roomId));
     onArchived?.call();
-    messenger?.showSnackBar(const SnackBar(content: Text('Room archived')));
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.roomsArchivedSnack)));
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
     }
   }
 }
 
 /// Item deletes are permanent (no undo endpoint) — always confirm.
 Future<bool> confirmRemoveItemDialog(BuildContext context, String name) async {
+  final l10n = context.l10n;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text('Remove $name?'),
-      content: const Text(
-        "The item is removed from the room's inventory list.",
-      ),
+      title: Text(l10n.roomsRemoveItemConfirmTitle(name)),
+      content: Text(l10n.roomsRemoveItemConfirmBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: dialogContext.colors.danger,
           ),
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Remove'),
+          child: Text(l10n.roomsRemoveAction),
         ),
       ],
     ),

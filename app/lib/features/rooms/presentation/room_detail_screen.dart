@@ -30,14 +30,15 @@ class RoomDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(roomDetailProvider(roomId));
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(detail.valueOrNull?.room.name ?? 'Room'),
+        title: Text(detail.valueOrNull?.room.name ?? l10n.roomsDefaultTitle),
         actions: [
           if (detail.valueOrNull != null) ...[
             IconButton(
-              tooltip: 'Edit room',
+              tooltip: l10n.roomsEditTooltip,
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => context.push(
                 '/o/rooms/room/$roomId/edit',
@@ -58,9 +59,9 @@ class RoomDetailScreen extends ConsumerWidget {
                 }
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'archive',
-                  child: Text('Archive room'),
+                  child: Text(l10n.roomsArchiveRoomMenuItem),
                 ),
               ],
             ),
@@ -80,8 +81,10 @@ class RoomDetailScreen extends ConsumerWidget {
               children: [
                 _RoomInfoCard(detail: data),
                 SectionHeader(
-                  title:
-                      'Tenants (${data.room.occupied}/${data.room.capacity})',
+                  title: l10n.tenancySectionTitle(
+                    data.room.occupied,
+                    data.room.capacity,
+                  ),
                   trailing: data.room.isFull
                       ? null
                       : TextButton(
@@ -89,24 +92,22 @@ class RoomDetailScreen extends ConsumerWidget {
                             '/o/rooms/room/$roomId/add-tenant',
                             extra: data.room,
                           ),
-                          child: const Text('Add'),
+                          child: Text(l10n.roomsAddButton),
                         ),
                 ),
                 if (data.tenancies.isEmpty)
-                  const _SectionEmptyText('No tenants in this room yet.'),
+                  _SectionEmptyText(l10n.tenancyNoneYet),
                 for (final tenancy in data.tenancies)
                   _TenancyRow(roomId: roomId, tenancy: tenancy),
                 SectionHeader(
-                  title: 'Inventory',
+                  title: l10n.roomsInventorySectionTitle,
                   trailing: TextButton(
                     onPressed: () => _showItemSheet(context, ref),
-                    child: const Text('Add'),
+                    child: Text(l10n.roomsAddButton),
                   ),
                 ),
                 if (data.items.isEmpty)
-                  const _SectionEmptyText(
-                    'Nothing listed yet. Add beds, fans, lockers…',
-                  ),
+                  _SectionEmptyText(l10n.roomsInventoryEmpty),
                 for (final item in data.items)
                   _ItemRow(roomId: roomId, item: item),
                 const SizedBox(height: 32),
@@ -140,6 +141,7 @@ class _RoomInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final room = detail.room;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Card(
@@ -154,24 +156,24 @@ class _RoomInfoCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${formatPeso(room.monthlyRate)} / month',
+                      l10n.roomsRatePerMonth(formatPeso(room.monthlyRate)),
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
                   room.isFull
                       ? StatusBadge(
-                          label: 'Full',
+                          label: l10n.roomsFullBadge,
                           color: context.colors.textSecondary,
                         )
                       : StatusBadge(
-                          label: '${room.freeSlots} free',
+                          label: l10n.roomsFreeSlots(room.freeSlots),
                           color: context.colors.success,
                         ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                'Capacity ${room.capacity} · ${room.occupied} occupied',
+                l10n.roomsCapacityOccupied(room.capacity, room.occupied),
                 style: theme.textTheme.bodyMedium!.copyWith(
                   color: context.colors.textSecondary,
                 ),
@@ -214,6 +216,7 @@ class _TenancyRow extends ConsumerWidget {
   final Tenancy tenancy;
 
   void _showActions(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -227,9 +230,11 @@ class _TenancyRow extends ConsumerWidget {
                 style: Theme.of(sheetContext).textTheme.titleMedium,
               ),
               subtitle: Text(
-                '${formatPeso(tenancy.monthlyRent)} · due '
-                '${formatDueDay(sheetContext.l10n, tenancy.dueDay)}\n'
-                'Moved in ${formatDate(tenancy.moveIn)}'
+                '${l10n.tenancyRentDue(
+                  formatPeso(tenancy.monthlyRent),
+                  formatDueDay(sheetContext.l10n, tenancy.dueDay),
+                )}\n'
+                '${l10n.tenancyMovedInSentence(formatDate(tenancy.moveIn))}'
                 '${tenancy.userEmail != null ? '\n${tenancy.userEmail}' : ''}',
               ),
               isThreeLine: true,
@@ -237,7 +242,7 @@ class _TenancyRow extends ConsumerWidget {
             const Divider(height: 0.5),
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('View tenant, address & guests'),
+              title: Text(l10n.tenancyViewDetailsTitle),
               onTap: () {
                 Navigator.pop(sheetContext);
                 context.push(
@@ -250,8 +255,8 @@ class _TenancyRow extends ConsumerWidget {
                 leading: const Icon(Icons.copy_outlined),
                 title: Text(
                   tenancy.activeInvite == null
-                      ? 'No active invite code'
-                      : 'Copy invite code (${tenancy.activeInvite!.code})',
+                      ? l10n.inviteNoActiveCode
+                      : l10n.inviteCopyCodeTitle(tenancy.activeInvite!.code),
                 ),
                 enabled: tenancy.activeInvite != null,
                 onTap: tenancy.activeInvite == null
@@ -265,14 +270,14 @@ class _TenancyRow extends ConsumerWidget {
                         }
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Invite code copied')),
+                            SnackBar(content: Text(l10n.inviteCodeCopied)),
                           );
                         }
                       },
               ),
               ListTile(
                 leading: const Icon(Icons.refresh),
-                title: const Text('Generate new invite code'),
+                title: Text(l10n.inviteGenerateNewTitle),
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   try {
@@ -290,7 +295,7 @@ class _TenancyRow extends ConsumerWidget {
                   } catch (e) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(apiErrorMessage(e))),
+                        SnackBar(content: Text(apiErrorMessage(e, l10n))),
                       );
                     }
                   }
@@ -299,7 +304,7 @@ class _TenancyRow extends ConsumerWidget {
             ],
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit details'),
+              title: Text(l10n.tenancyEditDetailsTitle),
               onTap: () {
                 Navigator.pop(sheetContext);
                 context.push(
@@ -311,10 +316,8 @@ class _TenancyRow extends ConsumerWidget {
             if (tenancy.status == TenancyStatus.active)
               ListTile(
                 leading: const Icon(Icons.swap_horiz_outlined),
-                title: const Text('Transfer room'),
-                subtitle: const Text(
-                  'Move to another room; rent is prorated by the date',
-                ),
+                title: Text(l10n.transferRoomTitle),
+                subtitle: Text(l10n.transferRoomSubtitle),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push(
@@ -326,8 +329,8 @@ class _TenancyRow extends ConsumerWidget {
               leading: Icon(Icons.logout, color: context.colors.danger),
               title: Text(
                 tenancy.status == TenancyStatus.invited
-                    ? 'Cancel invitation'
-                    : 'Move out',
+                    ? l10n.inviteCancelAction
+                    : l10n.tenancyMoveOutAction,
                 style: TextStyle(color: context.colors.danger),
               ),
               onTap: () {
@@ -343,6 +346,7 @@ class _TenancyRow extends ConsumerWidget {
   }
 
   Future<void> _confirmMoveOut(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final noteController = TextEditingController();
     final isInvite = tenancy.status == TenancyStatus.invited;
     final heldTotal = tenancy.depositHeld + tenancy.advanceHeld;
@@ -355,8 +359,8 @@ class _TenancyRow extends ConsumerWidget {
         builder: (dialogContext, setDialogState) => AlertDialog(
           title: Text(
             isInvite
-                ? 'Cancel invitation for ${tenancy.tenantName}?'
-                : 'Move out ${tenancy.tenantName}?',
+                ? l10n.inviteCancelConfirmTitle(tenancy.tenantName)
+                : l10n.tenancyMoveOutConfirmTitle(tenancy.tenantName),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -364,10 +368,8 @@ class _TenancyRow extends ConsumerWidget {
             children: [
               Text(
                 isInvite
-                    ? 'The invite code stops working and the slot is freed.'
-                    : 'The tenancy is archived: the slot is freed and history '
-                          'is kept. Settle the deposit offline and note it '
-                          'here.',
+                    ? l10n.inviteCancelConfirmBody
+                    : l10n.tenancyMoveOutConfirmBody,
               ),
               if (canApplyHeld) ...[
                 const SizedBox(height: 8),
@@ -378,17 +380,16 @@ class _TenancyRow extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(
-                    'Apply held funds (${formatPeso(heldTotal)}) to '
-                    'outstanding bills',
+                    l10n.tenancyApplyHeldFundsTitle(formatPeso(heldTotal)),
                   ),
                   subtitle: _OutstandingHint(tenancyId: tenancy.id),
                 ),
               ],
               const SizedBox(height: 8),
               LabeledTextField(
-                label: 'Note (optional)',
+                label: l10n.tenancyMoveOutNoteLabel,
                 controller: noteController,
-                hint: isInvite ? null : 'e.g. Deposit returned in cash',
+                hint: isInvite ? null : l10n.tenancyMoveOutNoteHint,
                 textCapitalization: TextCapitalization.sentences,
               ),
             ],
@@ -396,14 +397,16 @@ class _TenancyRow extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Keep'),
+              child: Text(l10n.tenancyKeepAction),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: dialogContext.colors.danger,
               ),
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(isInvite ? 'Cancel invitation' : 'Move out'),
+              child: Text(
+                isInvite ? l10n.inviteCancelAction : l10n.tenancyMoveOutAction,
+              ),
             ),
           ],
         ),
@@ -427,26 +430,28 @@ class _TenancyRow extends ConsumerWidget {
       // Ghost bills are voided and settlement payments may have landed.
       ref.invalidate(tenancyBillsProvider(tenancy.id));
       if (context.mounted) {
+        final message = isInvite
+            ? l10n.inviteCancelledSnack
+            : settlement == null
+                ? l10n.tenancyMovedOutSnack(tenancy.tenantName)
+                : l10n.tenancyMovedOutWithSettlementSnack(
+                      tenancy.tenantName,
+                      formatPeso(settlement.appliedTotal),
+                    ) +
+                    (settlement.refundDue > 0
+                        ? l10n.tenancyRefundDueSuffix(
+                            formatPeso(settlement.refundDue),
+                          )
+                        : '');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isInvite
-                  ? 'Invitation cancelled'
-                  : settlement == null
-                      ? '${tenancy.tenantName} moved out'
-                      : '${tenancy.tenantName} moved out · '
-                          '${formatPeso(settlement.appliedTotal)} applied to '
-                          'bills'
-                          '${settlement.refundDue > 0 ? ', ${formatPeso(settlement.refundDue)} refund due' : ''}',
-            ),
-          ),
+          SnackBar(content: Text(message)),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
       }
     } finally {
       noteController.dispose();
@@ -456,6 +461,7 @@ class _TenancyRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final initials = tenancy.tenantName
         .trim()
         .split(RegExp(r'\s+'))
@@ -472,7 +478,8 @@ class _TenancyRow extends ConsumerWidget {
             extra: tenancy,
           ),
           onDestructive: () => _confirmMoveOut(context, ref),
-          destructiveLabel: isInvite ? 'Cancel' : 'Move out',
+          destructiveLabel:
+              isInvite ? l10n.commonCancel : l10n.tenancyMoveOutAction,
           destructiveIcon: Icons.logout,
           child: ListTile(
             onTap: () => _showActions(context, ref),
@@ -486,14 +493,23 @@ class _TenancyRow extends ConsumerWidget {
             ),
             title: Text(tenancy.tenantName),
             subtitle: Text(
-              '${formatPeso(tenancy.monthlyRent)} · due day ${tenancy.dueDay}',
+              l10n.tenancyRentDueDay(
+                formatPeso(tenancy.monthlyRent),
+                tenancy.dueDay,
+              ),
               style: Theme.of(
                 context,
               ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
             ),
             trailing: isInvite
-                ? StatusBadge(label: 'Invited', color: colors.warning)
-                : StatusBadge(label: 'Active', color: colors.success),
+                ? StatusBadge(
+                    label: l10n.tenancyInvitedBadge,
+                    color: colors.warning,
+                  )
+                : StatusBadge(
+                    label: l10n.tenancyActiveBadge,
+                    color: colors.success,
+                  ),
           ),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
@@ -513,19 +529,19 @@ class _OutstandingHint extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(tenancyBillsProvider(tenancyId));
+    final l10n = context.l10n;
     return Text(
       bills.when(
-        loading: () => 'Checking outstanding bills…',
-        error: (_, __) => 'Applied to unpaid bills, oldest first.',
+        loading: () => l10n.tenancyCheckingOutstanding,
+        error: (_, __) => l10n.tenancyAppliedOldestFirst,
         data: (list) {
           final outstanding = list.fold<double>(
             0,
             (sum, bill) => sum + bill.remaining,
           );
           return outstanding > 0
-              ? 'Outstanding: ${formatPeso(outstanding)} — oldest bills are '
-                  'covered first; any remainder is refund due.'
-              : 'No outstanding bills — the full amount becomes refund due.';
+              ? l10n.tenancyOutstandingAmount(formatPeso(outstanding))
+              : l10n.tenancyNoOutstanding;
         },
       ),
     );
@@ -555,7 +571,7 @@ class _ItemRow extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, context.l10n))));
       }
     }
   }
@@ -563,6 +579,7 @@ class _ItemRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
         SwipeActions(
@@ -575,7 +592,7 @@ class _ItemRow extends ConsumerWidget {
               Icons.inventory_2_outlined,
               color: colors.textSecondary,
             ),
-            title: Text('${item.name} ×${item.quantity}'),
+            title: Text(l10n.roomsItemNameQuantity(item.name, item.quantity)),
             subtitle: item.conditionNote == null || item.conditionNote!.isEmpty
                 ? null
                 : Text(
@@ -637,7 +654,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
@@ -669,6 +686,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
         left: 24,
@@ -684,36 +702,36 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              isEdit ? 'Edit item' : 'Add item',
+              isEdit ? l10n.roomsEditItemTitle : l10n.roomsAddItemTitle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 16),
             LabeledTextField(
-              label: 'Item',
+              label: l10n.roomsItemFieldLabel,
               controller: _name,
-              hint: 'e.g. Electric fan',
+              hint: l10n.roomsItemFieldHint,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Item name is required'
+                  ? l10n.roomsItemNameRequired
                   : null,
             ),
             const SizedBox(height: 16),
             LabeledTextField(
-              label: 'Quantity',
+              label: l10n.roomsQuantityLabel,
               controller: _quantity,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.next,
               validator: (v) {
                 final n = int.tryParse(v?.trim() ?? '');
-                return n == null || n < 1 ? 'Enter a quantity of 1+' : null;
+                return n == null || n < 1 ? l10n.roomsQuantityValidator : null;
               },
             ),
             const SizedBox(height: 16),
             LabeledTextField(
-              label: 'Condition note (optional)',
+              label: l10n.roomsConditionNoteLabel,
               controller: _condition,
-              hint: 'e.g. Slight scratch on side',
+              hint: l10n.roomsConditionNoteHint,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _submit(),
@@ -725,7 +743,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _saving ? null : _submit,
-              child: Text(isEdit ? 'Save changes' : 'Add item'),
+              child: Text(isEdit ? l10n.profileSaveChanges : l10n.roomsAddItemTitle),
             ),
             if (isEdit)
               TextButton(
@@ -748,7 +766,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
                               .removeItem(widget.existing!.id),
                         );
                       },
-                child: const Text('Remove item'),
+                child: Text(l10n.roomsRemoveItemButton),
               ),
           ],
         ),

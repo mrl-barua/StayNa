@@ -29,10 +29,13 @@ class TenantDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(tenancyDetailProvider(tenancyId));
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(detail.valueOrNull?.tenancy.tenantName ?? 'Tenant'),
+        title: Text(
+          detail.valueOrNull?.tenancy.tenantName ?? l10n.tenancyDefaultTitle,
+        ),
       ),
       body: detail.when(
         loading: () => const SkeletonList(),
@@ -47,10 +50,10 @@ class TenantDetailScreen extends ConsumerWidget {
             children: [
               _TenantHeader(detail: data),
               _ContactCard(detail: data),
-              const SectionHeader(title: 'Payment terms'),
+              SectionHeader(title: l10n.tenancyPaymentTermsSectionTitle),
               _PaymentTermsCard(detail: data),
               SectionHeader(
-                title: 'Address & ID',
+                title: l10n.tenancyAddressIdTitle,
                 trailing: data.isRegistered
                     ? TextButton(
                         onPressed: () => context.push(
@@ -58,15 +61,12 @@ class TenantDetailScreen extends ConsumerWidget {
                           '/tenancy/$tenancyId/identity',
                           extra: data,
                         ),
-                        child: const Text('Edit'),
+                        child: Text(l10n.commonEdit),
                       )
                     : null,
               ),
               if (!data.isRegistered)
-                const SectionHint(
-                  'The tenant has not registered an account yet. '
-                  'Address and ID can be added once they sign up.',
-                )
+                SectionHint(l10n.tenancyNotRegisteredHint)
               else
                 _IdentityCard(detail: data),
               _GuestsSection(tenancyId: tenancyId, tenancy: data.tenancy),
@@ -92,6 +92,7 @@ class _TenantHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final isInvite = detail.tenancy.status == TenancyStatus.invited;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
@@ -129,8 +130,8 @@ class _TenantHeader extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           isInvite
-              ? StatusBadge(label: 'Invited', color: colors.warning)
-              : StatusBadge(label: 'Active', color: colors.success),
+              ? StatusBadge(label: l10n.tenancyInvitedBadge, color: colors.warning)
+              : StatusBadge(label: l10n.tenancyActiveBadge, color: colors.success),
         ],
       ),
     );
@@ -144,23 +145,26 @@ class _ContactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Card(
         child: Column(
           children: [
             _InfoTile(
-              label: 'Email',
-              value: detail.tenancy.userEmail ?? 'Not registered yet',
+              label: l10n.fieldEmailLabel,
+              value: detail.tenancy.userEmail ?? l10n.tenancyEmailNotRegistered,
             ),
-            _InfoTile(label: 'Phone', value: detail.userPhone ?? '—'),
+            _InfoTile(label: l10n.tenancyPhoneLabel, value: detail.userPhone ?? '—'),
             _InfoTile(
-              label: 'Rent',
-              value: '${formatPeso(detail.tenancy.monthlyRent)} · due '
-                  '${formatDueDay(context.l10n, detail.tenancy.dueDay)}',
+              label: l10n.tenancyRentLabel,
+              value: l10n.tenancyRentDue(
+                formatPeso(detail.tenancy.monthlyRent),
+                formatDueDay(l10n, detail.tenancy.dueDay),
+              ),
             ),
             _InfoTile(
-              label: 'Moved in',
+              label: l10n.tenancyMovedInLabel,
               value: formatDate(detail.tenancy.moveIn),
               last: true,
             ),
@@ -181,6 +185,7 @@ class _PaymentTermsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tenancy = detail.tenancy;
     final hasMethods = tenancy.acceptedMethods?.isNotEmpty ?? false;
     final hasRules = tenancy.lateRules?.isNotEmpty ?? false;
@@ -190,21 +195,21 @@ class _PaymentTermsCard extends StatelessWidget {
         child: Column(
           children: [
             _InfoTile(
-              label: 'Grace period',
+              label: l10n.tenancyGracePeriodLabel,
               value: tenancy.graceDays > 0
-                  ? '${tenancy.graceDays} days'
-                  : 'None',
+                  ? l10n.tenancyDaysCount(tenancy.graceDays)
+                  : l10n.tenancyGracePeriodNone,
               last: !hasMethods && !hasRules,
             ),
             if (hasMethods)
               _InfoTile(
-                label: 'Payment methods',
+                label: l10n.tenancyPaymentMethodsLabel,
                 value: tenancy.acceptedMethods!,
                 last: !hasRules,
               ),
             if (hasRules)
               _InfoTile(
-                label: 'Late payment rules',
+                label: l10n.tenancyLateRulesLabel,
                 value: tenancy.lateRules!,
                 last: true,
               ),
@@ -222,6 +227,7 @@ class _IdentityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final hasId = detail.idType != null && detail.idType!.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -229,17 +235,17 @@ class _IdentityCard extends StatelessWidget {
         child: Column(
           children: [
             _InfoTile(
-              label: 'Permanent address',
+              label: l10n.tenancyPermanentAddressLabel,
               value: (detail.permanentAddress?.isNotEmpty ?? false)
                   ? detail.permanentAddress!
-                  : 'Not set',
+                  : l10n.tenancyNotSet,
             ),
             _InfoTile(
-              label: 'ID',
+              label: l10n.tenancyIdLabel,
               value: hasId
                   ? '${detail.idType}'
                       '${(detail.idNumber?.isNotEmpty ?? false) ? ' · ${detail.idNumber}' : ''}'
-                  : 'Not set',
+                  : l10n.tenancyNotSet,
               last: true,
             ),
           ],
@@ -302,18 +308,19 @@ class _GuestsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final guests = ref.watch(tenancyGuestsProvider(tenancyId));
+    final l10n = context.l10n;
     final canAdd = tenancy.status != TenancyStatus.archived;
     return Column(
       children: [
         SectionHeader(
-          title: 'Guests',
+          title: l10n.guestSectionTitle,
           trailing: canAdd
               ? TextButton(
                   onPressed: () => context.push(
                     '/o/rooms/room/${tenancy.roomId}'
                     '/tenancy/$tenancyId/add-guest',
                   ),
-                  child: const Text('Add'),
+                  child: Text(l10n.roomsAddButton),
                 )
               : null,
         ),
@@ -327,7 +334,7 @@ class _GuestsSection extends ConsumerWidget {
             onRetry: () => ref.invalidate(tenancyGuestsProvider(tenancyId)),
           ),
           data: (list) => list.isEmpty
-              ? const SectionHint('No guests added to this tenancy.')
+              ? SectionHint(l10n.guestNoneYet)
               : Column(
                   children: [
                     for (final guest in list)
@@ -356,25 +363,23 @@ class _GuestRow extends ConsumerWidget {
   final Guest guest;
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Remove ${guest.name}?'),
-        content: const Text(
-          'The guest is removed, the room slot is freed, and the recurring '
-          'guest fee stops on the next bill.',
-        ),
+        title: Text(l10n.guestRemoveConfirmTitle(guest.name)),
+        content: Text(l10n.guestRemoveConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: dialogContext.colors.danger,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Remove'),
+            child: Text(l10n.roomsRemoveAction),
           ),
         ],
       ),
@@ -387,13 +392,13 @@ class _GuestRow extends ConsumerWidget {
       ref.invalidate(roomDetailProvider(roomId));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${guest.name} removed')),
+          SnackBar(content: Text(l10n.guestRemovedSnack(guest.name))),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(apiErrorMessage(e))),
+          SnackBar(content: Text(apiErrorMessage(e, l10n))),
         );
       }
     }
@@ -402,6 +407,7 @@ class _GuestRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
         ListTile(
@@ -420,7 +426,7 @@ class _GuestRow extends ConsumerWidget {
           ),
           title: Text(guest.name),
           subtitle: Text(
-            '${formatPeso(guest.feeAmount)} / month',
+            l10n.roomsRatePerMonth(formatPeso(guest.feeAmount)),
             style: Theme.of(context)
                 .textTheme
                 .bodySmall!
@@ -437,9 +443,9 @@ class _GuestRow extends ConsumerWidget {
                 _remove(context, ref);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(value: 'remove', child: Text('Remove')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'edit', child: Text(l10n.commonEdit)),
+              PopupMenuItem(value: 'remove', child: Text(l10n.roomsRemoveAction)),
             ],
           ),
         ),
@@ -461,9 +467,10 @@ class _StatementSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final subscription = ref.watch(subscriptionProvider);
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
-        const SectionHeader(title: 'Statement of account'),
+        SectionHeader(title: l10n.tenancyStatementSectionTitle),
         subscription.when(
           loading: () => const Padding(
             padding: EdgeInsets.all(16),
@@ -481,10 +488,8 @@ class _StatementSection extends ConsumerWidget {
                   child: ListTile(
                     leading: Icon(Icons.description_outlined,
                         color: colors.textSecondary),
-                    title: const Text('View statement'),
-                    subtitle: const Text(
-                      'A dated ledger of charges and payments, with PDF export.',
-                    ),
+                    title: Text(l10n.tenancyViewStatementTitle),
+                    subtitle: Text(l10n.tenancyStatementSubtitle),
                     trailing: Icon(Icons.chevron_right,
                         color: colors.textSecondary),
                     onTap: () => context.push('/statement/$tenancyId'),
@@ -510,15 +515,14 @@ class _StatementSection extends ConsumerWidget {
                             color: colors.accent, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text('Statements are a Pro feature',
+                          child: Text(l10n.tenancyStatementProTitle,
                               style: Theme.of(context).textTheme.titleMedium),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Upgrade to Pro to generate a Statement of Account for '
-                      'each tenant, with a printable PDF.',
+                      l10n.tenancyStatementProBody,
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium!
@@ -530,7 +534,7 @@ class _StatementSection extends ConsumerWidget {
                         '/o/dashboard/upgrade',
                         extra: data,
                       ),
-                      child: const Text('Request upgrade'),
+                      child: Text(l10n.tenancyRequestUpgradeButton),
                     ),
                   ],
                 ),

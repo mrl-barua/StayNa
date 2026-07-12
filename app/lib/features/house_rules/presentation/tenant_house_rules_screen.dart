@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../application/house_rules_providers.dart';
 import '../data/house_rules_repository.dart';
 import '../domain/models.dart';
@@ -19,9 +20,10 @@ class TenantHouseRulesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final rules = ref.watch(tenantHouseRulesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('House rules')),
+      appBar: AppBar(title: Text(l10n.houseRulesTitle)),
       body: rules.when(
         loading: () => const SkeletonList(rows: 4),
         error: (e, _) => ErrorRetryView(
@@ -31,11 +33,10 @@ class TenantHouseRulesScreen extends ConsumerWidget {
         data: (data) => data.rules.isEmpty
             ? RefreshableEmpty(
                 onRefresh: () => ref.refresh(tenantHouseRulesProvider.future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                   icon: Icons.gavel_outlined,
-                  title: 'No house rules',
-                  message:
-                      'Your boarding house has not published any rules yet.',
+                  title: l10n.houseRulesTenantEmptyTitle,
+                  message: l10n.houseRulesTenantEmptyBody,
                 ),
               )
             : RefreshIndicator(
@@ -115,22 +116,20 @@ class _AcknowledgeSectionState extends ConsumerState<_AcknowledgeSection> {
   bool _busy = false;
 
   Future<void> _acknowledge() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Acknowledge house rules?'),
-        content: const Text(
-          'You confirm that you have read and understood the house rules '
-          'above. Your owner will be notified.',
-        ),
+        title: Text(l10n.houseRulesAcknowledgeConfirmTitle),
+        content: Text(l10n.houseRulesAcknowledgeConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Acknowledge'),
+            child: Text(l10n.houseRulesAcknowledgeButton),
           ),
         ],
       ),
@@ -142,7 +141,7 @@ class _AcknowledgeSectionState extends ConsumerState<_AcknowledgeSection> {
       ref.invalidate(tenantHouseRulesProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('House rules acknowledged')),
+          SnackBar(content: Text(l10n.houseRulesAcknowledgedSnackbar)),
         );
       }
     } on DioException catch (e) {
@@ -159,6 +158,7 @@ class _AcknowledgeSectionState extends ConsumerState<_AcknowledgeSection> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     if (widget.data.isAcknowledged) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
@@ -168,7 +168,8 @@ class _AcknowledgeSectionState extends ConsumerState<_AcknowledgeSection> {
             Icon(Icons.check_circle_outline, size: 20, color: colors.success),
             const SizedBox(width: 8),
             Text(
-              'Acknowledged on ${formatDate(widget.data.acknowledgedAt!)}',
+              l10n.houseRulesAcknowledgedOn(
+                  formatDate(widget.data.acknowledgedAt!)),
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium!
@@ -186,11 +187,11 @@ class _AcknowledgeSectionState extends ConsumerState<_AcknowledgeSection> {
           FilledButton.icon(
             onPressed: _busy ? null : _acknowledge,
             icon: const Icon(Icons.check),
-            label: const Text('Acknowledge'),
+            label: Text(l10n.houseRulesAcknowledgeButton),
           ),
           const SizedBox(height: 8),
           Text(
-            'Confirm that you have read and understood these rules.',
+            l10n.houseRulesAcknowledgeCaption,
             textAlign: TextAlign.center,
             style: Theme.of(context)
                 .textTheme

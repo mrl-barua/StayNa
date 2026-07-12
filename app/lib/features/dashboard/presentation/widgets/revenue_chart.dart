@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/dashboard_summary.dart';
 
 /// Line chart of collected revenue over the trailing 6 months.
@@ -11,16 +12,26 @@ class RevenueChart extends StatelessWidget {
 
   final List<RevenuePoint> series;
 
-  static const _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  static String _monthAbbrev(AppLocalizations l10n, int mm) => switch (mm) {
+        1 => l10n.reportsMonthJan,
+        2 => l10n.reportsMonthFeb,
+        3 => l10n.reportsMonthMar,
+        4 => l10n.reportsMonthApr,
+        5 => l10n.reportsMonthMay,
+        6 => l10n.reportsMonthJun,
+        7 => l10n.reportsMonthJul,
+        8 => l10n.reportsMonthAug,
+        9 => l10n.reportsMonthSep,
+        10 => l10n.reportsMonthOct,
+        11 => l10n.reportsMonthNov,
+        _ => l10n.reportsMonthDec,
+      };
 
-  static String _monthLabel(String ym) {
+  static String _monthLabel(AppLocalizations l10n, String ym) {
     final parts = ym.split('-');
     if (parts.length < 2) return ym;
     final mm = int.tryParse(parts[1]) ?? 0;
-    return (mm >= 1 && mm <= 12) ? _monthNames[mm - 1] : ym;
+    return (mm >= 1 && mm <= 12) ? _monthAbbrev(l10n, mm) : ym;
   }
 
   /// Compact axis money label: ₱950, ₱10k, ₱1.5M — the full amount lives in
@@ -38,6 +49,7 @@ class RevenueChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final maxY =
@@ -54,7 +66,7 @@ class RevenueChart extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 16),
-              child: Text('Revenue · last 6 months',
+              child: Text(l10n.dashboardRevenueChartTitle,
                   style: theme.textTheme.titleSmall),
             ),
             SizedBox(
@@ -75,7 +87,7 @@ class RevenueChart extends StatelessWidget {
                             spot.x.toInt() < 0 ||
                                     spot.x.toInt() >= series.length
                                 ? formatPeso(spot.y)
-                                : '${_monthLabel(series[spot.x.toInt()].month)}'
+                                : '${_monthLabel(l10n, series[spot.x.toInt()].month)}'
                                     '\n${formatPeso(spot.y)}',
                             theme.textTheme.labelSmall!
                                 .copyWith(color: colors.surface),
@@ -129,7 +141,7 @@ class RevenueChart extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              _monthLabel(series[i].month),
+                              _monthLabel(l10n, series[i].month),
                               style: theme.textTheme.labelSmall!
                                   .copyWith(color: colors.textSecondary),
                             ),

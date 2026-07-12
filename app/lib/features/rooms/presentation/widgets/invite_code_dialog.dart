@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/models.dart';
 
 /// Shows the invite code the tenant needs to register, with a copy action.
@@ -15,8 +16,9 @@ Future<void> showInviteCodeDialog(
     context: context,
     builder: (dialogContext) {
       final theme = Theme.of(dialogContext);
+      final l10n = dialogContext.l10n;
       return AlertDialog(
-        title: Text('Invite code for $tenantName'),
+        title: Text(l10n.inviteCodeForTitle(tenantName)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,8 +42,7 @@ Future<void> showInviteCodeDialog(
             ),
             const SizedBox(height: 12),
             Text(
-              'Share this code with the tenant. They use it once to create '
-              'their account. Expires ${formatDate(invite.expiresAt)}.',
+              l10n.inviteShareText(formatDate(invite.expiresAt)),
               style: theme.textTheme.bodySmall,
             ),
           ],
@@ -49,16 +50,16 @@ Future<void> showInviteCodeDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Done'),
+            child: Text(l10n.inviteDoneAction),
           ),
           FilledButton.icon(
             icon: const Icon(Icons.copy, size: 18),
-            label: const Text('Copy code'),
+            label: Text(l10n.inviteCopyCodeButton),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: invite.code));
               if (dialogContext.mounted) {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(content: Text('Invite code copied')),
+                  SnackBar(content: Text(l10n.inviteCodeCopied)),
                 );
               }
             },

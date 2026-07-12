@@ -1,3 +1,5 @@
+import '../../../l10n/gen/app_localizations.dart';
+
 /// Subscription tiers, ordered smallest → largest allowance (mirrors the
 /// backend `Tier` enum and `tier-sizing.ts` ordering).
 enum Tier {
@@ -17,24 +19,26 @@ enum Tier {
         Tier.pro => 'PRO',
       };
 
-  String get label => switch (this) {
-        Tier.free => 'Free',
-        Tier.standard => 'Standard',
-        Tier.pro => 'Pro',
+  /// Display name. Takes [l10n] since this domain enum has no BuildContext
+  /// of its own — callers pass `context.l10n`.
+  String label(AppLocalizations l10n) => switch (this) {
+        Tier.free => l10n.subscriptionTierFree,
+        Tier.standard => l10n.subscriptionTierStandard,
+        Tier.pro => l10n.subscriptionTierPro,
       };
 
   /// Monthly price (₱), per PHASE1.md. FREE is, well, free.
-  String get priceLabel => switch (this) {
-        Tier.free => 'Free',
-        Tier.standard => '₱99 / month',
-        Tier.pro => '₱299 / month',
+  String priceLabel(AppLocalizations l10n) => switch (this) {
+        Tier.free => l10n.subscriptionPriceFree,
+        Tier.standard => l10n.subscriptionPriceStandard,
+        Tier.pro => l10n.subscriptionPricePro,
       };
 
   /// One-line summary of what the tier unlocks.
-  String get allowanceLabel => switch (this) {
-        Tier.free => 'Up to 1 house, 5 rooms per house',
-        Tier.standard => 'Up to 5 houses, unlimited rooms',
-        Tier.pro => 'Unlimited houses and rooms',
+  String allowanceLabel(AppLocalizations l10n) => switch (this) {
+        Tier.free => l10n.subscriptionAllowanceFree,
+        Tier.standard => l10n.subscriptionAllowanceStandard,
+        Tier.pro => l10n.subscriptionAllowancePro,
       };
 
   /// Strictly larger allowance than [other].

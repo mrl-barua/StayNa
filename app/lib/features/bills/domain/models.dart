@@ -22,12 +22,8 @@ enum BillStatus {
         BillStatus.overdue => 'OVERDUE',
       };
 
-  String get label => switch (this) {
-        BillStatus.unpaid => 'Unpaid',
-        BillStatus.partial => 'Partial',
-        BillStatus.paid => 'Paid',
-        BillStatus.overdue => 'Overdue',
-      };
+  // Localized display label lives in presentation/widgets/badges.dart
+  // (billStatusLabel) — this enum has no BuildContext to look up l10n.
 }
 
 /// Bill category. GUEST bills carry the recurring per-guest fee (description
@@ -46,21 +42,9 @@ enum BillType {
         _ => BillType.extra,
       };
 
-  /// Detail "Type" row.
-  String get label => switch (this) {
-        BillType.rent => 'Monthly rent',
-        BillType.guest => 'Guest fee',
-        BillType.extra => 'Other charge',
-        BillType.order => 'Order',
-      };
-
-  /// Card / header subtitle.
-  String get subtitle => switch (this) {
-        BillType.rent => 'Rent bill',
-        BillType.guest => 'Guest fee',
-        BillType.extra => 'One-time bill',
-        BillType.order => 'Order bill',
-      };
+  // Localized "Type" row label / card subtitle live in
+  // presentation/widgets/badges.dart (billTypeLabel / billTypeSubtitle) —
+  // this enum has no BuildContext to look up l10n.
 }
 
 enum PaymentStatus {
@@ -76,11 +60,8 @@ enum PaymentStatus {
 
   String get api => name.toUpperCase();
 
-  String get label => switch (this) {
-        PaymentStatus.pending => 'Pending',
-        PaymentStatus.accepted => 'Accepted',
-        PaymentStatus.rejected => 'Rejected',
-      };
+  // Localized display label lives in presentation/widgets/badges.dart
+  // (paymentStatusLabel) — this enum has no BuildContext to look up l10n.
 }
 
 class PaymentSubmission {

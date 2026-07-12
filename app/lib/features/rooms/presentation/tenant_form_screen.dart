@@ -9,6 +9,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
@@ -141,34 +142,39 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, context.l10n);
         });
       }
     }
   }
 
   String? _validateAmount(String? v, {required bool allowEmpty}) {
+    final l10n = context.l10n;
     final text = normalizeAmountText(v ?? '');
-    if (text.isEmpty) return allowEmpty ? null : 'Amount is required';
+    if (text.isEmpty) return allowEmpty ? null : l10n.tenancyAmountRequired;
     final n = double.tryParse(text);
-    if (n == null || n < 0) return 'Enter a valid amount';
-    if (!allowEmpty && n <= 0) return 'Enter a valid amount';
+    if (n == null || n < 0) return l10n.roomsInvalidAmountValidator;
+    if (!allowEmpty && n <= 0) return l10n.roomsInvalidAmountValidator;
     return null;
   }
 
   String? _validateGraceDays(String? v) {
     final n = int.tryParse(v?.trim() ?? '');
-    if (n == null || n < 0 || n > 30) return 'Enter a value from 0 to 30';
+    if (n == null || n < 0 || n > 30) return context.l10n.tenancyGraceDaysValidator;
     return null;
   }
 
   String? _validateAcceptedMethods(String? v) {
-    if ((v ?? '').trim().length > 300) return 'Keep it under 300 characters';
+    if ((v ?? '').trim().length > 300) {
+      return context.l10n.tenancyAcceptedMethodsValidator;
+    }
     return null;
   }
 
   String? _validateLateRules(String? v) {
-    if ((v ?? '').trim().length > 500) return 'Keep it under 500 characters';
+    if ((v ?? '').trim().length > 500) {
+      return context.l10n.tenancyLateRulesValidator;
+    }
     return null;
   }
 
@@ -188,8 +194,11 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(isEdit ? 'Edit tenant' : 'Add tenant')),
+      appBar: AppBar(
+        title: Text(isEdit ? l10n.tenancyFormEditTitle : l10n.tenancyFormAddTitle),
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -201,16 +210,17 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Tenant name',
+                  label: l10n.tenancyNameLabel,
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? l10n.validatorNameRequired
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Monthly rent (₱)',
+                  label: l10n.tenancyRentFieldLabel,
                   controller: _rent,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
@@ -219,22 +229,22 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Rent due day',
+                  label: l10n.tenancyDueDayLabel,
                   controller: _dueDay,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
-                  helper: 'Day of the month (1–28)',
+                  helper: l10n.tenancyDueDayHelper,
                   validator: (v) {
                     final n = int.tryParse(v?.trim() ?? '');
                     if (n == null || n < 1 || n > 28) {
-                      return 'Enter a day from 1 to 28';
+                      return l10n.tenancyDueDayValidator;
                     }
                     return null;
                   },
                 ),
                 if (!isEdit) ...[
                   const SizedBox(height: 16),
-                  Text('Move-in date',
+                  Text(l10n.tenancyMoveInDateLabel,
                       style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
@@ -253,49 +263,48 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                 ],
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Grace period (days)',
+                  label: l10n.tenancyGracePeriodFieldLabel,
                   controller: _graceDays,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
-                  helper:
-                      'Days after the due date before a bill counts as overdue',
+                  helper: l10n.tenancyGracePeriodHelper,
                   validator: _validateGraceDays,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Accepted payment methods (optional)',
+                  label: l10n.tenancyAcceptedMethodsLabel,
                   controller: _acceptedMethods,
                   textInputAction: TextInputAction.next,
-                  hint: 'e.g. GCash, cash',
+                  hint: l10n.tenancyAcceptedMethodsHint,
                   validator: _validateAcceptedMethods,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Late payment rules (optional)',
+                  label: l10n.tenancyLateRulesFieldLabel,
                   controller: _lateRules,
                   textInputAction: TextInputAction.newline,
                   maxLines: 3,
-                  hint: 'e.g. 5% penalty after 7 days overdue',
+                  hint: l10n.tenancyLateRulesHint,
                   validator: _validateLateRules,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Deposit held (₱, optional)',
+                  label: l10n.tenancyDepositLabel,
                   controller: _deposit,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
-                  helper: 'Leave 0 if none',
+                  helper: l10n.tenancyLeaveZeroHelper,
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Advance held (₱, optional)',
+                  label: l10n.tenancyAdvanceLabel,
                   controller: _advance,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
-                  helper: 'Leave 0 if none',
+                  helper: l10n.tenancyLeaveZeroHelper,
                   onFieldSubmitted: (_) => _submit(),
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),
@@ -313,13 +322,16 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(isEdit ? 'Save changes' : 'Add tenant'),
+                      : Text(
+                          isEdit
+                              ? l10n.profileSaveChanges
+                              : l10n.tenancyFormAddTitle,
+                        ),
                 ),
                 if (!isEdit) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'An invite code will be generated for the tenant to '
-                    'create their account.',
+                    l10n.tenancyInviteCodeNotice,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

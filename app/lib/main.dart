@@ -50,11 +50,14 @@ class BoardingHouseApp extends ConsumerWidget {
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
-      // Standard Flutter l10n: strings live in lib/l10n/app_en.arb and are
-      // looked up via `context.l10n` (see lib/l10n/l10n.dart). English only
-      // for now; the Filipino pass adds an app_fil.arb + its Locale here.
+      // Standard Flutter l10n: strings live in lib/l10n/app_en.arb (+
+      // app_fil.arb for Filipino) and are looked up via `context.l10n` (see
+      // lib/l10n/l10n.dart). `locale` is null to follow the system locale, or
+      // pinned to English/Filipino via the language picker in Appearance
+      // settings (see appLocaleProvider).
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      locale: ref.watch(appLocaleProvider),
       theme: AppTheme.build(colors.light, Brightness.light),
       darkTheme: AppTheme.build(colors.dark, Brightness.dark),
       themeMode: ref.watch(themeModeProvider),

@@ -8,6 +8,7 @@ import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../dashboard/domain/dashboard_summary.dart';
 import '../../dashboard/presentation/widgets/kpi_card.dart';
 import '../../dashboard/presentation/widgets/revenue_chart.dart';
@@ -92,6 +93,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
   Future<void> _export(_ExportFormat fmt) async {
     setState(() => _exporting = true);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       final repo = ref.read(reportsRepositoryProvider);
       final bytes = fmt == _ExportFormat.csv
@@ -109,13 +111,14 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
             : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
 
   void _showExportSheet() {
+    final l10n = context.l10n;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -124,7 +127,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.table_chart_outlined),
-              title: const Text('Export as CSV'),
+              title: Text(l10n.reportsExportAsCsv),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.csv);
@@ -132,7 +135,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.grid_on_outlined),
-              title: const Text('Export as XLSX'),
+              title: Text(l10n.reportsExportAsXlsx),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.xlsx);
@@ -146,6 +149,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final provider = revenueReportProvider(
       fromDate: _fromArg,
       toDate: _toArg,
@@ -156,7 +160,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Revenue report'),
+        title: Text(l10n.reportsRevenueReportTitle),
         actions: [
           _exporting
               ? const Padding(
@@ -171,7 +175,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                 )
               : IconButton(
                   icon: const Icon(Icons.ios_share),
-                  tooltip: 'Export',
+                  tooltip: l10n.reportsExportTooltip,
                   onPressed: canExport ? _showExportSheet : null,
                 ),
         ],
@@ -194,11 +198,10 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
               data: (r) => r.isEmpty
                   ? RefreshableEmpty(
                       onRefresh: () => ref.refresh(provider.future),
-                      child: const EmptyStateView(
+                      child: EmptyStateView(
                         icon: Icons.trending_up,
-                        title: 'No revenue yet',
-                        message:
-                            'Accepted payments in this range will show up here.',
+                        title: l10n.revenueEmptyTitle,
+                        message: l10n.revenueEmptyMessage,
                       ),
                     )
                   : RefreshIndicator(
@@ -222,10 +225,11 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                             ),
                           ),
                           Gaps.h16,
-                          const SectionHeader(title: 'Monthly breakdown'),
+                          SectionHeader(
+                              title: l10n.reportsSectionMonthlyBreakdown),
                           _MonthlyTable(months: r.months),
                           if (r.houses.length > 1) ...[
-                            const SectionHeader(title: 'By house'),
+                            SectionHeader(title: l10n.reportsSectionByHouse),
                             for (final h in r.houses) _HouseTile(house: h),
                           ],
                         ],
@@ -252,15 +256,17 @@ class _FiltersBar extends ConsumerWidget {
   final ValueChanged<_RangePreset> onPresetChanged;
   final ValueChanged<String?> onHouseChanged;
 
-  static String _presetLabel(_RangePreset p) => switch (p) {
-        _RangePreset.m3 => '3 months',
-        _RangePreset.m6 => '6 months',
-        _RangePreset.m12 => '12 months',
-        _RangePreset.custom => 'Custom',
+  static String _presetLabel(AppLocalizations l10n, _RangePreset p) =>
+      switch (p) {
+        _RangePreset.m3 => l10n.reportsPreset3Months,
+        _RangePreset.m6 => l10n.reportsPreset6Months,
+        _RangePreset.m12 => l10n.reportsPreset12Months,
+        _RangePreset.custom => l10n.reportsPresetCustom,
       };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final houses = ref.watch(roomsOverviewProvider).valueOrNull ?? const [];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -273,7 +279,7 @@ class _FiltersBar extends ConsumerWidget {
             children: [
               for (final p in _RangePreset.values)
                 ChoiceChip(
-                  label: Text(_presetLabel(p)),
+                  label: Text(_presetLabel(l10n, p)),
                   selected: preset == p,
                   onSelected: (_) => onPresetChanged(p),
                 ),
@@ -283,9 +289,10 @@ class _FiltersBar extends ConsumerWidget {
             Gaps.h8,
             DropdownButtonFormField<String?>(
               initialValue: houseId,
-              decoration: const InputDecoration(labelText: 'House'),
+              decoration: InputDecoration(labelText: l10n.reportsHouseFilterLabel),
               items: [
-                const DropdownMenuItem(value: null, child: Text('All houses')),
+                DropdownMenuItem(
+                    value: null, child: Text(l10n.reportsAllHousesOption)),
                 for (final h in houses)
                   DropdownMenuItem(
                     value: h.house.id,
@@ -309,6 +316,7 @@ class _TotalsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final avgOccupancy = report.months.isEmpty
         ? 0.0
         : report.months.map((m) => m.occupancyRate).reduce((a, b) => a + b) /
@@ -319,7 +327,7 @@ class _TotalsHeader extends StatelessWidget {
         children: [
           Expanded(
             child: KpiCard(
-              label: 'Total revenue',
+              label: l10n.revenueKpiTotalRevenue,
               value: formatPeso(report.totalRevenue),
               icon: Icons.trending_up,
             ),
@@ -327,7 +335,7 @@ class _TotalsHeader extends StatelessWidget {
           Gaps.w12,
           Expanded(
             child: KpiCard(
-              label: 'Avg occupancy',
+              label: l10n.revenueKpiAvgOccupancy,
               value: '${(avgOccupancy * 100).round()}%',
               icon: Icons.meeting_room_outlined,
             ),
@@ -373,9 +381,9 @@ class _EmailSubscriptionToggleState
     } catch (e) {
       if (!mounted) return;
       setState(() => _overrideValue = previous);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(apiErrorMessage(e, context.l10n))),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -383,6 +391,7 @@ class _EmailSubscriptionToggleState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     final subscription = ref.watch(emailSubscriptionProvider);
     return subscription.when(
@@ -395,9 +404,9 @@ class _EmailSubscriptionToggleState
           child: SwitchListTile(
             value: value,
             onChanged: _busy ? null : _toggle,
-            title: const Text('Email me monthly reports'),
+            title: Text(l10n.revenueEmailMonthlyToggleTitle),
             subtitle: Text(
-              'Revenue + arrears spreadsheets on the 1st of each month',
+              l10n.revenueEmailMonthlyToggleSubtitle,
               style: TextStyle(color: colors.textSecondary),
             ),
           ),
@@ -412,21 +421,32 @@ class _MonthlyTable extends StatelessWidget {
 
   final List<RevenueMonth> months;
 
-  static const _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  static String _monthAbbrev(AppLocalizations l10n, int mm) => switch (mm) {
+        1 => l10n.reportsMonthJan,
+        2 => l10n.reportsMonthFeb,
+        3 => l10n.reportsMonthMar,
+        4 => l10n.reportsMonthApr,
+        5 => l10n.reportsMonthMay,
+        6 => l10n.reportsMonthJun,
+        7 => l10n.reportsMonthJul,
+        8 => l10n.reportsMonthAug,
+        9 => l10n.reportsMonthSep,
+        10 => l10n.reportsMonthOct,
+        11 => l10n.reportsMonthNov,
+        _ => l10n.reportsMonthDec,
+      };
 
-  static String _monthLabel(String ym) {
+  static String _monthLabel(AppLocalizations l10n, String ym) {
     final parts = ym.split('-');
     if (parts.length < 2) return ym;
     final mm = int.tryParse(parts[1]) ?? 0;
-    final name = (mm >= 1 && mm <= 12) ? _monthNames[mm - 1] : ym;
+    final name = (mm >= 1 && mm <= 12) ? _monthAbbrev(l10n, mm) : ym;
     return '$name ${parts[0]}';
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -435,7 +455,7 @@ class _MonthlyTable extends StatelessWidget {
           children: [
             for (final m in months)
               ListTile(
-                title: Text(_monthLabel(m.month)),
+                title: Text(_monthLabel(l10n, m.month)),
                 trailing: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
@@ -445,7 +465,8 @@ class _MonthlyTable extends StatelessWidget {
                       style: Theme.of(context).textTheme.labelMedium,
                     ),
                     Text(
-                      '${(m.occupancyRate * 100).round()}% occupied',
+                      l10n.revenueOccupiedPercent(
+                          (m.occupancyRate * 100).round()),
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall!
@@ -468,17 +489,18 @@ class _HouseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return ExpansionTile(
       title: Text(
         house.houseName,
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      subtitle: Text('Total ${formatPeso(house.total)}'),
+      subtitle: Text(l10n.revenueHouseTotal(formatPeso(house.total))),
       children: [
         for (final m in house.months)
           ListTile(
             contentPadding: const EdgeInsets.only(left: 32, right: 16),
-            title: Text(_MonthlyTable._monthLabel(m.month)),
+            title: Text(_MonthlyTable._monthLabel(l10n, m.month)),
             trailing: Text(formatPeso(m.revenue)),
           ),
       ],

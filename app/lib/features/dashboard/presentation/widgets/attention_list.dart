@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/dashboard_summary.dart';
 
 /// "Needs attention" list: the few things the owner should act on. Each row
@@ -16,6 +17,7 @@ class AttentionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
 
     if (!summary.hasAttentionItems) {
@@ -27,25 +29,29 @@ class AttentionList extends StatelessWidget {
         _AttentionRow(
           icon: Icons.payments_outlined,
           color: colors.accent,
-          title: 'Payments to review',
-          detail: '${summary.pendingPayments.count}'
-              ' · ${formatPeso(summary.pendingPayments.total)}',
+          title: l10n.dashboardPaymentsToReviewLabel,
+          detail: l10n.dashboardAttentionCountAndAmount(
+            summary.pendingPayments.count,
+            formatPeso(summary.pendingPayments.total),
+          ),
           onTap: () => context.go('/o/payments'),
         ),
       if (summary.overdueBills.count > 0)
         _AttentionRow(
           icon: Icons.warning_amber_outlined,
           color: colors.danger,
-          title: 'Overdue bills',
-          detail: '${summary.overdueBills.count}'
-              ' · ${formatPeso(summary.overdueBills.total)}',
+          title: l10n.dashboardOverdueBillsLabel,
+          detail: l10n.dashboardAttentionCountAndAmount(
+            summary.overdueBills.count,
+            formatPeso(summary.overdueBills.total),
+          ),
           onTap: () => context.push('/o/dashboard/arrears'),
         ),
       if (summary.openTickets > 0)
         _AttentionRow(
           icon: Icons.confirmation_number_outlined,
           color: colors.warning,
-          title: 'Open tickets',
+          title: l10n.dashboardOpenTicketsLabel,
           detail: '${summary.openTickets}',
           onTap: () => context.go('/o/tickets'),
         ),
@@ -114,7 +120,7 @@ class _AllCaughtUp extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'All caught up — nothing needs your attention.',
+                context.l10n.dashboardAllCaughtUpMessage,
                 style: theme.textTheme.bodyMedium,
               ),
             ),

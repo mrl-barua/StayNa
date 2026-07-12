@@ -57,6 +57,7 @@ class _OwnerVisitorPassesScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final passes = ref.watch(ownerVisitorPassesProvider);
     // Counts surface the loaded queue size in the filter itself; plain labels
     // while loading so the control never jumps.
@@ -65,7 +66,7 @@ class _OwnerVisitorPassesScreenState
     final decidedCount = loaded?.where((p) => !p.isPending).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Visitor passes')),
+      appBar: AppBar(title: Text(l10n.visitorPassesTitle)),
       body: Column(
         children: [
           Padding(
@@ -75,14 +76,14 @@ class _OwnerVisitorPassesScreenState
                 ButtonSegment(
                   value: _Filter.pending,
                   label: Text(pendingCount == null
-                      ? 'Pending'
-                      : 'Pending ($pendingCount)'),
+                      ? l10n.visitorPassFilterPending
+                      : l10n.visitorPassFilterPendingCount(pendingCount)),
                 ),
                 ButtonSegment(
                   value: _Filter.decided,
                   label: Text(decidedCount == null
-                      ? 'Decided'
-                      : 'Decided ($decidedCount)'),
+                      ? l10n.visitorPassFilterDecided
+                      : l10n.visitorPassFilterDecidedCount(decidedCount)),
                 ),
               ],
               selected: {_filter},
@@ -109,17 +110,15 @@ class _OwnerVisitorPassesScreenState
                     onRefresh: () =>
                         ref.refresh(ownerVisitorPassesProvider.future),
                     child: _filter == _Filter.pending
-                        ? const EmptyStateView(
+                        ? EmptyStateView(
                             icon: Icons.badge_outlined,
-                            title: 'No pending visitor passes',
-                            message: 'Visitor passes your tenants request '
-                                'appear here for your review.',
+                            title: l10n.visitorPassEmptyPendingTitle,
+                            message: l10n.visitorPassEmptyPendingBody,
                           )
-                        : const EmptyStateView(
+                        : EmptyStateView(
                             icon: Icons.history,
-                            title: 'No decided visitor passes yet',
-                            message: 'Approved, denied and cancelled passes '
-                                'appear here.',
+                            title: l10n.visitorPassEmptyDecidedTitle,
+                            message: l10n.visitorPassEmptyDecidedBody,
                           ),
                   );
                 }
@@ -131,7 +130,7 @@ class _OwnerVisitorPassesScreenState
                     children: [
                       for (final pass in rows) _OwnerPassCard(pass: pass),
                       LoadMoreFooter(
-                        noun: 'visitor passes',
+                        noun: l10n.visitorPassNounPlural,
                         hasMore: state.hasMore,
                         loading: state.loadingMore,
                         failed: passes.hasError,
@@ -187,24 +186,25 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
 
   Future<void> _approve() async {
     final pass = widget.pass;
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Approve visitor pass?'),
-        content: Text(
-          'Allow ${pass.visitorName} to visit '
-          '${pass.tenantName ?? 'your tenant'} on '
-          '${formatDate(pass.visitDate)} for ${pass.durationLabel}. '
-          'The tenant is notified.',
-        ),
+        title: Text(l10n.visitorPassApproveConfirmTitle),
+        content: Text(l10n.visitorPassApproveConfirmBody(
+          pass.visitorName,
+          pass.tenantName ?? l10n.visitorPassDefaultTenantLabel,
+          formatDate(pass.visitDate),
+          l10n.visitorPassDurationDays(pass.durationDays),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Approve'),
+            child: Text(l10n.visitorPassApproveButton),
           ),
         ],
       ),
@@ -212,11 +212,12 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
     if (confirmed != true || !mounted) return;
     await _decide(
       () => ref.read(visitorPassesRepositoryProvider).approve(pass.id),
-      'Visitor pass approved',
+      l10n.visitorPassApprovedSnackbar,
     );
   }
 
   Future<void> _openDenySheet() async {
+    final l10n = context.l10n;
     final note = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -227,7 +228,7 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
       () => ref
           .read(visitorPassesRepositoryProvider)
           .deny(widget.pass.id, note: note),
-      'Visitor pass denied',
+      l10n.visitorPassDeniedSnackbar,
     );
   }
 
@@ -236,6 +237,7 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
     final pass = widget.pass;
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     return Column(
       children: [
         Padding(
@@ -255,7 +257,10 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
               Text(pass.visitorName, style: theme.textTheme.titleMedium),
               const SizedBox(height: 2),
               Text(
-                'Visit ${formatDate(pass.visitDate)} · ${pass.durationLabel}',
+                l10n.visitorPassVisitSummary(
+                  formatDate(pass.visitDate),
+                  l10n.visitorPassDurationDays(pass.durationDays),
+                ),
                 style: theme.textTheme.bodyMedium!
                     .copyWith(color: colors.textSecondary),
               ),
@@ -263,7 +268,7 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
-                    'Requested by ${pass.tenantName} · '
+                    '${l10n.visitorPassRequestedBy(pass.tenantName!)} · '
                     '${pass.roomName ?? ''}, ${pass.houseName ?? ''}',
                     style: theme.textTheme.bodySmall!
                         .copyWith(color: colors.textSecondary),
@@ -280,7 +285,7 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'Denied: ${pass.decisionNote}',
+                    l10n.visitorPassDeniedNotePrefix(pass.decisionNote!),
                     style: theme.textTheme.bodyMedium!
                         .copyWith(color: colors.danger),
                   ),
@@ -301,14 +306,14 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: colors.danger,
                           ),
-                          child: const Text('Deny…'),
+                          child: Text(l10n.visitorPassDenyEllipsisButton),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: FilledButton(
                           onPressed: _approve,
-                          child: const Text('Approve'),
+                          child: Text(l10n.visitorPassApproveButton),
                         ),
                       ),
                     ],
@@ -345,6 +350,7 @@ class _DenyNoteSheetState extends State<_DenyNoteSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
         left: 16,
@@ -358,9 +364,9 @@ class _DenyNoteSheetState extends State<_DenyNoteSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LabeledTextField(
-              label: 'Why is this pass denied? (optional)',
+              label: l10n.visitorPassDenyNoteLabel,
               controller: _note,
-              hint: 'e.g. House is full that weekend',
+              hint: l10n.visitorPassDenyNoteHint,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _confirm(),
@@ -371,7 +377,7 @@ class _DenyNoteSheetState extends State<_DenyNoteSheet> {
               style: FilledButton.styleFrom(
                 backgroundColor: context.colors.danger,
               ),
-              child: const Text('Deny pass'),
+              child: Text(l10n.visitorPassDenyButton),
             ),
           ],
         ),

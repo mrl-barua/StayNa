@@ -11,6 +11,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../bills/application/bills_providers.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../application/rooms_providers.dart';
@@ -69,10 +70,11 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
 
   Future<void> _submit(TenancyDetail detail) async {
     if (_saving) return;
+    final l10n = context.l10n;
     final target = _selectedRoom;
     setState(() => _error = null);
     if (target == null) {
-      setState(() => _error = 'Pick the room to transfer into.');
+      setState(() => _error = l10n.transferPickRoomError);
       return;
     }
     if (!_formKey.currentState!.validate()) return;
@@ -82,24 +84,24 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Transfer ${detail.tenancy.tenantName}?'),
+        title: Text(l10n.transferConfirmTitle(detail.tenancy.tenantName)),
         content: Text(
-          'Moves ${detail.tenancy.tenantName} from ${detail.roomName} to '
-          '${target.name} effective ${formatDate(_effectiveDate)}.\n\n'
-          "Billing: that month's unpaid rent bill is replaced by a prorated "
-          'close-out for ${detail.roomName} and a prorated bill for '
-          '${target.name} at ${formatPeso(newRent)}/month. Bills that '
-          'already have accepted payments are never changed. Following '
-          'months bill at the new rent.',
+          l10n.transferConfirmBody(
+            detail.tenancy.tenantName,
+            detail.roomName,
+            target.name,
+            formatDate(_effectiveDate),
+            formatPeso(newRent),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Transfer'),
+            child: Text(l10n.transferAction),
           ),
         ],
       ),
@@ -124,10 +126,12 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
       ref.invalidate(dashboardSummaryProvider);
       if (mounted) {
         Haptics.success();
-        var message =
-            '${detail.tenancy.tenantName} transferred to ${target.name}';
+        var message = l10n.transferSuccessSnack(
+          detail.tenancy.tenantName,
+          target.name,
+        );
         if (summary.createdBills.isNotEmpty) {
-          message += ' · ${summary.createdBills.length} bill(s) issued';
+          message += l10n.transferBillsIssuedSuffix(summary.createdBills.length);
         }
         if (summary.notes.isNotEmpty) {
           message += '\n${summary.notes.join('\n')}';
@@ -145,7 +149,7 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
         Haptics.warning();
         setState(() {
           _saving = false;
-          _error = apiErrorMessage(e);
+          _error = apiErrorMessage(e, l10n);
         });
       }
     }
@@ -155,8 +159,9 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
   Widget build(BuildContext context) {
     final detail = ref.watch(tenancyDetailProvider(widget.tenancyId));
     final overview = ref.watch(roomsOverviewProvider);
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Transfer room')),
+      appBar: AppBar(title: Text(l10n.transferRoomTitle)),
       body: detail.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -194,6 +199,7 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
   ) {
     final colors = context.colors;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final activeHouses = [
       for (final entry in houses)
         if (!entry.house.isArchived && entry.rooms.isNotEmpty) entry,
@@ -208,14 +214,17 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${detail.tenancy.tenantName} · currently in '
-                '${detail.roomName} (${detail.houseName}) at '
-                '${formatPeso(detail.tenancy.monthlyRent)}/month',
+                l10n.transferCurrentlyInLabel(
+                  detail.tenancy.tenantName,
+                  detail.roomName,
+                  detail.houseName,
+                  formatPeso(detail.tenancy.monthlyRent),
+                ),
                 style: theme.textTheme.bodyMedium!
                     .copyWith(color: colors.textSecondary),
               ),
               const SizedBox(height: 16),
-              Text('New room', style: theme.textTheme.labelMedium),
+              Text(l10n.transferNewRoomLabel, style: theme.textTheme.labelMedium),
               for (final entry in activeHouses) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -236,14 +245,23 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     title: Text(
-                      '${room.name} · ${formatPeso(room.monthlyRate)}/month',
+                      l10n.transferRoomNameRate(
+                        room.name,
+                        formatPeso(room.monthlyRate),
+                      ),
                     ),
                     subtitle: Text(
                       room.id == detail.tenancy.roomId
-                          ? 'Current room'
+                          ? l10n.transferCurrentRoomLabel
                           : room.isFull
-                              ? 'Full (${room.occupied}/${room.capacity})'
-                              : '${room.occupied}/${room.capacity} occupied',
+                              ? l10n.transferRoomFullLabel(
+                                  room.occupied,
+                                  room.capacity,
+                                )
+                              : l10n.roomsOccupiedOfTotal(
+                                  room.occupied,
+                                  room.capacity,
+                                ),
                     ),
                     trailing: _selectedRoomId == room.id
                         ? Icon(Icons.check_circle, color: colors.accent)
@@ -252,7 +270,7 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
                   ),
               ],
               const SizedBox(height: 16),
-              Text('Effective date', style: theme.textTheme.labelMedium),
+              Text(l10n.transferEffectiveDateLabel, style: theme.textTheme.labelMedium),
               const SizedBox(height: 8),
               InkWell(
                 onTap: _pickEffectiveDate,
@@ -269,7 +287,7 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
               ),
               const SizedBox(height: 16),
               LabeledTextField(
-                label: 'New monthly rent (₱)',
+                label: l10n.transferNewRentLabel,
                 controller: _rent,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -280,16 +298,14 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
                   final text = normalizeAmountText(v ?? '');
                   final n = double.tryParse(text);
                   if (n == null || n <= 0 || !_amountPattern.hasMatch(text)) {
-                    return 'Enter a valid amount';
+                    return l10n.roomsInvalidAmountValidator;
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 8),
               Text(
-                "The old room is billed up to the day before the transfer; "
-                'the new room from the transfer date — both prorated by '
-                'days of use.',
+                l10n.transferProratedNote,
                 style: theme.textTheme.bodySmall!
                     .copyWith(color: colors.textSecondary),
               ),
@@ -310,7 +326,7 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('Transfer room'),
+                    : Text(l10n.transferRoomTitle),
               ),
             ],
           ),

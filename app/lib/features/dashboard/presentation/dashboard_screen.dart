@@ -9,6 +9,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../application/dashboard_providers.dart';
 import 'widgets/dashboard_analytics_section.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
@@ -25,11 +26,12 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final subscription = ref.watch(subscriptionProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dashboard'),
+        title: Text(l10n.tabDashboard),
         actions: const [NotificationBell()],
       ),
       body: subscription.when(
@@ -51,18 +53,18 @@ class DashboardScreen extends ConsumerWidget {
             children: [
               if (data.tier == Tier.pro) ...[
                 const DashboardAnalyticsSection(),
-                const SectionHeader(title: 'Your plan'),
+                SectionHeader(title: l10n.dashboardSectionYourPlan),
               ],
               _PlanCard(subscription: data),
               if (data.overCap || data.tier != Tier.pro)
                 _UpsellCard(subscription: data),
-              const SectionHeader(title: 'Usage'),
+              SectionHeader(title: l10n.dashboardSectionUsage),
               _UsageHeaderRow(subscription: data),
               if (data.usage.houses.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Text('Add your first boarding house from the Rooms '
-                      'tab to get started.'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 8),
+                  child: Text(l10n.dashboardAddFirstHouseHint),
                 ),
               for (final house in data.usage.houses)
                 _HouseUsageRow(
@@ -85,6 +87,7 @@ class _PlanCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final tier = subscription.tier;
@@ -100,7 +103,7 @@ class _PlanCard extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text('CURRENT PLAN',
+                    child: Text(l10n.subscriptionCurrentPlanLabel,
                         style: theme.textTheme.labelSmall!.copyWith(
                           color: colors.textSecondary,
                           letterSpacing: 0.8,
@@ -114,30 +117,35 @@ class _PlanCard extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text('${tier.label} · ${tier.priceLabel}',
+                    child: Text(
+                        '${tier.label(l10n)} · ${tier.priceLabel(l10n)}',
                         style: theme.textTheme.titleLarge),
                   ),
                   if (tier == Tier.pro)
-                    StatusBadge(label: 'Top tier', color: colors.success),
+                    StatusBadge(
+                        label: l10n.subscriptionTopTierBadge,
+                        color: colors.success),
                 ],
               ),
               Gaps.h4,
-              Text(tier.allowanceLabel,
+              Text(tier.allowanceLabel(l10n),
                   style: theme.textTheme.bodyMedium!
                       .copyWith(color: colors.textSecondary)),
               if (cancelled) ...[
                 Gaps.h8,
                 Text(
                   subscription.cancelsAt != null
-                      ? 'Cancels on ${formatDate(subscription.cancelsAt!)} — '
-                          'drops to Free'
-                      : 'Cancels at your next billing check — drops to Free',
+                      ? l10n.subscriptionCancelsOnDate(
+                          formatDate(subscription.cancelsAt!))
+                      : l10n.subscriptionCancelsAtNextBilling,
                   style: theme.textTheme.bodySmall!
                       .copyWith(color: colors.warning),
                 ),
               ] else if (subscription.tierPaidThru != null) ...[
                 Gaps.h8,
-                Text('Paid through ${formatDate(subscription.tierPaidThru!)}',
+                Text(
+                    l10n.subscriptionPaidThrough(
+                        formatDate(subscription.tierPaidThru!)),
                     style: theme.textTheme.bodySmall!
                         .copyWith(color: colors.textSecondary)),
               ],
@@ -160,7 +168,7 @@ class _ManagePlanButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return TextButton(
       onPressed: () => _showManagePlanSheet(context, ref, subscription),
-      child: const Text('Manage plan'),
+      child: Text(context.l10n.subscriptionManagePlanButton),
     );
   }
 }
@@ -170,6 +178,7 @@ void _showManagePlanSheet(
   WidgetRef ref,
   Subscription subscription,
 ) {
+  final l10n = context.l10n;
   showModalBottomSheet<void>(
     context: context,
     builder: (sheetContext) => SafeArea(
@@ -180,7 +189,7 @@ void _showManagePlanSheet(
             if (subscription.upgradeOptions.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('Request upgrade'),
+                title: Text(l10n.subscriptionRequestUpgradeAction),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/o/dashboard/upgrade', extra: subscription);
@@ -189,7 +198,7 @@ void _showManagePlanSheet(
             if (subscription.downgradeOptions.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.trending_down),
-                title: const Text('Downgrade plan'),
+                title: Text(l10n.subscriptionDowngradePlanAction),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/o/dashboard/downgrade', extra: subscription);
@@ -198,7 +207,7 @@ void _showManagePlanSheet(
             if (subscription.cancelAtPeriodEnd)
               ListTile(
                 leading: const Icon(Icons.replay_outlined),
-                title: const Text('Resume subscription'),
+                title: Text(l10n.subscriptionResumeAction),
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   await _resumeSubscription(context, ref);
@@ -209,7 +218,7 @@ void _showManagePlanSheet(
                 leading: Icon(Icons.cancel_outlined,
                     color: sheetContext.colors.danger),
                 title: Text(
-                  'Cancel subscription',
+                  l10n.subscriptionCancelAction,
                   style: TextStyle(color: sheetContext.colors.danger),
                 ),
                 onTap: () {
@@ -225,18 +234,19 @@ void _showManagePlanSheet(
 }
 
 Future<void> _resumeSubscription(BuildContext context, WidgetRef ref) async {
+  final l10n = context.l10n;
   try {
     await ref.read(subscriptionRepositoryProvider).resumeSubscription();
     ref.invalidate(subscriptionProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Subscription resumed')),
+        SnackBar(content: Text(l10n.subscriptionResumedSnack)),
       );
     }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(apiErrorMessage(e))),
+        SnackBar(content: Text(apiErrorMessage(e, l10n))),
       );
     }
   }
@@ -247,30 +257,26 @@ Future<void> _confirmCancelSubscription(
   WidgetRef ref,
   Subscription subscription,
 ) async {
+  final l10n = context.l10n;
   final cancelsAt = subscription.cancelsAt;
   final whenLabel =
-      cancelsAt != null ? formatDate(cancelsAt) : 'your next billing check';
+      cancelsAt != null ? formatDate(cancelsAt) : l10n.subscriptionNextBillingCheck;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Cancel subscription?'),
-      content: Text(
-        "You'll drop to the Free plan on $whenLabel. Free allows up to 1 "
-        'house and 5 rooms — vacant houses/rooms over that limit will be '
-        "locked automatically. Occupied ones stay, but you won't be able to "
-        'add more until you upgrade again.',
-      ),
+      title: Text(l10n.subscriptionCancelConfirmTitle),
+      content: Text(l10n.subscriptionCancelDialogBody(whenLabel)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Keep subscription'),
+          child: Text(l10n.subscriptionKeepAction),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: dialogContext.colors.danger,
           ),
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Cancel subscription'),
+          child: Text(l10n.subscriptionCancelAction),
         ),
       ],
     ),
@@ -281,13 +287,14 @@ Future<void> _confirmCancelSubscription(
     ref.invalidate(subscriptionProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Subscription set to cancel on $whenLabel')),
+        SnackBar(
+            content: Text(l10n.subscriptionSetToCancelOn(whenLabel))),
       );
     }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(apiErrorMessage(e))),
+        SnackBar(content: Text(apiErrorMessage(e, l10n))),
       );
     }
   }
@@ -300,6 +307,7 @@ class _UpsellCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final overCap = subscription.overCap;
@@ -333,7 +341,9 @@ class _UpsellCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    overCap ? "You're over your plan limit" : 'Need more room?',
+                    overCap
+                        ? l10n.subscriptionOverPlanLimitTitle
+                        : l10n.subscriptionNeedMoreRoomTitle,
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
@@ -342,10 +352,9 @@ class _UpsellCard extends StatelessWidget {
             Gaps.h8,
             Text(
               overCap
-                  ? "You're over your ${subscription.tier.label} limit. Lock "
-                      'unused houses or rooms below to fit your plan, or '
-                      'upgrade for more.'
-                  : 'Upgrade for more boarding houses and rooms as you grow.',
+                  ? l10n.subscriptionOverLimitBody(
+                      subscription.tier.label(l10n))
+                  : l10n.subscriptionUpgradeUpsellBody,
               style: theme.textTheme.bodyMedium!
                   .copyWith(color: colors.textSecondary),
             ),
@@ -353,7 +362,7 @@ class _UpsellCard extends StatelessWidget {
               Gaps.h16,
               FilledButton(
                 onPressed: () => _openPricing(context),
-                child: const Text('See plans & pricing'),
+                child: Text(l10n.subscriptionSeePlansPricing),
               ),
             ] else if (subscription.upgradeOptions.isNotEmpty) ...[
               Gaps.h16,
@@ -362,7 +371,7 @@ class _UpsellCard extends StatelessWidget {
                   '/o/dashboard/upgrade',
                   extra: subscription,
                 ),
-                child: const Text('Request upgrade'),
+                child: Text(l10n.subscriptionRequestUpgradeAction),
               ),
             ],
           ],
@@ -386,7 +395,7 @@ class _UpsellCard extends StatelessWidget {
     }
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the link')),
+        SnackBar(content: Text(context.l10n.profileCouldNotOpenLink)),
       );
     }
   }
@@ -404,7 +413,7 @@ class _UsageHeaderRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: _MeterRow(
-        label: 'Active houses',
+        label: context.l10n.dashboardActiveHousesLabel,
         used: subscription.usage.activeHouses,
         cap: cap,
       ),
@@ -437,7 +446,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(apiErrorMessage(e))),
+          SnackBar(content: Text(apiErrorMessage(e, context.l10n))),
         );
       }
     } finally {
@@ -447,6 +456,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     final house = widget.house;
     final repo = ref.read(subscriptionRepositoryProvider);
@@ -476,7 +486,9 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
                         style: Theme.of(context).textTheme.titleSmall),
                   ),
                   if (house.locked)
-                    StatusBadge(label: 'Locked', color: colors.textSecondary),
+                    StatusBadge(
+                        label: l10n.dashboardLockedBadge,
+                        color: colors.textSecondary),
                   _LockToggle(
                     locked: house.locked,
                     occupied: house.occupied,
@@ -490,7 +502,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
           ),
           Gaps.h4,
           _MeterRow(
-            label: 'Rooms',
+            label: l10n.dashboardRoomsLabel,
             used: house.activeRooms,
             cap: widget.caps.roomCap,
           ),
@@ -501,12 +513,13 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('Room ${room.name}',
+                      child: Text(l10n.dashboardRoomName(room.name),
                           style: Theme.of(context).textTheme.bodyMedium),
                     ),
                     if (room.locked)
                       StatusBadge(
-                          label: 'Locked', color: colors.textSecondary),
+                          label: l10n.dashboardLockedBadge,
+                          color: colors.textSecondary),
                     // A room under a locked house is governed by the house lock.
                     _LockToggle(
                       locked: room.locked,
@@ -546,12 +559,13 @@ class _LockToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     // Occupied units can't be locked; an unlocked-but-occupied unit shows why.
     if (!locked && occupied) {
       return Padding(
         padding: const EdgeInsets.only(left: 8),
-        child: Text('Occupied',
+        child: Text(l10n.dashboardOccupiedLabel,
             style: Theme.of(context)
                 .textTheme
                 .labelSmall!
@@ -561,7 +575,7 @@ class _LockToggle extends StatelessWidget {
     final enabled = !busy && !disabled;
     return IconButton(
       visualDensity: VisualDensity.compact,
-      tooltip: locked ? 'Unlock' : 'Lock',
+      tooltip: locked ? l10n.dashboardUnlockTooltip : l10n.dashboardLockTooltip,
       icon: Icon(
         locked ? Icons.lock_open_outlined : Icons.lock_outline,
         size: 20,
@@ -582,6 +596,7 @@ class _MeterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final over = cap != null && used > cap!;
@@ -596,7 +611,9 @@ class _MeterRow extends StatelessWidget {
                       .copyWith(color: colors.textSecondary)),
             ),
             Text(
-              cap == null ? '$used · Unlimited' : '$used / $cap',
+              cap == null
+                  ? l10n.dashboardUsedUnlimited(used)
+                  : l10n.dashboardUsedOfCap(used, cap!),
               style: theme.textTheme.bodyMedium!.copyWith(
                 color: over ? colors.warning : colors.textPrimary,
                 fontWeight: FontWeight.w600,

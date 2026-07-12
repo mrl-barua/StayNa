@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -20,14 +21,15 @@ class OwnerCatalogScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(ownerCatalogProvider(houseId));
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Catalog')),
+      appBar: AppBar(title: Text(l10n.catalogTitle)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(
           '/o/rooms/house/$houseId/catalog/new',
         ),
         icon: const Icon(Icons.add),
-        label: const Text('Add item'),
+        label: Text(l10n.catalogAddItem),
       ),
       body: catalog.when(
         loading: () => const SkeletonList(rows: 4),
@@ -39,11 +41,10 @@ class OwnerCatalogScreen extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () =>
                     ref.refresh(ownerCatalogProvider(houseId).future),
-                child: const EmptyStateView(
+                child: EmptyStateView(
                   icon: Icons.menu_book_outlined,
-                  title: 'No items yet',
-                  message:
-                      'Add water, food, or load that tenants can order.',
+                  title: l10n.catalogOwnerEmptyTitle,
+                  message: l10n.catalogOwnerEmptyBody,
                 ),
               )
             : RefreshIndicator(
@@ -68,25 +69,23 @@ class _CatalogTile extends ConsumerWidget {
   final CatalogItem item;
 
   Future<void> _archive(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Archive item?'),
-        content: Text(
-          '"${item.name}" will be hidden from tenants. '
-          'Existing orders keep their record.',
-        ),
+        title: Text(l10n.catalogArchiveConfirmTitle),
+        content: Text(l10n.catalogArchiveConfirmBody(item.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(
               foregroundColor: ctx.colors.danger,
             ),
-            child: const Text('Archive'),
+            child: Text(l10n.catalogArchiveAction),
           ),
         ],
       ),
@@ -123,6 +122,7 @@ class _CatalogTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final onPromo = item.hasActivePromo;
     return ListTile(
       title: Row(
@@ -132,7 +132,9 @@ class _CatalogTile extends ConsumerWidget {
           if (item.promoPrice != null) ...[
             const SizedBox(width: 8),
             StatusBadge(
-              label: onPromo ? 'Promo' : 'Promo scheduled',
+              label: onPromo
+                  ? l10n.catalogPromoBadge
+                  : l10n.catalogPromoScheduledBadge,
               color: onPromo ? colors.success : colors.textSecondary,
               icon: Icons.local_offer_outlined,
             ),
@@ -142,11 +144,14 @@ class _CatalogTile extends ConsumerWidget {
       subtitle: Text(
         [
           onPromo
-              ? '${formatPeso(item.effectivePrice)} (was ${formatPeso(item.price)})'
+              ? l10n.catalogPriceWasPrice(
+                  formatPeso(item.effectivePrice), formatPeso(item.price))
               : formatPeso(item.price),
           if (item.category != null) item.category!,
           if (item.isTracked)
-            item.isOutOfStock ? 'Out of stock' : '${item.stockCount} in stock',
+            item.isOutOfStock
+                ? l10n.catalogOutOfStock
+                : l10n.catalogStockCount(item.stockCount!),
         ].join('  ·  '),
         style: TextStyle(
           color: item.isOutOfStock ? colors.danger : colors.textSecondary,
@@ -165,7 +170,7 @@ class _CatalogTile extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.archive_outlined),
-            tooltip: 'Archive',
+            tooltip: l10n.catalogArchiveAction,
             onPressed: () => _archive(context, ref),
           ),
         ],

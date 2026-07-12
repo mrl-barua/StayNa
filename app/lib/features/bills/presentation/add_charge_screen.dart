@@ -8,6 +8,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../application/bills_providers.dart';
 import '../data/bills_repository.dart';
@@ -87,8 +88,9 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Add charge')),
+      appBar: AppBar(title: Text(l10n.billsAddChargeAction)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -99,18 +101,18 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledTextField(
-                  label: 'Description',
+                  label: l10n.billsDescriptionLabel,
                   controller: _description,
-                  hint: 'Electricity — May 2026',
+                  hint: l10n.billsDescriptionHint,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
                   validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Description is required'
+                      ? l10n.billsDescriptionRequired
                       : null,
                 ),
                 const SizedBox(height: 16),
                 LabeledTextField(
-                  label: 'Amount (₱)',
+                  label: l10n.billsAmountLabel,
                   controller: _amount,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
@@ -122,7 +124,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                     final text = normalizeAmountText(v ?? '');
                     final n = double.tryParse(text);
                     if (n == null || n <= 0 || !_amountPattern.hasMatch(text)) {
-                      return 'Enter a valid amount';
+                      return l10n.billsAmountInvalid;
                     }
                     return null;
                   },
@@ -131,7 +133,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Due date',
+                    Text(l10n.billsFieldDueDate,
                         style: Theme.of(context).textTheme.labelMedium),
                     const SizedBox(height: 8),
                     InkWell(
@@ -163,7 +165,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Add charge'),
+                      : Text(l10n.billsAddChargeAction),
                 ),
               ],
             ),

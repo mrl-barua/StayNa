@@ -8,6 +8,7 @@ import '../../../core/utils/formats.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../rooms/application/rooms_providers.dart';
 import '../application/expenses_providers.dart';
 import '../data/expenses_repository.dart';
@@ -57,6 +58,7 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final provider =
         houseExpensesProvider(widget.houseId, category: _category);
     final expenses = ref.watch(provider);
@@ -70,14 +72,14 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
         false;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Expenses')),
+      appBar: AppBar(title: Text(l10n.expensesTitle)),
       floatingActionButton: archived
           ? null
           : FloatingActionButton.extended(
               onPressed: () =>
                   context.push('/o/rooms/house/${widget.houseId}/expenses/new'),
               icon: const Icon(Icons.add),
-              label: const Text('Add expense'),
+              label: Text(l10n.expensesAddButton),
             ),
       body: Column(
         children: [
@@ -99,11 +101,10 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
                     onRefresh: () => ref.refresh(provider.future),
                     child: EmptyStateView(
                       icon: Icons.receipt_outlined,
-                      title: 'No expenses yet',
+                      title: l10n.expensesEmptyTitle,
                       message: archived
-                          ? 'This house has no expenses on record.'
-                          : 'Log repairs, utilities, supplies and other '
-                                'house costs here to track them against revenue.',
+                          ? l10n.expensesEmptyArchivedMessage
+                          : l10n.expensesEmptyMessage,
                     ),
                   );
                 }
@@ -124,7 +125,7 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
                     itemBuilder: (context, index) {
                       if (index == state.items.length) {
                         return LoadMoreFooter(
-                          noun: 'expenses',
+                          noun: l10n.expensesNounPlural,
                           hasMore: state.hasMore,
                           loading: state.loadingMore,
                           failed: expenses.hasError,
@@ -158,6 +159,7 @@ class _CategoryFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Wrap(
@@ -165,13 +167,13 @@ class _CategoryFilterBar extends StatelessWidget {
         runSpacing: 8,
         children: [
           ChoiceChip(
-            label: const Text('All'),
+            label: Text(l10n.expensesAllFilterChip),
             selected: selected == null,
             onSelected: (_) => onChanged(null),
           ),
           for (final c in ExpenseCategory.values)
             ChoiceChip(
-              label: Text(c.label),
+              label: Text(c.label(l10n)),
               selected: selected == c,
               onSelected: (_) => onChanged(c),
             ),
@@ -200,25 +202,28 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
   bool _deleting = false;
 
   Future<void> _confirmDelete() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete expense?'),
+        title: Text(l10n.expensesDeleteTitle),
         content: Text(
-          'This will permanently remove this ${widget.expense.category.label.toLowerCase()} '
-          'expense of ${formatPeso(widget.expense.amount)}.',
+          l10n.expensesDeleteBody(
+            widget.expense.category.label(l10n).toLowerCase(),
+            formatPeso(widget.expense.amount),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(
               foregroundColor: dialogContext.colors.danger,
             ),
-            child: const Text('Delete'),
+            child: Text(l10n.commonDelete),
           ),
         ],
       ),
@@ -230,9 +235,10 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
     try {
       await ref.read(expensesRepositoryProvider).delete(widget.expense.id);
       ref.invalidate(houseExpensesProvider);
-      messenger.showSnackBar(const SnackBar(content: Text('Expense deleted')));
+      messenger.showSnackBar(
+          SnackBar(content: Text(l10n.expensesDeletedSnack)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
@@ -240,6 +246,7 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = context.colors;
     final expense = widget.expense;
     final hasNote = expense.note != null && expense.note!.isNotEmpty;
@@ -247,7 +254,7 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
       title: Row(
         children: [
           Chip(
-            label: Text(expense.category.label),
+            label: Text(expense.category.label(l10n)),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
@@ -273,7 +280,7 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
                 )
               : IconButton(
                   icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Delete',
+                  tooltip: l10n.commonDelete,
                   onPressed: _confirmDelete,
                 ),
       onTap: widget.archived

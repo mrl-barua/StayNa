@@ -74,14 +74,15 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
   Widget build(BuildContext context) {
     final provider = ownerBillsProvider(status: _status);
     final bills = ref.watch(provider);
+    final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('All bills')),
+      appBar: AppBar(title: Text(l10n.billsAllBillsTitle)),
       body: Column(
         children: [
           SearchField(
             controller: _search,
-            hint: 'Search by tenant name',
+            hint: l10n.billsSearchByTenantHint,
             onChanged: (value) => setState(() => _query = value),
           ),
           _StatusFilter(
@@ -106,12 +107,12 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                     child: EmptyStateView(
                       icon: Icons.receipt_long_outlined,
                       title: _status == null
-                          ? 'No bills yet'
-                          : 'No ${_status!.label.toLowerCase()} bills',
+                          ? l10n.billsEmptyTitle
+                          : l10n.billsNoStatusBills(
+                              billStatusLabel(context, _status!).toLowerCase()),
                       message: _status == null
-                          ? 'Rent and other charges across your tenancies '
-                              'appear here.'
-                          : 'Nothing matches this filter right now.',
+                          ? l10n.billsAllBillsEmptyMessage
+                          : l10n.billsFilterEmptyMessage,
                     ),
                   );
                 }
@@ -119,11 +120,11 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                 if (filtered.isEmpty) {
                   return RefreshableEmpty(
                     onRefresh: () => ref.refresh(provider.future),
-                    child: const EmptyStateView(
+                    child: EmptyStateView(
                       icon: Icons.search_off_outlined,
                       illustration: AppIllustrationKind.searchNoResults,
-                      title: 'No matches',
-                      message: 'No bills match your search.',
+                      title: l10n.searchNoMatchesTitle,
+                      message: l10n.billsSearchNoMatchesMessage,
                     ),
                   );
                 }
@@ -168,10 +169,11 @@ class _StatusFilter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(
         children: [
-          _chip(context, label: 'All', value: null),
+          _chip(context, label: context.l10n.billsStatusAll, value: null),
           for (final status in BillStatus.values) ...[
             const SizedBox(width: 8),
-            _chip(context, label: status.label, value: status),
+            _chip(context,
+                label: billStatusLabel(context, status), value: status),
           ],
         ],
       ),
@@ -221,7 +223,7 @@ class _OwnerBillRow extends StatelessWidget {
           ),
           subtitle: Text(
             '${bill.description} · ${item.roomName}, ${item.houseName}\n'
-            'Due ${formatDate(bill.dueDate)}',
+            '${context.l10n.billsDueOnDate(formatDate(bill.dueDate))}',
             style:
                 theme.textTheme.bodySmall!.copyWith(color: colors.textSecondary),
           ),

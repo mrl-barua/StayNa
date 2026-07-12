@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
@@ -70,20 +71,21 @@ class _CatalogItemFormScreenState
     final s = (v ?? '').trim();
     if (s.isEmpty) return null;
     final n = int.tryParse(s);
-    if (n == null || n < 0) return 'Enter a whole number, 0 or more';
+    if (n == null || n < 0) return context.l10n.catalogStockCountInvalid;
     return null;
   }
 
   String? _validatePromoPrice(String? v) {
+    final l10n = context.l10n;
     final s = (v ?? '').trim();
     if (s.isEmpty) return null;
-    if (!_priceRe.hasMatch(s)) return 'Enter a valid price';
+    if (!_priceRe.hasMatch(s)) return l10n.catalogInvalidPriceError;
     final promo = double.parse(s);
-    if (promo <= 0) return 'Must be greater than zero';
+    if (promo <= 0) return l10n.catalogPriceMustBePositive;
     final priceText = _price.text.trim();
     final price = _priceRe.hasMatch(priceText) ? double.parse(priceText) : null;
     if (price != null && promo >= price) {
-      return 'Must be less than the regular price';
+      return l10n.catalogPromoPriceTooHigh;
     }
     return null;
   }
@@ -177,8 +179,10 @@ class _CatalogItemFormScreenState
   @override
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'Edit item' : 'Add item')),
+      appBar: AppBar(
+          title: Text(editing ? l10n.catalogEditItemTitle : l10n.catalogAddItem)),
       body: Form(
         key: _form,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -186,13 +190,14 @@ class _CatalogItemFormScreenState
           padding: const EdgeInsets.all(16),
           children: [
             LabeledTextField(
-              label: 'Name',
+              label: l10n.fieldNameLabel,
               controller: _name,
-              hint: 'e.g. Mineral water 500ml',
+              hint: l10n.catalogNameHint,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.catalogFieldRequired
+                  : null,
             ),
             const SizedBox(height: 16),
             // Price field uses TextFormField directly to support inputFormatters
@@ -201,7 +206,7 @@ class _CatalogItemFormScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Price',
+                  l10n.catalogPriceLabel,
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 const SizedBox(height: 8),
@@ -218,9 +223,9 @@ class _CatalogItemFormScreenState
                   style: Theme.of(context).textTheme.bodyLarge,
                   validator: (v) {
                     final s = (v ?? '').trim();
-                    if (!_priceRe.hasMatch(s)) return 'Enter a valid price';
+                    if (!_priceRe.hasMatch(s)) return l10n.catalogInvalidPriceError;
                     if (double.parse(s) <= 0) {
-                      return 'Must be greater than zero';
+                      return l10n.catalogPriceMustBePositive;
                     }
                     return null;
                   },
@@ -229,18 +234,18 @@ class _CatalogItemFormScreenState
             ),
             const SizedBox(height: 16),
             LabeledTextField(
-              label: 'Category (optional)',
+              label: l10n.catalogCategoryLabel,
               controller: _category,
-              hint: 'e.g. Food, Load, Water',
+              hint: l10n.catalogCategoryHint,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 16),
             LabeledTextField(
-              label: 'Stock count (optional)',
+              label: l10n.catalogStockCountLabel,
               controller: _stockCount,
-              hint: 'e.g. 20',
-              helper: 'Leave empty for unlimited',
+              hint: l10n.catalogStockCountHint,
+              helper: l10n.catalogStockCountHelper,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
               validator: _validateStockCount,
@@ -250,15 +255,15 @@ class _CatalogItemFormScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Promo price (optional)',
+                  l10n.catalogPromoPriceLabel,
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _promoPrice,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     prefixText: '₱ ',
-                    helperText: 'Leave empty for no promo',
+                    helperText: l10n.catalogPromoPriceHelper,
                   ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -276,14 +281,14 @@ class _CatalogItemFormScreenState
             ),
             const SizedBox(height: 16),
             _PromoDateField(
-              label: 'Promo starts (optional)',
+              label: l10n.catalogPromoStartsLabel,
               date: _promoStartsAt,
               onPick: _pickPromoStartsAt,
               onClear: () => setState(() => _promoStartsAt = null),
             ),
             const SizedBox(height: 16),
             _PromoDateField(
-              label: 'Promo ends (optional)',
+              label: l10n.catalogPromoEndsLabel,
               date: _promoEndsAt,
               onPick: _pickPromoEndsAt,
               onClear: () => setState(() => _promoEndsAt = null),
@@ -291,7 +296,7 @@ class _CatalogItemFormScreenState
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _busy ? null : _save,
-              child: Text(editing ? 'Save changes' : 'Add item'),
+              child: Text(editing ? l10n.catalogSaveChanges : l10n.catalogAddItem),
             ),
           ],
         ),
@@ -318,6 +323,7 @@ class _PromoDateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -332,12 +338,12 @@ class _PromoDateField extends StatelessWidget {
                   ? const Icon(Icons.event_outlined)
                   : IconButton(
                       icon: const Icon(Icons.close),
-                      tooltip: 'Clear',
+                      tooltip: l10n.catalogClearDate,
                       onPressed: onClear,
                     ),
             ),
             child: Text(
-              date == null ? 'None' : formatDate(date!),
+              date == null ? l10n.orderNoneOption : formatDate(date!),
               style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),

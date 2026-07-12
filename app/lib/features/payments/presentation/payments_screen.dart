@@ -10,6 +10,7 @@ import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../l10n/l10n.dart';
 import '../../bills/presentation/widgets/badges.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
 import '../application/payments_providers.dart';
@@ -52,9 +53,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Payments'),
+        title: Text(l10n.tabPayments),
         actions: [NotificationBell(key: _bellKey)],
       ),
       body: ScreenTour(
@@ -62,22 +64,18 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         steps: [
           TourStep(
             targetKey: _segmentKey,
-            title: 'Pending vs. history',
-            body:
-                'Switch between proofs waiting for your review and every '
-                'payment you\'ve already decided.',
+            title: l10n.paymentsTourSegmentTitle,
+            body: l10n.paymentsTourSegmentBody,
           ),
           TourStep(
             targetKey: _searchKey,
-            title: 'Search the queue',
-            body:
-                "Find a submission by the tenant's name or the amount "
-                'they paid.',
+            title: l10n.paymentsTourSearchTitle,
+            body: l10n.paymentsTourSearchBody,
           ),
           TourStep(
             targetKey: _bellKey,
-            title: 'Get notified',
-            body: 'New payment submissions notify you here.',
+            title: l10n.paymentsTourBellTitle,
+            body: l10n.paymentsTourBellBody,
           ),
         ],
         child: Column(
@@ -86,9 +84,13 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: SegmentedButton<_Filter>(
                 key: _segmentKey,
-                segments: const [
-                  ButtonSegment(value: _Filter.pending, label: Text('Pending')),
-                  ButtonSegment(value: _Filter.history, label: Text('History')),
+                segments: [
+                  ButtonSegment(
+                      value: _Filter.pending,
+                      label: Text(l10n.paymentsStatusPending)),
+                  ButtonSegment(
+                      value: _Filter.history,
+                      label: Text(l10n.paymentsFilterHistory)),
                 ],
                 selected: {_filter},
                 onSelectionChanged: (selection) =>
@@ -130,6 +132,7 @@ class _PendingListState extends ConsumerState<_PendingList> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final payments = ref.watch(pendingPaymentsProvider);
     return payments.when(
       loading: () => const SkeletonList(),
@@ -141,13 +144,11 @@ class _PendingListState extends ConsumerState<_PendingList> {
         if (rows.isEmpty) {
           return RefreshableEmpty(
             onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
-            child: const EmptyStateView(
+            child: EmptyStateView(
               icon: Icons.payments_outlined,
               illustration: AppIllustrationKind.allCaughtUp,
-              title: 'No pending payments',
-              message:
-                  'Payment proofs submitted by tenants appear '
-                  'here for your review.',
+              title: l10n.paymentsEmptyPendingTitle,
+              message: l10n.paymentsEmptyPendingMessage,
             ),
           );
         }
@@ -157,7 +158,7 @@ class _PendingListState extends ConsumerState<_PendingList> {
             SearchField(
               key: widget.searchFieldKey,
               controller: _search,
-              hint: 'Search by tenant or amount',
+              hint: l10n.paymentsSearchHint,
               onChanged: (value) => setState(() => _query = value),
             ),
             Expanded(
@@ -165,11 +166,11 @@ class _PendingListState extends ConsumerState<_PendingList> {
                   ? RefreshableEmpty(
                       onRefresh: () =>
                           ref.refresh(pendingPaymentsProvider.future),
-                      child: const EmptyStateView(
+                      child: EmptyStateView(
                         icon: Icons.search_off_outlined,
                         illustration: AppIllustrationKind.searchNoResults,
-                        title: 'No matches',
-                        message: 'No pending payments match your search.',
+                        title: l10n.searchNoMatchesTitle,
+                        message: l10n.paymentsSearchNoMatchesMessage,
                       ),
                     )
                   : RefreshIndicator(
@@ -244,10 +245,10 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
         if (state.items.isEmpty) {
           return RefreshableEmpty(
             onRefresh: () => ref.refresh(paymentHistoryProvider.future),
-            child: const EmptyStateView(
+            child: EmptyStateView(
               icon: Icons.history,
-              title: 'No decided payments yet',
-              message: 'Accepted and rejected payments appear here.',
+              title: context.l10n.paymentsHistoryEmptyTitle,
+              message: context.l10n.paymentsHistoryEmptyMessage,
             ),
           );
         }
@@ -294,6 +295,7 @@ class _LoadMoreFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     if (loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 20),
@@ -319,7 +321,7 @@ class _LoadMoreFooter extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'Couldn\'t load more payments',
+                      l10n.commonLoadMoreFailed(l10n.nounPayments),
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall!.copyWith(color: colors.danger),
@@ -333,7 +335,8 @@ class _LoadMoreFooter extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: onLoadMore,
                 icon: Icon(failed ? Icons.refresh : Icons.expand_more),
-                label: Text(failed ? 'Retry' : 'Load more'),
+                label: Text(
+                    failed ? l10n.commonRetryShort : l10n.commonLoadMore),
               ),
             ),
           ],
@@ -344,7 +347,7 @@ class _LoadMoreFooter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       child: Center(
         child: Text(
-          'No more payments',
+          l10n.commonNoMore(l10n.nounPayments),
           style: Theme.of(
             context,
           ).textTheme.labelSmall!.copyWith(color: colors.textSecondary),
@@ -392,7 +395,7 @@ class _PaymentRow extends StatelessWidget {
           subtitle: Text(
             '${payment.billDescription} · ${payment.roomName}, '
             '${payment.houseName}\n'
-            'Submitted ${formatDate(payment.createdAt)}',
+            '${context.l10n.paymentsSubmittedOn(formatDate(payment.createdAt))}',
             style: theme.textTheme.bodySmall!.copyWith(
               color: colors.textSecondary,
             ),

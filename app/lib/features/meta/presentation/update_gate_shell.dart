@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../l10n/l10n.dart';
 import '../../branding/application/branding_providers.dart';
 import '../application/update_gate_provider.dart';
 import '../domain/update_gate.dart';
@@ -48,16 +49,15 @@ class _UpdateGateShellState extends ConsumerState<UpdateGateShell> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) return;
+      final l10n = context.l10n;
       messenger.showMaterialBanner(
         MaterialBanner(
-          content: const Text(
-            'A new version of StayNa is available.',
-          ),
+          content: Text(l10n.updateGateBannerBody),
           leading: const Icon(Icons.system_update_alt),
           actions: [
             TextButton(
               onPressed: messenger.hideCurrentMaterialBanner,
-              child: const Text('Later'),
+              child: Text(l10n.updateGateLaterAction),
             ),
             if (decision.url != null)
               TextButton(
@@ -65,7 +65,7 @@ class _UpdateGateShellState extends ConsumerState<UpdateGateShell> {
                   messenger.hideCurrentMaterialBanner();
                   _openUrl(decision.url!);
                 },
-                child: const Text('Update'),
+                child: Text(l10n.updateGateUpdateAction),
               ),
           ],
         ),
@@ -108,6 +108,7 @@ class UpdateRequiredScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -123,14 +124,13 @@ class UpdateRequiredScreen extends StatelessWidget {
                       size: 56, color: colors.accent),
                   const SizedBox(height: 24),
                   Text(
-                    'Update required',
+                    l10n.updateGateRequiredTitle,
                     textAlign: TextAlign.center,
                     style: textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'This version of StayNa is no longer supported. '
-                    'Please update to the latest version to continue.',
+                    l10n.updateGateRequiredBody,
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium!
                         .copyWith(color: colors.textSecondary),
@@ -140,11 +140,11 @@ class UpdateRequiredScreen extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: _open,
                       icon: const Icon(Icons.open_in_new),
-                      label: const Text('Get the update'),
+                      label: Text(l10n.updateGateGetUpdateAction),
                     )
                   else
                     Text(
-                      'Install the latest version from where you got the app.',
+                      l10n.updateGateInstallFallback,
                       textAlign: TextAlign.center,
                       style: textTheme.bodySmall!
                           .copyWith(color: colors.textSecondary),

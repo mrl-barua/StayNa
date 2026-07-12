@@ -81,6 +81,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final bills = ref.watch(myBillsProvider);
     // Tenancy id for the Statement of Account. The SOA screen surfaces a 403
     // gracefully when the owner isn't on Pro, so we always offer the action
@@ -89,12 +90,12 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bills'),
+        title: Text(l10n.tabBills),
         actions: [
           if (tenancyId != null) ...[
             IconButton(
               key: _statementKey,
-              tooltip: 'Statement of account',
+              tooltip: l10n.billsStatementOfAccountAction,
               icon: const Icon(Icons.description_outlined),
               onPressed: () => context.push('/statement/$tenancyId'),
             ),
@@ -110,7 +111,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     ),
                   )
                 : IconButton(
-                    tooltip: 'Download statement (PDF)',
+                    tooltip: l10n.billsDownloadStatementTooltip,
                     icon: const Icon(Icons.ios_share_outlined),
                     onPressed: () => _downloadStatement(tenancyId),
                   ),
@@ -133,11 +134,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
           if (all.isEmpty) {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myBillsProvider.future),
-              child: const EmptyStateView(
+              child: EmptyStateView(
                 icon: Icons.receipt_long_outlined,
-                title: 'No bills yet',
-                message:
-                    'Your rent bill appears here about a week before it is due.',
+                title: l10n.billsEmptyTitle,
+                message: l10n.billsEmptyMessage,
               ),
             );
           }
@@ -156,25 +156,18 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
             steps: [
               TourStep(
                 targetKey: _outstandingKey,
-                title: 'Outstanding bills',
-                body:
-                    'Bills you still owe show up here, soonest due date '
-                    'first. Tap one to see the breakdown and submit a '
-                    'payment.',
+                title: l10n.billsTourOutstandingTitle,
+                body: l10n.billsTourOutstandingBody,
               ),
               TourStep(
                 targetKey: _statementKey,
-                title: 'Statement of account',
-                body:
-                    'Tap here anytime for a full, dated statement of your '
-                    'charges and payments.',
+                title: l10n.billsStatementOfAccountAction,
+                body: l10n.billsTourStatementBody,
               ),
               TourStep(
                 targetKey: _settledKey,
-                title: 'Settled bills',
-                body:
-                    "Bills you've fully paid move down here — open one to "
-                    'share a PDF receipt for any accepted payment.',
+                title: l10n.billsTourSettledTitle,
+                body: l10n.billsTourSettledBody,
               ),
             ],
             child: RefreshIndicator(
@@ -183,11 +176,14 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                 controller: _controller,
                 children: [
                   if (outstanding.isNotEmpty) ...[
-                    SectionHeader(key: _outstandingKey, title: 'Outstanding'),
+                    SectionHeader(
+                        key: _outstandingKey,
+                        title: l10n.billsSectionOutstanding),
                     for (final bill in outstanding) _BillRow(bill: bill),
                   ],
                   if (settled.isNotEmpty) ...[
-                    SectionHeader(key: _settledKey, title: 'Settled'),
+                    SectionHeader(
+                        key: _settledKey, title: l10n.billsSectionSettled),
                     for (final bill in settled) _BillRow(bill: bill),
                   ],
                   LoadMoreFooter(
@@ -235,7 +231,10 @@ class _BillRow extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           subtitle: Text(
-            '${formatPeso(bill.amount)} · due ${formatDate(bill.dueDate)}',
+            context.l10n.billsAmountDue(
+              formatPeso(bill.amount),
+              formatDate(bill.dueDate),
+            ),
             style: Theme.of(
               context,
             ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),

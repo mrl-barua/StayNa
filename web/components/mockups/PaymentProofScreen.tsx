@@ -6,7 +6,7 @@ export function PaymentProofScreen() {
     <div className="flex h-[560px] flex-col bg-surface">
       <StatusBar />
       <div className="px-5 pb-2 pt-2">
-        <h3 className="font-serif text-xl font-semibold text-ink">Payment review</h3>
+        <h3 className="text-xl font-semibold text-ink">Payment review</h3>
         <p className="mt-1 text-xs text-ink-faint">J. Dela Cruz · Rent — June</p>
       </div>
 

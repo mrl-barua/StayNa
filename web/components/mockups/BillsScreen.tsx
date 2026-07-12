@@ -16,7 +16,7 @@ export function BillsScreen() {
         <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
           Sunrise Boarding House
         </p>
-        <h3 className="mt-0.5 font-serif text-2xl font-semibold text-ink">Bills</h3>
+        <h3 className="mt-0.5 text-2xl font-semibold text-ink">Bills</h3>
       </div>
       <div className="flex-1 overflow-hidden">
         <ul className="divide-y divide-line">

@@ -17,7 +17,7 @@ export function SoaScreen() {
       <StatusBar />
       <div className="px-5 pb-3 pt-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-serif text-xl font-semibold leading-tight text-ink">
+          <h3 className="text-xl font-semibold leading-tight text-ink">
             Statement of Account
           </h3>
           <Badge tone="accent">Pro</Badge>

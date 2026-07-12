@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  OrderStatus,
   PaymentStatus,
   Prisma,
   Role,
@@ -13,16 +14,20 @@ import {
   UpgradeRequestStatus,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { withDerivedStatus } from '../bills/bill-status';
 import { manilaToday } from '../bills/manila-date';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { clampPageSize, toCursorPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatementsService } from '../statements/statements.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { isOverCap, tierCaps } from '../subscription/tier-config';
 import { tierRank } from '../subscription/tier-sizing';
 import {
   CreateAdminDto,
   CreateOwnerDto,
   ListAuditLogsQueryDto,
+  ListOwnerOrdersQueryDto,
   ListOwnersQueryDto,
   ListWaitlistQueryDto,
   OwnerSortField,
@@ -80,6 +85,11 @@ export const AuditAction = {
   DEACTIVATE_ADMIN: 'DEACTIVATE_ADMIN',
   ACTIVATE_ADMIN: 'ACTIVATE_ADMIN',
   RESET_ADMIN_PASSWORD: 'RESET_ADMIN_PASSWORD',
+  LOCK_OVER_CAP: 'LOCK_OVER_CAP',
+  LOCK_HOUSE: 'LOCK_HOUSE',
+  UNLOCK_HOUSE: 'UNLOCK_HOUSE',
+  LOCK_ROOM: 'LOCK_ROOM',
+  UNLOCK_ROOM: 'UNLOCK_ROOM',
 } as const;
 
 /**
@@ -812,6 +822,267 @@ export class AdminService {
       })),
       paymentsSummary,
     };
+  }
+
+  /**
+   * Read-only ordering visibility for support (IMPROVEMENTS §6): one owner's
+   * orders across ALL of their houses, newest first and cursor-paginated
+   * (same `{ items, nextCursor }` envelope as the ordering module's own
+   * lists), optionally filtered to one OrderStatus. Each row carries what
+   * support needs at a glance — tenant/house/room, line items, order total,
+   * the linked bill's id + derived status (VOIDED overrides the
+   * UNPAID/PARTIAL/PAID/OVERDUE the bill would otherwise carry, reusing the
+   * same `withDerivedStatus` the bills module itself uses), and — for
+   * REFUNDED orders — `refundDue`, the accepted-payments total on the linked
+   * bill, matching how OrdersService.refund() computes it. Status counts are
+   * folded into the response (one groupBy, unfiltered by the status query
+   * param) so the console can render chips/totals without paging everything.
+   * No mutations, no audit rows — this is a read.
+   */
+  async listOwnerOrders(ownerId: string, query: ListOwnerOrdersQueryDto = {}) {
+    await this.requireOwner(ownerId);
+    const limit = clampPageSize(query.limit);
+    const where: Prisma.OrderWhereInput = {
+      tenancy: { room: { house: { ownerId } } },
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const [rows, groups] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        // Over-fetch one row to detect whether a further page exists.
+        take: limit + 1,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        include: {
+          lines: true,
+          tenancy: {
+            select: {
+              tenantName: true,
+              graceDays: true,
+              room: {
+                select: { name: true, house: { select: { name: true } } },
+              },
+            },
+          },
+          bill: {
+            select: {
+              id: true,
+              amount: true,
+              dueDate: true,
+              voidedAt: true,
+              payments: {
+                where: { status: PaymentStatus.ACCEPTED },
+                select: { amount: true, status: true },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.order.groupBy({
+        by: ['status'],
+        where: { tenancy: { room: { house: { ownerId } } } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const { items, nextCursor } = toCursorPage(rows, limit);
+    const today = manilaToday();
+    const counts = Object.fromEntries(
+      Object.values(OrderStatus).map((s) => [
+        s,
+        groups.find((g) => g.status === s)?._count._all ?? 0,
+      ]),
+    ) as Record<OrderStatus, number>;
+
+    return {
+      items: items.map((order) => {
+        const total = sum(order.lines.map((l) => l.lineTotal));
+        const bill = order.bill
+          ? {
+              id: order.bill.id,
+              status: order.bill.voidedAt
+                ? ('VOIDED' as const)
+                : withDerivedStatus(order.bill, today, order.tenancy.graceDays)
+                    .status,
+            }
+          : null;
+        const refundDue =
+          order.status === OrderStatus.REFUNDED
+            ? sum((order.bill?.payments ?? []).map((p) => p.amount)).toFixed(2)
+            : null;
+        return {
+          id: order.id,
+          createdAt: order.createdAt,
+          status: order.status,
+          requestedSlot: order.requestedSlot,
+          tenantName: order.tenancy.tenantName,
+          houseName: order.tenancy.room.house.name,
+          roomName: order.tenancy.room.name,
+          lines: order.lines.map((l) => ({
+            name: l.nameSnapshot,
+            quantity: l.quantity,
+            unitPrice: l.unitPriceSnapshot.toFixed(2),
+            lineTotal: l.lineTotal.toFixed(2),
+          })),
+          total: total.toFixed(2),
+          bill,
+          refundDue,
+        };
+      }),
+      nextCursor,
+      counts: {
+        ...counts,
+        total: groups.reduce((n, g) => n + g._count._all, 0),
+      },
+    };
+  }
+
+  /**
+   * Bulk "lock all over-cap": runs the vacant-only over-cap lock for this
+   * owner at their CURRENT tier — the same logic the auto-downgrade cron and
+   * setSubscription's downgrade path use (SubscriptionService.autoLockOverCap),
+   * so nothing is duplicated here. Idempotent-friendly: nothing over cap
+   * returns a zero-counts summary, not an error.
+   */
+  async lockOverCap(ownerId: string, actorId: string) {
+    await this.requireOwner(ownerId);
+    const summary = await this.subscription.autoLockOverCap(ownerId);
+    await this.recordAudit(
+      actorId,
+      AuditAction.LOCK_OVER_CAP,
+      'User',
+      ownerId,
+      summary,
+    );
+    return summary;
+  }
+
+  /**
+   * Owner's houses/rooms with lock state + occupancy, plus tier-cap context,
+   * for the admin lock-management view. Bounded queries: relation counts via
+   * Prisma's filtered `_count`, not whole tenancy tables loaded into memory.
+   */
+  async getOwnerLocks(ownerId: string) {
+    const owner = await this.requireOwner(ownerId);
+    const caps = tierCaps(owner.tier);
+
+    const houses = await this.prisma.boardingHouse.findMany({
+      where: { ownerId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        lockedAt: true,
+        _count: { select: { rooms: { where: { archivedAt: null } } } },
+        rooms: {
+          where: { archivedAt: null },
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            lockedAt: true,
+            _count: {
+              select: {
+                tenancies: {
+                  where: {
+                    status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const houseRows = houses.map((h) => {
+      const rooms = h.rooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        houseId: h.id,
+        locked: r.lockedAt !== null,
+        occupied: r._count.tenancies > 0,
+      }));
+      const activeRoomCount = rooms.filter((r) => !r.locked).length;
+      return {
+        house: {
+          id: h.id,
+          name: h.name,
+          locked: h.lockedAt !== null,
+          roomCount: h._count.rooms,
+          activeRoomCount,
+          occupied: rooms.some((r) => r.occupied),
+          overCapRooms:
+            h.lockedAt === null && isOverCap(activeRoomCount, caps.roomCap),
+        },
+        rooms,
+      };
+    });
+
+    const activeHouses = houseRows.filter((h) => !h.house.locked).length;
+    const overCapHouses = isOverCap(activeHouses, caps.houseCap);
+    const overCap = overCapHouses || houseRows.some((h) => h.house.overCapRooms);
+
+    return {
+      tier: owner.tier,
+      caps,
+      usage: { activeHouses, totalHouses: houses.length },
+      overCap,
+      overCapHouses,
+      houses: houseRows.map((h) => h.house),
+      rooms: houseRows.flatMap((h) => h.rooms),
+    };
+  }
+
+  /**
+   * Admin explicit lock of one house. Delegates the vacant-only guard to
+   * SubscriptionService (shared with the owner self-service path); this
+   * layer only adds the audit row.
+   */
+  async lockHouse(houseId: string, actorId: string) {
+    const house = await this.subscription.adminLockHouse(houseId);
+    await this.recordAudit(
+      actorId,
+      AuditAction.LOCK_HOUSE,
+      'BoardingHouse',
+      houseId,
+      { ownerId: house.ownerId },
+    );
+    return house;
+  }
+
+  /** Admin explicit unlock of one house (cap-gated, see SubscriptionService). */
+  async unlockHouse(houseId: string, actorId: string) {
+    const house = await this.subscription.adminUnlockHouse(houseId);
+    await this.recordAudit(
+      actorId,
+      AuditAction.UNLOCK_HOUSE,
+      'BoardingHouse',
+      houseId,
+      { ownerId: house.ownerId },
+    );
+    return house;
+  }
+
+  /** Admin explicit lock of one room (vacant-only, see SubscriptionService). */
+  async lockRoom(roomId: string, actorId: string) {
+    const room = await this.subscription.adminLockRoom(roomId);
+    await this.recordAudit(actorId, AuditAction.LOCK_ROOM, 'Room', roomId, {
+      ownerId: room.ownerId,
+      houseId: room.houseId,
+    });
+    return room;
+  }
+
+  /** Admin explicit unlock of one room (cap-gated, see SubscriptionService). */
+  async unlockRoom(roomId: string, actorId: string) {
+    const room = await this.subscription.adminUnlockRoom(roomId);
+    await this.recordAudit(actorId, AuditAction.UNLOCK_ROOM, 'Room', roomId, {
+      ownerId: room.ownerId,
+      houseId: room.houseId,
+    });
+    return room;
   }
 
   /**

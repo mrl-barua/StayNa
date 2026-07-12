@@ -182,6 +182,105 @@ export type AuditLog = {
   actor?: { id: string; name: string | null; email: string | null } | null;
 };
 
+/** Result of a bulk "lock all over-cap" run (GET/POST return the same shape). */
+export type LockOverCapSummary = {
+  lockedHouseIds: string[];
+  lockedRoomIds: string[];
+  skippedOccupiedHouseIds: string[];
+  skippedOccupiedRoomIds: string[];
+  stillOverCap: boolean;
+};
+
+/** One house row on the admin lock-management view. */
+export type LockHouseRow = {
+  id: string;
+  name: string;
+  locked: boolean;
+  roomCount: number;
+  activeRoomCount: number;
+  occupied: boolean;
+  /** This house's active room count exceeds the tier's per-house room cap. */
+  overCapRooms: boolean;
+};
+
+/** One room row on the admin lock-management view. */
+export type LockRoomRow = {
+  id: string;
+  name: string;
+  houseId: string;
+  locked: boolean;
+  occupied: boolean;
+};
+
+/** GET /admin/owners/:id/locks — lock state + occupancy + tier-cap context. */
+export type OwnerLocks = {
+  tier: Tier;
+  caps: { houseCap: number | null; roomCap: number | null };
+  usage: { activeHouses: number; totalHouses: number };
+  overCap: boolean;
+  overCapHouses: boolean;
+  houses: LockHouseRow[];
+  rooms: LockRoomRow[];
+};
+
+/** Ordering: tenant order lifecycle (mirrors backend `OrderStatus`). */
+export type OrderStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "FULFILLED"
+  | "DECLINED"
+  | "CANCELLED"
+  | "REFUNDED";
+
+/** Ordering: tenant-requested delivery window (mirrors backend `OrderSlot`). */
+export type OrderSlot = "MORNING" | "AFTERNOON" | "EVENING";
+
+/** Derived bill status; VOIDED overrides the ledger-derived status. */
+export type AdminOrderBillStatus =
+  | "UNPAID"
+  | "PARTIAL"
+  | "PAID"
+  | "OVERDUE"
+  | "VOIDED";
+
+export type AdminOrderLine = {
+  name: string;
+  quantity: number;
+  /** Decimal serialised as a fixed 2-dp string. */
+  unitPrice: string;
+  lineTotal: string;
+};
+
+/**
+ * One row from GET /admin/owners/:id/orders — a read-only support/oversight
+ * view of one tenant order across an owner's houses.
+ */
+export type AdminOrder = {
+  id: string;
+  createdAt: string;
+  status: OrderStatus;
+  requestedSlot: OrderSlot | null;
+  tenantName: string;
+  houseName: string;
+  roomName: string;
+  lines: AdminOrderLine[];
+  /** Decimal serialised as a fixed 2-dp string. */
+  total: string;
+  bill: { id: string; status: AdminOrderBillStatus } | null;
+  /** Only set for REFUNDED orders: accepted-payments total on the linked bill. */
+  refundDue: string | null;
+};
+
+/** Status counts across ALL of the owner's orders (ignores the status filter). */
+export type AdminOrderCounts = Record<OrderStatus, number> & { total: number };
+
+/** GET /admin/owners/:id/orders — cursor-paginated envelope + status counts. */
+export type AdminOrdersPage = {
+  items: AdminOrder[];
+  nextCursor: string | null;
+  counts: AdminOrderCounts;
+};
+
 /** Statement of account (mirrors the backend StatementData shape). */
 export type Statement = {
   house: { name: string; address: string };

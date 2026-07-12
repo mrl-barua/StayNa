@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Tier } from '@prisma/client';
+import { OrderStatus, Tier } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -14,6 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { CursorPageQueryDto } from '../../common/pagination';
 
 /** Owners-list `status` filter: maps to `User.active` (ACTIVE ⇔ true). */
 export enum OwnerStatusFilter {
@@ -258,4 +259,16 @@ export class ListAuditLogsQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+}
+
+/**
+ * Support-facing ordering visibility for one owner (read-only): optional
+ * OrderStatus filter (validated against the real enum, including REFUNDED)
+ * on top of the shared cursor-page params (limit/cursor).
+ */
+export class ListOwnerOrdersQueryDto extends CursorPageQueryDto {
+  @ApiPropertyOptional({ enum: OrderStatus })
+  @IsOptional()
+  @IsEnum(OrderStatus)
+  status?: OrderStatus;
 }

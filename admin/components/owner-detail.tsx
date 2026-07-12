@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CredentialDialog } from "@/components/credential-dialog";
+import { LocksSection } from "@/components/locks-section";
+import { OrdersSection } from "@/components/orders-section";
 import { OwnerActions } from "@/components/owner-actions";
 import { TenancySoaDialog } from "@/components/tenancy-soa-dialog";
 import { cn, formatDate, formatPeso } from "@/lib/utils";
@@ -96,10 +98,12 @@ export function OwnerDetailView({ ownerId }: { ownerId: string }) {
             onChanged={() => void load()}
           />
           <PaymentsSummaryCards summary={detail.paymentsSummary} />
+          <LocksSection ownerId={ownerId} />
           <HousesSection
             houses={detail.houses}
             onViewSoa={(id, name) => setSoa({ id, name })}
           />
+          <OrdersSection ownerId={ownerId} />
         </>
       )}
 

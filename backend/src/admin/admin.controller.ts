@@ -13,7 +13,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Role, UpgradeRequestStatus } from '@prisma/client';
+import { OrderStatus, Role, UpgradeRequestStatus } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -22,6 +22,7 @@ import {
   CreateAdminDto,
   CreateOwnerDto,
   ListAuditLogsQueryDto,
+  ListOwnerOrdersQueryDto,
   ListOwnersQueryDto,
   ListWaitlistQueryDto,
   LookupInviteCodeQueryDto,
@@ -214,6 +215,65 @@ export class AdminController {
   @ApiOperation({ summary: 'Void an unused invite code (expires it now)' })
   voidInviteCode(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.admin.voidInviteCode(id, user.id);
+  }
+
+  @Get('owners/:id/locks')
+  @ApiOperation({
+    summary:
+      "An owner's houses/rooms lock state + occupancy, plus tier-cap context",
+  })
+  ownerLocks(@Param('id') id: string) {
+    return this.admin.getOwnerLocks(id);
+  }
+
+  @Post('owners/:id/lock-over-cap')
+  @ApiOperation({
+    summary:
+      "Lock all vacant over-cap houses/rooms for this owner at their current tier",
+  })
+  lockOverCap(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.lockOverCap(id, user.id);
+  }
+
+  @Post('houses/:id/lock')
+  @ApiOperation({ summary: 'Lock a vacant house (admin)' })
+  lockHouse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.lockHouse(id, user.id);
+  }
+
+  @Post('houses/:id/unlock')
+  @ApiOperation({ summary: 'Unlock a house (admin, cap-gated)' })
+  unlockHouse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.unlockHouse(id, user.id);
+  }
+
+  @Post('rooms/:id/lock')
+  @ApiOperation({ summary: 'Lock a vacant room (admin)' })
+  lockRoom(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.lockRoom(id, user.id);
+  }
+
+  @Post('rooms/:id/unlock')
+  @ApiOperation({
+    summary: 'Unlock a room (admin, cap-gated, house must be unlocked)',
+  })
+  unlockRoom(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.admin.unlockRoom(id, user.id);
+  }
+
+  @Get('owners/:id/orders')
+  @ApiQuery({ name: 'status', required: false, enum: OrderStatus })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiOperation({
+    summary:
+      "Read-only ordering visibility: an owner's orders across all houses, cursor-paginated with status counts (support/oversight)",
+  })
+  ownerOrders(
+    @Param('id') id: string,
+    @Query() query: ListOwnerOrdersQueryDto,
+  ) {
+    return this.admin.listOwnerOrders(id, query);
   }
 
   @Get('waitlist')

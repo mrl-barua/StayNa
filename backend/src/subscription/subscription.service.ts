@@ -510,14 +510,18 @@ export class SubscriptionService {
   /**
    * Locks vacant units back within the owner's *current* tier caps — called
    * right after a downgrade (auto, at period end, or an admin's manual
-   * setSubscription) so a lapsed/lowered plan doesn't silently leave the
-   * owner miles over cap. Keeps the oldest houses/rooms active and locks the
-   * newest ones beyond the cap; an occupied unit is never auto-locked (the
-   * owner resolves those manually), so `stillOverCap` can stay true.
+   * setSubscription/lock-over-cap action) so a lapsed/lowered plan doesn't
+   * silently leave the owner miles over cap. Keeps the oldest houses/rooms
+   * active and locks the newest ones beyond the cap; an occupied unit is
+   * never auto-locked (the owner/admin resolves those manually) — it's
+   * reported in `skippedOccupiedHouseIds`/`skippedOccupiedRoomIds` instead,
+   * and `stillOverCap` can stay true.
    */
   async autoLockOverCap(ownerId: string): Promise<{
     lockedHouseIds: string[];
     lockedRoomIds: string[];
+    skippedOccupiedHouseIds: string[];
+    skippedOccupiedRoomIds: string[];
     stillOverCap: boolean;
   }> {
     const tier = await this.ownerTier(ownerId);
@@ -525,6 +529,8 @@ export class SubscriptionService {
 
     const lockedHouseIds: string[] = [];
     const lockedRoomIds: string[] = [];
+    const skippedOccupiedHouseIds: string[] = [];
+    const skippedOccupiedRoomIds: string[] = [];
 
     if (houseCap !== null) {
       const houses = await this.prisma.boardingHouse.findMany({
@@ -549,7 +555,10 @@ export class SubscriptionService {
       // Keep the oldest `houseCap` houses; among the newer overflow, lock the
       // vacant ones (an occupied house is skipped, left over cap).
       for (const house of houses.slice(houseCap)) {
-        if (house.rooms.length > 0) continue;
+        if (house.rooms.length > 0) {
+          skippedOccupiedHouseIds.push(house.id);
+          continue;
+        }
         await this.prisma.boardingHouse.update({
           where: { id: house.id },
           data: { lockedAt: new Date() },
@@ -582,7 +591,10 @@ export class SubscriptionService {
           },
         });
         for (const room of rooms.slice(roomCap)) {
-          if (room.tenancies.length > 0) continue;
+          if (room.tenancies.length > 0) {
+            skippedOccupiedRoomIds.push(room.id);
+            continue;
+          }
           await this.prisma.room.update({
             where: { id: room.id },
             data: { lockedAt: new Date() },
@@ -593,7 +605,167 @@ export class SubscriptionService {
     }
 
     const snapshot = await this.getOwnerSubscription(ownerId);
-    return { lockedHouseIds, lockedRoomIds, stillOverCap: snapshot.overCap };
+    return {
+      lockedHouseIds,
+      lockedRoomIds,
+      skippedOccupiedHouseIds,
+      skippedOccupiedRoomIds,
+      stillOverCap: snapshot.overCap,
+    };
+  }
+
+  /**
+   * Admin: lock a house by id — no owner-scoping (admin acts across every
+   * owner). Same vacant-only guard as the owner self-service `lockHouse`
+   * (an occupied house cannot be locked, 409), plus an explicit
+   * already-locked guard: admin actions surface "already locked" as a
+   * conflict rather than silently re-stamping the timestamp the way the
+   * owner path does.
+   */
+  async adminLockHouse(houseId: string) {
+    const house = await this.prisma.boardingHouse.findUnique({
+      where: { id: houseId },
+      select: {
+        id: true,
+        name: true,
+        ownerId: true,
+        lockedAt: true,
+        rooms: {
+          where: {
+            archivedAt: null,
+            tenancies: {
+              some: {
+                status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+              },
+            },
+          },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!house) throw new NotFoundException('Boarding house not found.');
+    if (house.lockedAt !== null) {
+      throw new ConflictException('This boarding house is already locked.');
+    }
+    if (house.rooms.length > 0) {
+      throw new ConflictException(
+        'This house has active tenants. Move them out first, or lock a different unit.',
+      );
+    }
+    return this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: new Date() },
+      select: { id: true, name: true, ownerId: true, lockedAt: true },
+    });
+  }
+
+  /**
+   * Admin: unlock a house by id. Cap-gated like the owner path — unlocking
+   * must not push the owner's active-house count over their current tier's
+   * cap; an already-unlocked house is a 409, not a silent no-op.
+   */
+  async adminUnlockHouse(houseId: string) {
+    const house = await this.prisma.boardingHouse.findUnique({
+      where: { id: houseId },
+      select: { id: true, name: true, ownerId: true, lockedAt: true },
+    });
+    if (!house) throw new NotFoundException('Boarding house not found.');
+    if (house.lockedAt === null) {
+      throw new ConflictException('This boarding house is already unlocked.');
+    }
+    const tier = await this.ownerTier(house.ownerId);
+    const activeHouses = await this.prisma.boardingHouse.count({
+      where: { ownerId: house.ownerId, lockedAt: null },
+    });
+    if (!canAddWithinCap(activeHouses, tierCaps(tier).houseCap)) {
+      throw new ForbiddenException(
+        "Unlocking this house would exceed the owner's plan limit. Lock another house, or raise their tier first.",
+      );
+    }
+    return this.prisma.boardingHouse.update({
+      where: { id: houseId },
+      data: { lockedAt: null },
+      select: { id: true, name: true, ownerId: true, lockedAt: true },
+    });
+  }
+
+  /** Admin: lock a room by id. Vacant-only, same rationale as adminLockHouse. */
+  async adminLockRoom(roomId: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        name: true,
+        houseId: true,
+        lockedAt: true,
+        house: { select: { ownerId: true } },
+        tenancies: {
+          where: {
+            status: { in: [TenancyStatus.ACTIVE, TenancyStatus.INVITED] },
+          },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!room) throw new NotFoundException('Room not found.');
+    if (room.lockedAt !== null) {
+      throw new ConflictException('This room is already locked.');
+    }
+    if (room.tenancies.length > 0) {
+      throw new ConflictException(
+        'This room has an active tenant. Move them out first, or lock a different unit.',
+      );
+    }
+    const updated = await this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: new Date() },
+      select: { id: true, name: true, houseId: true, lockedAt: true },
+    });
+    return { ...updated, ownerId: room.house.ownerId };
+  }
+
+  /**
+   * Admin: unlock a room by id. Blocked while its parent house is locked
+   * (unlock the house first, same as the owner path), then cap-gated by the
+   * per-house room cap; an already-unlocked room is a 409.
+   */
+  async adminUnlockRoom(roomId: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        name: true,
+        houseId: true,
+        lockedAt: true,
+        house: { select: { ownerId: true, lockedAt: true } },
+      },
+    });
+    if (!room) throw new NotFoundException('Room not found.');
+    if (room.lockedAt === null) {
+      throw new ConflictException('This room is already unlocked.');
+    }
+    if (room.house.lockedAt !== null) {
+      throw new ForbiddenException(
+        "This room's house is locked. Unlock the house first.",
+      );
+    }
+    const tier = await this.ownerTier(room.house.ownerId);
+    const activeRooms = await this.prisma.room.count({
+      where: { houseId: room.houseId, archivedAt: null, lockedAt: null },
+    });
+    if (!canAddWithinCap(activeRooms, tierCaps(tier).roomCap)) {
+      throw new ForbiddenException(
+        "Unlocking this room would exceed the owner's plan limit for this house. Lock another room, or raise their tier first.",
+      );
+    }
+    const updated = await this.prisma.room.update({
+      where: { id: roomId },
+      data: { lockedAt: null },
+      select: { id: true, name: true, houseId: true, lockedAt: true },
+    });
+    return { ...updated, ownerId: room.house.ownerId };
   }
 
   /**

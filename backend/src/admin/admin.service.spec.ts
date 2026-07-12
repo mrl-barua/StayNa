@@ -44,6 +44,7 @@ async function buildService(
     tenancy?: object;
     bill?: object;
     inviteCode?: object;
+    $queryRaw?: unknown;
     $transaction?: unknown;
   },
   subscriptionMock?: object,

@@ -1,6 +1,7 @@
 import 'package:boarding_house/features/bills/data/bills_repository.dart';
 import 'package:boarding_house/features/bills/domain/models.dart';
 import 'package:boarding_house/features/bills/presentation/bill_detail_screen.dart';
+import 'package:boarding_house/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,8 @@ Widget _wrap(FakeBillsRepository fake, {required bool canVoid}) {
     overrides: [billsRepositoryProvider.overrideWithValue(fake)],
     child: MaterialApp.router(
       theme: testLightTheme(),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
     ),
   );

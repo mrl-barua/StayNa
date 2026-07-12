@@ -1,6 +1,7 @@
 import 'package:boarding_house/features/rooms/data/rooms_repository.dart';
 import 'package:boarding_house/features/rooms/domain/models.dart';
 import 'package:boarding_house/features/rooms/presentation/tenant_form_screen.dart';
+import 'package:boarding_house/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,15 +47,18 @@ Widget _wrap(FakeAdapter adapter, Tenancy existing) {
     ],
     child: MaterialApp.router(
       theme: testLightTheme(),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
     ),
   );
 }
 
 void main() {
-  // Edit-mode field order: name (0), rent (1), due day (2), deposit (3),
-  // advance (4). The move-in picker only exists in create mode.
-  final depositField = find.byType(TextFormField).at(3);
+  // Edit-mode field order: name (0), rent (1), due day (2), grace period (3),
+  // accepted methods (4), late rules (5), deposit (6), advance (7). The
+  // move-in picker only exists in create mode (and isn't a TextFormField).
+  final depositField = find.byType(TextFormField).at(6);
   final rentField = find.byType(TextFormField).at(1);
 
   testWidgets('clearing a previously held deposit PATCHes an explicit 0',

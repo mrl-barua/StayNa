@@ -1,9 +1,16 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { HousesService } from '../houses/houses.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { RoomsService } from './rooms.service';
+
+const p2002 = () =>
+  new Prisma.PrismaClientKnownRequestError(
+    'Unique constraint failed on the fields: (`houseId`,`name`)',
+    { code: 'P2002', clientVersion: 'test' },
+  );
 
 const OWNER_ID = 'owner-uuid';
 const ROOM_ID = 'room-uuid';
@@ -488,5 +495,276 @@ describe('RoomsService write-guard wiring', () => {
     await svc.archive(OWNER_ID, ROOM_ID);
     expect(subscription.assertRoomUnlocked).not.toHaveBeenCalled();
     expect(prisma.room.update).toHaveBeenCalled();
+  });
+});
+
+describe('RoomsService.create()', () => {
+  function buildCreatePrisma(createImpl: jest.Mock) {
+    return { room: { create: createImpl } };
+  }
+  function buildHousesUnarchived() {
+    return {
+      assertOwned: jest.fn().mockResolvedValue({ id: HOUSE_ID, archivedAt: null }),
+    };
+  }
+  async function buildCreateService(
+    prisma: object,
+    houses: object,
+    subscription: object,
+  ): Promise<RoomsService> {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RoomsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: HousesService, useValue: houses },
+        { provide: SubscriptionService, useValue: subscription },
+      ],
+    }).compile();
+    return module.get<RoomsService>(RoomsService);
+  }
+
+  it('happy path: checks unlocked + capacity before creating, converts monthlyRate to Decimal', async () => {
+    const created = buildRoom(null);
+    const create = jest.fn().mockResolvedValue(created);
+    const prisma = buildCreatePrisma(create);
+    const houses = buildHousesUnarchived();
+    const subscription = {
+      assertHouseUnlocked: jest.fn().mockResolvedValue(undefined),
+      assertCanAddRoom: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildCreateService(prisma, houses, subscription);
+
+    const result = await svc.create(OWNER_ID, HOUSE_ID, {
+      name: 'R1',
+      capacity: 2,
+      monthlyRate: 4500,
+    });
+
+    expect(subscription.assertHouseUnlocked).toHaveBeenCalledWith(HOUSE_ID);
+    expect(subscription.assertCanAddRoom).toHaveBeenCalledWith(
+      OWNER_ID,
+      HOUSE_ID,
+    );
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        houseId: HOUSE_ID,
+        name: 'R1',
+        capacity: 2,
+        monthlyRate: expect.any(Prisma.Decimal),
+        notes: undefined,
+      },
+    });
+    const arg = create.mock.calls[0][0] as {
+      data: { monthlyRate: Prisma.Decimal };
+    };
+    expect(arg.data.monthlyRate.toString()).toBe('4500');
+    expect(result).toBe(created);
+  });
+
+  it('P2002 from room.create → ConflictException (duplicate room name in house)', async () => {
+    const create = jest.fn().mockRejectedValue(p2002());
+    const prisma = buildCreatePrisma(create);
+    const houses = buildHousesUnarchived();
+    const subscription = {
+      assertHouseUnlocked: jest.fn().mockResolvedValue(undefined),
+      assertCanAddRoom: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildCreateService(prisma, houses, subscription);
+
+    await expect(
+      svc.create(OWNER_ID, HOUSE_ID, {
+        name: 'R1',
+        capacity: 2,
+        monthlyRate: 4500,
+      }),
+    ).rejects.toThrow(
+      new ConflictException(
+        'A room with this name already exists in this house',
+      ),
+    );
+  });
+
+  it('a non-P2002 error from room.create propagates unchanged', async () => {
+    const create = jest.fn().mockRejectedValue(new Error('connection lost'));
+    const prisma = buildCreatePrisma(create);
+    const houses = buildHousesUnarchived();
+    const subscription = {
+      assertHouseUnlocked: jest.fn().mockResolvedValue(undefined),
+      assertCanAddRoom: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = await buildCreateService(prisma, houses, subscription);
+
+    await expect(
+      svc.create(OWNER_ID, HOUSE_ID, {
+        name: 'R1',
+        capacity: 2,
+        monthlyRate: 4500,
+      }),
+    ).rejects.toThrow('connection lost');
+  });
+});
+
+describe('RoomsService.update() duplicate-name conflict', () => {
+  const subscription = {
+    assertRoomUnlocked: jest.fn().mockResolvedValue(undefined),
+  };
+
+  it('P2002 from room.update → ConflictException', async () => {
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue(buildRoom(null)),
+        update: jest.fn().mockRejectedValue(p2002()),
+      },
+    };
+    const svc = await buildService(prisma, subscription);
+    await expect(
+      svc.update(OWNER_ID, ROOM_ID, { name: 'Dup' }),
+    ).rejects.toThrow(
+      new ConflictException(
+        'A room with this name already exists in this house',
+      ),
+    );
+  });
+
+  it('a non-P2002 error from room.update propagates unchanged', async () => {
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue(buildRoom(null)),
+        update: jest.fn().mockRejectedValue(new Error('connection lost')),
+      },
+    };
+    const svc = await buildService(prisma, subscription);
+    await expect(
+      svc.update(OWNER_ID, ROOM_ID, { name: 'Dup' }),
+    ).rejects.toThrow('connection lost');
+  });
+});
+
+describe('RoomsService.archive()', () => {
+  it('409s when occupants > 0: "Move out all tenants before archiving this room"', async () => {
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue(buildRoom(null)),
+        update: jest.fn(),
+      },
+      tenancy: { count: jest.fn().mockResolvedValue(2) },
+    };
+    const svc = await buildService(prisma, {});
+    await expect(svc.archive(OWNER_ID, ROOM_ID)).rejects.toThrow(
+      'Move out all tenants before archiving this room',
+    );
+    expect(prisma.room.update).not.toHaveBeenCalled();
+  });
+
+  it('occupants === 0 → succeeds, sets archivedAt to a Date', async () => {
+    const archived = buildRoom(null, new Date());
+    const prisma = {
+      room: {
+        findFirst: jest.fn().mockResolvedValue(buildRoom(null)),
+        update: jest.fn().mockResolvedValue(archived),
+      },
+      tenancy: { count: jest.fn().mockResolvedValue(0) },
+    };
+    const svc = await buildService(prisma, {});
+    const result = await svc.archive(OWNER_ID, ROOM_ID);
+    expect(prisma.room.update).toHaveBeenCalledWith({
+      where: { id: ROOM_ID },
+      data: { archivedAt: expect.any(Date) as Date },
+    });
+    expect(result).toBe(archived);
+  });
+});
+
+describe('RoomsService item methods', () => {
+  const ITEM_ID = 'item-uuid';
+
+  it('addItem() delegates to roomItem.create scoped to the owned room', async () => {
+    const created = { id: ITEM_ID, roomId: ROOM_ID, name: 'Bed frame', quantity: 1 };
+    const prisma = {
+      room: { findFirst: jest.fn().mockResolvedValue(buildRoom(null)) },
+      roomItem: { create: jest.fn().mockResolvedValue(created) },
+    };
+    const svc = await buildService(prisma, {});
+    const result = await svc.addItem(OWNER_ID, ROOM_ID, {
+      name: 'Bed frame',
+      quantity: 1,
+    });
+    expect(prisma.roomItem.create).toHaveBeenCalledWith({
+      data: { roomId: ROOM_ID, name: 'Bed frame', quantity: 1 },
+    });
+    expect(result).toBe(created);
+  });
+
+  it('addItem() 404s when the room is not owned', async () => {
+    const prisma = {
+      room: { findFirst: jest.fn().mockResolvedValue(null) },
+      roomItem: { create: jest.fn() },
+    };
+    const svc = await buildService(prisma, {});
+    await expect(
+      svc.addItem(OWNER_ID, ROOM_ID, { name: 'Bed frame', quantity: 1 }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.roomItem.create).not.toHaveBeenCalled();
+  });
+
+  it('updateItem() delegates to roomItem.update after assertItemOwned', async () => {
+    const updated = { id: ITEM_ID, name: 'New name' };
+    const prisma = {
+      roomItem: {
+        findFirst: jest.fn().mockResolvedValue({ id: ITEM_ID }),
+        update: jest.fn().mockResolvedValue(updated),
+      },
+    };
+    const svc = await buildService(prisma, {});
+    const result = await svc.updateItem(OWNER_ID, ITEM_ID, {
+      name: 'New name',
+    });
+    expect(prisma.roomItem.update).toHaveBeenCalledWith({
+      where: { id: ITEM_ID },
+      data: { name: 'New name' },
+    });
+    expect(result).toBe(updated);
+  });
+
+  it('removeItem() delegates to roomItem.delete after assertItemOwned', async () => {
+    const prisma = {
+      roomItem: {
+        findFirst: jest.fn().mockResolvedValue({ id: ITEM_ID }),
+        delete: jest.fn().mockResolvedValue({ id: ITEM_ID }),
+      },
+    };
+    const svc = await buildService(prisma, {});
+    await svc.removeItem(OWNER_ID, ITEM_ID);
+    expect(prisma.roomItem.delete).toHaveBeenCalledWith({
+      where: { id: ITEM_ID },
+    });
+  });
+
+  it('assertItemOwned throws NotFoundException when roomItem.findFirst resolves null (via updateItem)', async () => {
+    const prisma = {
+      roomItem: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn(),
+      },
+    };
+    const svc = await buildService(prisma, {});
+    await expect(
+      svc.updateItem(OWNER_ID, ITEM_ID, { name: 'New name' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.roomItem.update).not.toHaveBeenCalled();
+  });
+
+  it('assertItemOwned throws NotFoundException when roomItem.findFirst resolves null (via removeItem)', async () => {
+    const prisma = {
+      roomItem: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        delete: jest.fn(),
+      },
+    };
+    const svc = await buildService(prisma, {});
+    await expect(svc.removeItem(OWNER_ID, ITEM_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.roomItem.delete).not.toHaveBeenCalled();
   });
 });

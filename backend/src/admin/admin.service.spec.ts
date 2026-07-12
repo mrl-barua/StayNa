@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  OrderStatus,
   PaymentStatus,
   Prisma,
   Role,
@@ -26,6 +27,7 @@ import {
 const OWNER_ID = 'owner-uuid';
 const REQUEST_ID = 'request-uuid';
 const ACTOR_ID = 'admin-uuid';
+const ADMIN_ID = 'other-admin-uuid';
 
 /**
  * Build the service over a Prisma mock. An `auditLog.create` stub is always
@@ -43,6 +45,7 @@ async function buildService(
     paymentSubmission?: object;
     tenancy?: object;
     bill?: object;
+    order?: object;
     inviteCode?: object;
     $queryRaw?: unknown;
     $transaction?: unknown;
@@ -1041,6 +1044,10 @@ describe('AdminService.getTenancySoa', () => {
           useValue: { auditLog: { create: jest.fn() } },
         },
         { provide: StatementsService, useValue: { buildStatement } },
+        {
+          provide: SubscriptionService,
+          useValue: { autoLockOverCap: jest.fn() },
+        },
       ],
     }).compile();
     const svc = module.get<AdminService>(AdminService);
@@ -1053,5 +1060,588 @@ describe('AdminService.getTenancySoa', () => {
       '2026-01-01',
       '2026-06-30',
     );
+  });
+});
+
+describe('AdminService.listAdmins', () => {
+  it('lists ADMIN-role accounts oldest-first and flags the caller row with isSelf', async () => {
+    const rows = [
+      {
+        id: ACTOR_ID,
+        name: 'Me',
+        email: 'me@example.com',
+        active: true,
+        mustChangePassword: false,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+      {
+        id: ADMIN_ID,
+        name: 'Other',
+        email: 'other@example.com',
+        active: true,
+        mustChangePassword: true,
+        createdAt: new Date('2026-02-01T00:00:00.000Z'),
+      },
+    ];
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const svc = await buildService({ user: { findMany } });
+
+    const res = await svc.listAdmins(ACTOR_ID);
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { role: Role.ADMIN },
+      orderBy: { createdAt: 'asc' },
+      select: expect.any(Object),
+    });
+    expect(res).toEqual([
+      { ...rows[0], isSelf: true },
+      { ...rows[1], isSelf: false },
+    ]);
+  });
+});
+
+describe('AdminService.createAdmin', () => {
+  it('409s when the email is already registered', async () => {
+    const findUnique = jest.fn().mockResolvedValue({ id: 'someone' });
+    const create = jest.fn();
+    const svc = await buildService({ user: { findUnique, create } });
+
+    await expect(
+      svc.createAdmin({ name: 'Jane', email: 'Taken@Example.com' }, ACTOR_ID),
+    ).rejects.toThrow(ConflictException);
+    // Lookup is on the normalized (lower-cased) email.
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { email: 'taken@example.com' },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('creates the admin, returns the one-time password and records a CREATE_ADMIN audit', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const create = jest.fn().mockResolvedValue({
+      id: ADMIN_ID,
+      name: 'Jane',
+      email: 'new@example.com',
+      active: true,
+      mustChangePassword: true,
+      createdAt: new Date(),
+    });
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findUnique, create },
+      auditLog: { create: auditCreate },
+    });
+
+    const res = await svc.createAdmin(
+      { name: 'Jane', email: 'New@Example.com' },
+      ACTOR_ID,
+    );
+
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      role: Role.ADMIN,
+      email: 'new@example.com',
+      name: 'Jane',
+      // Admin-issued temp password → the admin must rotate it on first login.
+      mustChangePassword: true,
+    });
+    expect(typeof create.mock.calls[0][0].data.passwordHash).toBe('string');
+    expect(res.admin).toMatchObject({ id: ADMIN_ID, isSelf: false });
+    expect(typeof res.temporaryPassword).toBe('string');
+    expect(res.temporaryPassword.length).toBeGreaterThan(0);
+    expect(auditCreate.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'CREATE_ADMIN',
+      targetType: 'User',
+      targetId: ADMIN_ID,
+      metadata: { email: 'new@example.com' },
+    });
+  });
+});
+
+describe('AdminService.setAdminActive', () => {
+  it('rejects acting on your own account (409)', async () => {
+    const update = jest.fn();
+    const svc = await buildService({ user: { update } });
+
+    await expect(
+      svc.setAdminActive(ACTOR_ID, false, ACTOR_ID),
+    ).rejects.toThrow(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('404s when the target id does not resolve to any user', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const svc = await buildService({ user: { findFirst } });
+
+    await expect(
+      svc.setAdminActive(ADMIN_ID, false, ACTOR_ID),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('409s when the target id belongs to a non-admin user', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: ADMIN_ID, role: Role.OWNER });
+    const svc = await buildService({ user: { findFirst } });
+
+    await expect(
+      svc.setAdminActive(ADMIN_ID, false, ACTOR_ID),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('deactivates the admin, kills sessions, and records a DEACTIVATE_ADMIN audit', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: ADMIN_ID, role: Role.ADMIN });
+    const update = jest.fn().mockResolvedValue({
+      id: ADMIN_ID,
+      name: 'Other',
+      email: 'other@example.com',
+      active: false,
+      mustChangePassword: false,
+      createdAt: new Date(),
+    });
+    const deleteMany = jest.fn().mockResolvedValue({});
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findFirst, update },
+      refreshToken: { deleteMany },
+      auditLog: { create },
+    });
+
+    const res = await svc.setAdminActive(ADMIN_ID, false, ACTOR_ID);
+
+    expect(deleteMany).toHaveBeenCalledWith({ where: { userId: ADMIN_ID } });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'DEACTIVATE_ADMIN',
+      targetType: 'User',
+      targetId: ADMIN_ID,
+      metadata: { active: false },
+    });
+    expect(res).toMatchObject({ id: ADMIN_ID, isSelf: false });
+  });
+});
+
+describe('AdminService.resetAdminPassword', () => {
+  it('rejects resetting your own password (409)', async () => {
+    const svc = await buildService({});
+
+    await expect(svc.resetAdminPassword(ACTOR_ID, ACTOR_ID)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('re-rolls the password, kills sessions and records a RESET_ADMIN_PASSWORD audit', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: ADMIN_ID, role: Role.ADMIN });
+    const update = jest.fn().mockResolvedValue({});
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService({
+      user: { findFirst, update },
+      refreshToken: { deleteMany },
+      auditLog: { create },
+    });
+
+    const res = await svc.resetAdminPassword(ADMIN_ID, ACTOR_ID);
+
+    const data = update.mock.calls[0][0].data;
+    expect(typeof data.passwordHash).toBe('string');
+    expect(data.mustChangePassword).toBe(true);
+    expect(deleteMany).toHaveBeenCalledWith({ where: { userId: ADMIN_ID } });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'RESET_ADMIN_PASSWORD',
+      targetType: 'User',
+      targetId: ADMIN_ID,
+    });
+    expect(res.adminId).toBe(ADMIN_ID);
+    expect(typeof res.temporaryPassword).toBe('string');
+    expect(res.temporaryPassword.length).toBeGreaterThan(0);
+  });
+});
+
+describe('AdminService.listOwnerOrders', () => {
+  const D = (v: number) => new Prisma.Decimal(v);
+  const FAR_FUTURE = new Date('2099-01-01T00:00:00.000Z');
+
+  it('404s when the id is not an owner', async () => {
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+
+    await expect(svc.listOwnerOrders(OWNER_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('derives bill status (VOIDED override), gates refundDue to REFUNDED orders, and folds status counts', async () => {
+    const tenancy = {
+      tenantName: 'Juan',
+      graceDays: 0,
+      room: { name: 'Room 1', house: { name: 'House A' } },
+    };
+    const rows = [
+      {
+        id: 'o1',
+        createdAt: new Date('2026-03-03T00:00:00.000Z'),
+        status: OrderStatus.CONFIRMED,
+        requestedSlot: null,
+        tenancy,
+        lines: [
+          {
+            nameSnapshot: 'Meal',
+            quantity: 2,
+            unitPriceSnapshot: D(50),
+            lineTotal: D(100),
+          },
+        ],
+        // No accepted payments yet → UNPAID (not overdue: due date is far out).
+        bill: {
+          id: 'bill1',
+          amount: D(100),
+          dueDate: FAR_FUTURE,
+          voidedAt: null,
+          payments: [],
+        },
+      },
+      {
+        id: 'o2',
+        createdAt: new Date('2026-03-02T00:00:00.000Z'),
+        status: OrderStatus.REFUNDED,
+        requestedSlot: null,
+        tenancy,
+        lines: [
+          {
+            nameSnapshot: 'Meal',
+            quantity: 1,
+            unitPriceSnapshot: D(200),
+            lineTotal: D(200),
+          },
+        ],
+        // Voided bill: status must read VOIDED regardless of payment totals.
+        bill: {
+          id: 'bill2',
+          amount: D(200),
+          dueDate: FAR_FUTURE,
+          voidedAt: new Date('2026-02-01T00:00:00.000Z'),
+          payments: [
+            { amount: D(150), status: PaymentStatus.ACCEPTED },
+            { amount: D(50), status: PaymentStatus.ACCEPTED },
+          ],
+        },
+      },
+      {
+        id: 'o3',
+        createdAt: new Date('2026-03-01T00:00:00.000Z'),
+        status: OrderStatus.PENDING,
+        requestedSlot: null,
+        tenancy,
+        lines: [
+          {
+            nameSnapshot: 'Meal',
+            quantity: 1,
+            unitPriceSnapshot: D(100),
+            lineTotal: D(100),
+          },
+        ],
+        // Fully paid, not voided → PAID.
+        bill: {
+          id: 'bill3',
+          amount: D(100),
+          dueDate: FAR_FUTURE,
+          voidedAt: null,
+          payments: [{ amount: D(100), status: PaymentStatus.ACCEPTED }],
+        },
+      },
+    ];
+    const groups = [
+      { status: OrderStatus.CONFIRMED, _count: { _all: 1 } },
+      { status: OrderStatus.REFUNDED, _count: { _all: 1 } },
+      { status: OrderStatus.PENDING, _count: { _all: 1 } },
+    ];
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: OWNER_ID, tier: Tier.PRO });
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const groupBy = jest.fn().mockResolvedValue(groups);
+    const svc = await buildService({
+      user: { findFirst },
+      order: { findMany, groupBy },
+    });
+
+    const res = await svc.listOwnerOrders(OWNER_ID);
+
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      tenancy: { room: { house: { ownerId: OWNER_ID } } },
+    });
+    expect(res.items[0]).toMatchObject({
+      id: 'o1',
+      total: '100.00',
+      bill: { id: 'bill1', status: 'UNPAID' },
+      refundDue: null,
+    });
+    expect(res.items[1]).toMatchObject({
+      id: 'o2',
+      total: '200.00',
+      bill: { id: 'bill2', status: 'VOIDED' },
+      refundDue: '200.00',
+    });
+    expect(res.items[2]).toMatchObject({
+      id: 'o3',
+      total: '100.00',
+      bill: { id: 'bill3', status: 'PAID' },
+      refundDue: null,
+    });
+    expect(res.nextCursor).toBeNull();
+    expect(res.counts).toEqual({
+      PENDING: 1,
+      CONFIRMED: 1,
+      FULFILLED: 0,
+      DECLINED: 0,
+      CANCELLED: 0,
+      REFUNDED: 1,
+      total: 3,
+    });
+  });
+});
+
+describe('AdminService.lockOverCap', () => {
+  it('404s when the id is not an owner', async () => {
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+
+    await expect(svc.lockOverCap(OWNER_ID, ACTOR_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('delegates to SubscriptionService.autoLockOverCap and records a LOCK_OVER_CAP audit with the summary', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: OWNER_ID, tier: Tier.STANDARD });
+    const summary = { lockedHouses: 1, lockedRooms: 2 };
+    const autoLockOverCap = jest.fn().mockResolvedValue(summary);
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService(
+      { user: { findFirst }, auditLog: { create } },
+      { autoLockOverCap },
+    );
+
+    const res = await svc.lockOverCap(OWNER_ID, ACTOR_ID);
+
+    expect(autoLockOverCap).toHaveBeenCalledWith(OWNER_ID);
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'LOCK_OVER_CAP',
+      targetType: 'User',
+      targetId: OWNER_ID,
+      metadata: summary,
+    });
+    expect(res).toEqual(summary);
+  });
+});
+
+describe('AdminService.getOwnerLocks', () => {
+  it('404s when the id is not an owner', async () => {
+    const svc = await buildService({
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+
+    await expect(svc.getOwnerLocks(OWNER_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('builds house/room lock+occupancy rows and flags over-cap from tier caps', async () => {
+    // FREE tier: houseCap 1, roomCap 5 (see tier-config.ts). Two unlocked
+    // houses trips overCapHouses even though neither house's own room count
+    // is over its (much higher) roomCap.
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: OWNER_ID, tier: Tier.FREE });
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'h1',
+        name: 'House A',
+        lockedAt: null,
+        _count: { rooms: 2 },
+        rooms: [
+          {
+            id: 'r1',
+            name: 'Room 1',
+            lockedAt: null,
+            _count: { tenancies: 1 },
+          },
+          {
+            id: 'r2',
+            name: 'Room 2',
+            lockedAt: new Date('2026-01-01T00:00:00.000Z'),
+            _count: { tenancies: 0 },
+          },
+        ],
+      },
+      {
+        id: 'h2',
+        name: 'House B',
+        lockedAt: null,
+        _count: { rooms: 0 },
+        rooms: [],
+      },
+    ]);
+    const svc = await buildService({
+      user: { findFirst },
+      boardingHouse: { findMany },
+    });
+
+    const res = await svc.getOwnerLocks(OWNER_ID);
+
+    expect(res.tier).toBe(Tier.FREE);
+    expect(res.caps).toEqual({ houseCap: 1, roomCap: 5 });
+    expect(res.usage).toEqual({ activeHouses: 2, totalHouses: 2 });
+    expect(res.overCapHouses).toBe(true);
+    expect(res.overCap).toBe(true);
+    expect(res.houses).toEqual([
+      {
+        id: 'h1',
+        name: 'House A',
+        locked: false,
+        roomCount: 2,
+        activeRoomCount: 1,
+        occupied: true,
+        overCapRooms: false,
+      },
+      {
+        id: 'h2',
+        name: 'House B',
+        locked: false,
+        roomCount: 0,
+        activeRoomCount: 0,
+        occupied: false,
+        overCapRooms: false,
+      },
+    ]);
+    expect(res.rooms).toEqual([
+      { id: 'r1', name: 'Room 1', houseId: 'h1', locked: false, occupied: true },
+      { id: 'r2', name: 'Room 2', houseId: 'h1', locked: true, occupied: false },
+    ]);
+  });
+});
+
+describe('AdminService.lockHouse', () => {
+  it('delegates to SubscriptionService.adminLockHouse and records a LOCK_HOUSE audit', async () => {
+    const house = {
+      id: 'house-1',
+      name: 'House A',
+      ownerId: OWNER_ID,
+      lockedAt: new Date(),
+    };
+    const adminLockHouse = jest.fn().mockResolvedValue(house);
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService(
+      { auditLog: { create } },
+      { adminLockHouse },
+    );
+
+    const res = await svc.lockHouse('house-1', ACTOR_ID);
+
+    expect(adminLockHouse).toHaveBeenCalledWith('house-1');
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'LOCK_HOUSE',
+      targetType: 'BoardingHouse',
+      targetId: 'house-1',
+      metadata: { ownerId: OWNER_ID },
+    });
+    expect(res).toEqual(house);
+  });
+});
+
+describe('AdminService.unlockHouse', () => {
+  it('delegates to SubscriptionService.adminUnlockHouse and records an UNLOCK_HOUSE audit', async () => {
+    const house = {
+      id: 'house-1',
+      name: 'House A',
+      ownerId: OWNER_ID,
+      lockedAt: null,
+    };
+    const adminUnlockHouse = jest.fn().mockResolvedValue(house);
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService(
+      { auditLog: { create } },
+      { adminUnlockHouse },
+    );
+
+    const res = await svc.unlockHouse('house-1', ACTOR_ID);
+
+    expect(adminUnlockHouse).toHaveBeenCalledWith('house-1');
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'UNLOCK_HOUSE',
+      targetType: 'BoardingHouse',
+      targetId: 'house-1',
+      metadata: { ownerId: OWNER_ID },
+    });
+    expect(res).toEqual(house);
+  });
+});
+
+describe('AdminService.lockRoom', () => {
+  it('delegates to SubscriptionService.adminLockRoom and records a LOCK_ROOM audit', async () => {
+    const room = {
+      id: 'room-1',
+      name: 'Room 1',
+      houseId: 'house-1',
+      lockedAt: new Date(),
+      ownerId: OWNER_ID,
+    };
+    const adminLockRoom = jest.fn().mockResolvedValue(room);
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService({ auditLog: { create } }, { adminLockRoom });
+
+    const res = await svc.lockRoom('room-1', ACTOR_ID);
+
+    expect(adminLockRoom).toHaveBeenCalledWith('room-1');
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'LOCK_ROOM',
+      targetType: 'Room',
+      targetId: 'room-1',
+      metadata: { ownerId: OWNER_ID, houseId: 'house-1' },
+    });
+    expect(res).toEqual(room);
+  });
+});
+
+describe('AdminService.unlockRoom', () => {
+  it('delegates to SubscriptionService.adminUnlockRoom and records an UNLOCK_ROOM audit', async () => {
+    const room = {
+      id: 'room-1',
+      name: 'Room 1',
+      houseId: 'house-1',
+      lockedAt: null,
+      ownerId: OWNER_ID,
+    };
+    const adminUnlockRoom = jest.fn().mockResolvedValue(room);
+    const create = jest.fn().mockResolvedValue({});
+    const svc = await buildService(
+      { auditLog: { create } },
+      { adminUnlockRoom },
+    );
+
+    const res = await svc.unlockRoom('room-1', ACTOR_ID);
+
+    expect(adminUnlockRoom).toHaveBeenCalledWith('room-1');
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      actorId: ACTOR_ID,
+      action: 'UNLOCK_ROOM',
+      targetType: 'Room',
+      targetId: 'room-1',
+      metadata: { ownerId: OWNER_ID, houseId: 'house-1' },
+    });
+    expect(res).toEqual(room);
   });
 });

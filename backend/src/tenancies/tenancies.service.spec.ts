@@ -265,6 +265,35 @@ describe('TenanciesService write-guard wiring', () => {
     expect(subscription.assertRoomUnlocked).not.toHaveBeenCalled();
     expect(tx.tenancy.update).toHaveBeenCalled();
   });
+
+  it('archive() an already-archived tenancy -> ConflictException, nothing written', async () => {
+    const tx = {
+      tenancy: { update: jest.fn() },
+      auditLog: { create: jest.fn() },
+    };
+    const prisma = {
+      tenancy: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: TENANCY_ID,
+          roomId: ROOM_ID,
+          status: TenancyStatus.ARCHIVED,
+        }),
+      },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const svc = await buildService(prisma, {}, {});
+    await expect(svc.archive(OWNER_ID, TENANCY_ID, {})).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.tenancy.update).not.toHaveBeenCalled();
+  });
+
+  it('me() with no active tenancy -> NotFoundException', async () => {
+    const USER_ID = 'user-uuid';
+    const prisma = { tenancy: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const svc = await buildService(prisma, {}, {});
+    await expect(svc.me(USER_ID)).rejects.toThrow(NotFoundException);
+  });
 });
 
 describe('TenanciesService.create() capacity race (SERIALIZABLE + retry)', () => {

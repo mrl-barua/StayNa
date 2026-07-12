@@ -1,6 +1,7 @@
 import 'package:boarding_house/features/rooms/data/rooms_repository.dart';
 import 'package:boarding_house/features/rooms/domain/models.dart';
 import 'package:boarding_house/features/rooms/presentation/house_detail_screen.dart';
+import 'package:boarding_house/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,8 @@ Widget _wrapDetail(FakeAdapter adapter) {
     ],
     child: MaterialApp.router(
       theme: testLightTheme(),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
     ),
   );

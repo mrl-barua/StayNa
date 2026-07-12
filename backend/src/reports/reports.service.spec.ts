@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma, Tier } from '@prisma/client';
 import { ReportsService } from './reports.service';
 
@@ -19,6 +19,37 @@ function makeService(bills: any[], tier: Tier = Tier.PRO) {
   const prisma = {
     user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier }) },
     bill: { findMany: jest.fn().mockResolvedValue(bills) },
+  };
+  return { service: new ReportsService(prisma as any), prisma };
+}
+
+/** A full prisma mock for revenue()/pnl(), which touch several delegates. */
+function makeReportPrisma(opts: {
+  tier?: Tier;
+  houses?: { id: string; name: string }[];
+  rooms?: { capacity: number }[];
+  tenancies?: { moveIn: Date; moveOut: Date | null }[];
+  revenueRows?: unknown[];
+  expenseRows?: unknown[];
+}) {
+  const {
+    tier = Tier.PRO,
+    houses = [],
+    rooms = [],
+    tenancies = [],
+    revenueRows = [],
+    expenseRows = [],
+  } = opts;
+  const queryRaw = jest
+    .fn()
+    .mockResolvedValueOnce(revenueRows)
+    .mockResolvedValueOnce(expenseRows);
+  const prisma = {
+    user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ tier }) },
+    boardingHouse: { findMany: jest.fn().mockResolvedValue(houses) },
+    room: { findMany: jest.fn().mockResolvedValue(rooms) },
+    tenancy: { findMany: jest.fn().mockResolvedValue(tenancies) },
+    $queryRaw: queryRaw,
   };
   return { service: new ReportsService(prisma as any), prisma };
 }
@@ -145,5 +176,192 @@ describe('ReportsService.arrears', () => {
     expect(where).toMatchObject({ voidedAt: null, tenancy: { room: { house: { ownerId: 'owner-42' } } } });
     // No tenancy.status filter — archived debt must be included.
     expect(where.tenancy.status).toBeUndefined();
+  });
+});
+
+describe('ReportsService.getEmailSubscription / setEmailSubscription', () => {
+  it('getEmailSubscription reads the flag off the user row', async () => {
+    const prisma = {
+      user: {
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ monthlyReportEmails: true }),
+      },
+    };
+    const service = new ReportsService(prisma as any);
+
+    const result = await service.getEmailSubscription('o1');
+
+    expect(result).toEqual({ enabled: true });
+    expect(prisma.user.findUniqueOrThrow).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'o1' } }),
+    );
+  });
+
+  it('setEmailSubscription writes the flag and echoes it back', async () => {
+    const prisma = {
+      user: {
+        update: jest.fn().mockResolvedValue({ monthlyReportEmails: false }),
+      },
+    };
+    const service = new ReportsService(prisma as any);
+
+    const result = await service.setEmailSubscription('o1', false);
+
+    expect(result).toEqual({ enabled: false });
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1' },
+        data: { monthlyReportEmails: false },
+      }),
+    );
+  });
+});
+
+describe('ReportsService.revenue', () => {
+  it('403s a non-PRO owner', async () => {
+    const { service } = makeReportPrisma({ tier: Tier.STANDARD });
+    await expect(
+      service.revenue('o1', {}),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects a `from` after `to`', async () => {
+    const { service } = makeReportPrisma({});
+    await expect(
+      service.revenue('o1', { from: '2026-07-01', to: '2026-06-01' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects a range spanning more than 120 months', async () => {
+    const { service } = makeReportPrisma({});
+    await expect(
+      service.revenue('o1', { from: '2016-01-01', to: '2026-07-01' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('computes one month of revenue + occupancy for one house', async () => {
+    const { service, prisma } = makeReportPrisma({
+      houses: [{ id: 'h1', name: 'Sunrise House' }],
+      rooms: [{ capacity: 2 }, { capacity: 3 }],
+      tenancies: [{ moveIn: new Date('2026-01-01'), moveOut: null }],
+      revenueRows: [
+        { month: '2026-06', houseId: 'h1', houseName: 'Sunrise House', collected: '5000' },
+      ],
+    });
+
+    const r = await service.revenue('o1', { from: '2026-06-01', to: '2026-06-30' });
+
+    expect(r.period).toEqual({ from: '2026-06-01', to: '2026-06-30' });
+    expect(r.houseId).toBeNull();
+    expect(r.months).toEqual([
+      { month: '2026-06', revenue: '5000.00', occupancyRate: 0.2 },
+    ]);
+    expect(r.totals).toEqual({ revenue: '5000.00' });
+    expect(r.houses).toEqual([
+      {
+        houseId: 'h1',
+        houseName: 'Sunrise House',
+        months: [{ month: '2026-06', revenue: '5000.00' }],
+        total: '5000.00',
+      },
+    ]);
+  });
+
+  it('zero-fills a house/month with no revenue rows', async () => {
+    const { service, prisma } = makeReportPrisma({
+      houses: [{ id: 'h1', name: 'Sunrise House' }],
+      rooms: [],
+      tenancies: [],
+      revenueRows: [],
+    });
+
+    const r = await service.revenue('o1', { from: '2026-06-01', to: '2026-06-30' });
+
+    expect(r.months[0].revenue).toBe('0.00');
+    expect(r.months[0].occupancyRate).toBe(0);
+    expect(r.houses[0].total).toBe('0.00');
+  });
+
+  it('houseId narrows the houses query and echoes back in the response', async () => {
+    const { service, prisma } = makeReportPrisma({
+      houses: [{ id: 'h1', name: 'Sunrise House' }],
+    });
+
+    const r = await service.revenue('o1', {
+      from: '2026-06-01',
+      to: '2026-06-30',
+      houseId: 'h1',
+    });
+
+    expect(r.houseId).toBe('h1');
+    expect(prisma.boardingHouse.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ownerId: 'o1', id: 'h1' } }),
+    );
+  });
+});
+
+describe('ReportsService.pnl', () => {
+  it('403s a non-PRO owner', async () => {
+    const { service } = makeReportPrisma({ tier: Tier.FREE });
+    await expect(service.pnl('o1', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('rejects a `from` after `to`', async () => {
+    const { service } = makeReportPrisma({});
+    await expect(
+      service.pnl('o1', { from: '2026-07-01', to: '2026-06-01' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('computes revenue - expenses = net, zero-filling every category', async () => {
+    const { service } = makeReportPrisma({
+      houses: [{ id: 'h1', name: 'Sunrise House' }],
+      revenueRows: [
+        { month: '2026-06', houseId: 'h1', houseName: 'Sunrise House', collected: '5000' },
+      ],
+      expenseRows: [
+        { month: '2026-06', houseId: 'h1', category: 'UTILITIES', total: '1200' },
+      ],
+    });
+
+    const r = await service.pnl('o1', { from: '2026-06-01', to: '2026-06-30' });
+
+    expect(r.months).toEqual([
+      {
+        month: '2026-06',
+        revenue: '5000.00',
+        expenses: '1200.00',
+        net: '3800.00',
+        expensesByCategory: [
+          { category: 'REPAIRS', amount: '0.00' },
+          { category: 'UTILITIES', amount: '1200.00' },
+          { category: 'SUPPLIES', amount: '0.00' },
+          { category: 'TAXES', amount: '0.00' },
+          { category: 'OTHER', amount: '0.00' },
+        ],
+      },
+    ]);
+    expect(r.totals).toEqual({ revenue: '5000.00', expenses: '1200.00', net: '3800.00' });
+    expect(r.houses).toEqual([
+      {
+        houseId: 'h1',
+        houseName: 'Sunrise House',
+        months: r.months,
+        totals: { revenue: '5000.00', expenses: '1200.00', net: '3800.00' },
+      },
+    ]);
+  });
+
+  it('a house with no revenue and no expenses reports all zeros', async () => {
+    const { service } = makeReportPrisma({
+      houses: [{ id: 'h1', name: 'Sunrise House' }],
+    });
+
+    const r = await service.pnl('o1', { from: '2026-06-01', to: '2026-06-30' });
+
+    expect(r.months[0]).toMatchObject({ revenue: '0.00', expenses: '0.00', net: '0.00' });
   });
 });

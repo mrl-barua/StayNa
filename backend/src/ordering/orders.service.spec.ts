@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { OrderStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -62,6 +63,7 @@ describe('OrdersService.placeOrder', () => {
       price: D(50),
       available: true,
       archivedAt: null,
+      stockCount: null,
     },
     {
       id: 'i2',
@@ -70,15 +72,20 @@ describe('OrdersService.placeOrder', () => {
       price: D(120),
       available: true,
       archivedAt: null,
+      stockCount: null,
     },
   ];
 
   it('snapshots price/name and computes line + order totals', async () => {
     const create = jest.fn().mockResolvedValue({ id: 'order-1' });
+    const tx = { order: { create } };
     const prisma = {
       tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
       catalogItem: { findMany: jest.fn().mockResolvedValue(items) },
       order: { create },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
     };
     const svc = build(prisma);
 
@@ -168,6 +175,69 @@ describe('OrdersService.placeOrder', () => {
       }),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('rejects a zero quantity before any $transaction call', async () => {
+    const $transaction = jest.fn();
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
+      catalogItem: { findMany: jest.fn().mockResolvedValue(items) },
+      order: { create: jest.fn() },
+      $transaction,
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i1', quantity: 0 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-integer quantity before any $transaction call', async () => {
+    const $transaction = jest.fn();
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
+      catalogItem: { findMany: jest.fn().mockResolvedValue(items) },
+      order: { create: jest.fn() },
+      $transaction,
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i1', quantity: 1.5 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it('rolls back the whole order when a tracked item runs out of stock mid-transaction', async () => {
+    const trackedItems = [
+      { ...items[0], stockCount: 1 }, // only 1 left
+      { ...items[1], stockCount: null },
+    ];
+    const orderCreate = jest.fn();
+    const tx = {
+      catalogItem: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }), // race lost
+      },
+      order: { create: orderCreate },
+    };
+    const prisma = {
+      tenancy: { findFirst: jest.fn().mockResolvedValue(tenancy) },
+      catalogItem: { findMany: jest.fn().mockResolvedValue(trackedItems) },
+      order: { create: orderCreate },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma);
+    await expect(
+      svc.placeOrder(TENANT, 'tenancy-1', {
+        lines: [{ catalogItemId: 'i1', quantity: 2 }],
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(orderCreate).not.toHaveBeenCalled();
+  });
 });
 
 describe('OrdersService.confirm', () => {
@@ -231,20 +301,26 @@ describe('OrdersService.decline', () => {
   };
 
   it('declines a PENDING order and notifies the tenant', async () => {
-    const update = jest
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.DECLINED });
     const notify = jest.fn().mockResolvedValue({});
     const createOrderBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const tx = { order: { updateMany, findUniqueOrThrow } };
     const prisma = {
-      order: { findFirst: jest.fn().mockResolvedValue(order), update },
+      order: { findFirst: jest.fn().mockResolvedValue(order) },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
     };
     const svc = build(prisma, { notify, createOrderBill });
 
     await svc.decline('owner-1', 'order-1', 'Out of stock');
 
-    expect(update).toHaveBeenCalledWith(
+    expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { id: 'order-1', status: OrderStatus.PENDING },
         data: {
           status: OrderStatus.DECLINED,
           declineReason: 'Out of stock',
@@ -272,6 +348,29 @@ describe('OrdersService.decline', () => {
     await expect(svc.decline('owner-1', 'order-1')).rejects.toThrow(/pending/i);
     // decline must never create a bill — even when it throws
     expect(createOrderBill).not.toHaveBeenCalled();
+  });
+
+  it('a race that loses the PENDING → DECLINED flip throws and never restocks', async () => {
+    const orderWithLines = {
+      ...order,
+      lines: [{ catalogItemId: 'i1', quantity: 2 }],
+    };
+    const restockUpdateMany = jest.fn();
+    const tx = {
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      catalogItem: { updateMany: restockUpdateMany },
+    };
+    const prisma = {
+      order: { findFirst: jest.fn().mockResolvedValue(orderWithLines) },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma);
+    await expect(svc.decline('owner-1', 'order-1')).rejects.toThrow(
+      'This order has already been decided.',
+    );
+    expect(restockUpdateMany).not.toHaveBeenCalled();
   });
 });
 
@@ -397,6 +496,262 @@ describe('OrdersService.listForTenancy', () => {
   });
 });
 
+describe('OrdersService.refund', () => {
+  function buildRefundTx() {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest
+      .fn()
+      .mockResolvedValue({ id: 'order-1', status: OrderStatus.REFUNDED });
+    const restockUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const tx = {
+      order: { updateMany, findUniqueOrThrow },
+      catalogItem: { updateMany: restockUpdateMany },
+      auditLog: { create: auditCreate },
+    };
+    return { tx, updateMany, findUniqueOrThrow, restockUpdateMany, auditCreate };
+  }
+
+  function baseOrder(overrides: Partial<Record<string, unknown>> = {}) {
+    return {
+      id: 'order-1',
+      status: OrderStatus.CONFIRMED,
+      lines: [{ catalogItemId: 'i1', quantity: 2 }],
+      tenancy: { userId: 'user-1' },
+      bill: {
+        id: 'bill-1',
+        amount: D(500),
+        voidedAt: null,
+        payments: [{ amount: D(200) }],
+      },
+      ...overrides,
+    };
+  }
+
+  it('404s when the order does not belong to the owner (IDOR check)', async () => {
+    const prisma = { order: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const svc = build(prisma);
+    await expect(svc.refund('owner-1', 'order-1')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('rejects refunding a PENDING order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(baseOrder({ status: OrderStatus.PENDING })),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.refund('owner-1', 'order-1')).rejects.toThrow(
+      'A pending order cannot be refunded — cancel or decline it instead.',
+    );
+  });
+
+  it('rejects refunding a non-CONFIRMED, non-PENDING order (e.g. FULFILLED)', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(baseOrder({ status: OrderStatus.FULFILLED })),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.refund('owner-1', 'order-1')).rejects.toThrow(
+      'Only a confirmed order can be refunded (was FULFILLED).',
+    );
+  });
+
+  it('rejects refunding a DECLINED order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(baseOrder({ status: OrderStatus.DECLINED })),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.refund('owner-1', 'order-1')).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('happy path, partially paid bill: voids the bill, restocks, audits, notifies with the refund amount', async () => {
+    const { tx, updateMany, restockUpdateMany, auditCreate } =
+      buildRefundTx();
+    const voidBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
+    const notify = jest.fn().mockResolvedValue({});
+    const prisma = {
+      order: { findFirst: jest.fn().mockResolvedValue(baseOrder()) },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill, notify });
+
+    const result = await svc.refund('owner-1', 'order-1');
+
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'order-1', status: OrderStatus.CONFIRMED },
+        data: { status: OrderStatus.REFUNDED },
+      }),
+    );
+    // Bill isn't fully paid (200 < 500) and isn't already voided → void it.
+    expect(voidBill).toHaveBeenCalledWith(
+      'owner-1',
+      'bill-1',
+      { reason: 'Order refunded' },
+      tx,
+    );
+    expect(result.refundDue).toBe('200.00');
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          actorId: 'owner-1',
+          action: 'REFUND_ORDER',
+          targetType: 'Order',
+          targetId: 'order-1',
+        }),
+      }),
+    );
+    expect(restockUpdateMany).toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ORDER_REFUNDED',
+        userId: 'user-1',
+        body: expect.stringContaining('200.00'),
+      }),
+    );
+  });
+
+  it('happy path, fully paid bill: voidBill is NOT called (paid history preserved), order still flips to REFUNDED', async () => {
+    const { tx } = buildRefundTx();
+    const voidBill = jest.fn();
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue(
+          baseOrder({
+            bill: {
+              id: 'bill-1',
+              amount: D(500),
+              voidedAt: null,
+              payments: [{ amount: D(500) }],
+            },
+          }),
+        ),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill });
+
+    const result = await svc.refund('owner-1', 'order-1');
+
+    expect(voidBill).not.toHaveBeenCalled();
+    expect(result.refundDue).toBe('500.00');
+  });
+
+  it('order.bill is null (refunded before a bill ever existed): voidBill not called, refundDue is 0.00', async () => {
+    const { tx } = buildRefundTx();
+    const voidBill = jest.fn();
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(baseOrder({ bill: null })),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill });
+
+    const result = await svc.refund('owner-1', 'order-1');
+
+    expect(voidBill).not.toHaveBeenCalled();
+    expect(result.refundDue).toBe('0.00');
+  });
+
+  it('concurrent-decision race: updateMany count 0 → ConflictException, nothing else happens', async () => {
+    const voidBill = jest.fn();
+    const notify = jest.fn();
+    const restockUpdateMany = jest.fn();
+    const auditCreate = jest.fn();
+    const tx = {
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      catalogItem: { updateMany: restockUpdateMany },
+      auditLog: { create: auditCreate },
+    };
+    const prisma = {
+      order: { findFirst: jest.fn().mockResolvedValue(baseOrder()) },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill, notify });
+
+    await expect(svc.refund('owner-1', 'order-1')).rejects.toThrow(
+      'This order has already been decided.',
+    );
+
+    expect(voidBill).not.toHaveBeenCalled();
+    expect(auditCreate).not.toHaveBeenCalled();
+    expect(restockUpdateMany).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('tenancy.userId is null → no notification is sent', async () => {
+    const { tx } = buildRefundTx();
+    const notify = jest.fn();
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(baseOrder({ tenancy: { userId: null } })),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { notify });
+
+    await svc.refund('owner-1', 'order-1');
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('does not void an already-voided bill', async () => {
+    const { tx } = buildRefundTx();
+    const voidBill = jest.fn();
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue(
+          baseOrder({
+            bill: {
+              id: 'bill-1',
+              amount: D(500),
+              voidedAt: new Date(),
+              payments: [{ amount: D(200) }],
+            },
+          }),
+        ),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill });
+
+    await svc.refund('owner-1', 'order-1');
+
+    expect(voidBill).not.toHaveBeenCalled();
+  });
+});
+
 describe('OrdersService.listForHouse', () => {
   function buildList(rows: { id: string }[]) {
     const findMany = jest.fn().mockResolvedValue(rows);
@@ -439,27 +794,35 @@ describe('OrdersService.cancel', () => {
   const OWNER = { id: 'owner-1', role: Role.OWNER };
 
   it('lets the tenant cancel their own PENDING order (no bill)', async () => {
-    const update = jest
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+    const tx = { order: { updateMany, findUniqueOrThrow } };
     const prisma = {
       order: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'order-1',
           status: OrderStatus.PENDING,
+          lines: [],
           tenancy: {
             userId: 'user-1',
             room: { house: { ownerId: 'owner-1' } },
           },
           bill: null,
         }),
-        update,
       },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
     };
     const svc = build(prisma);
     await svc.cancel(TENANT, 'order-1');
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'order-1', status: OrderStatus.PENDING },
+        data: { status: OrderStatus.CANCELLED },
+      }),
     );
   });
 
@@ -485,10 +848,11 @@ describe('OrdersService.cancel', () => {
   });
 
   it('lets the owner cancel a CONFIRMED order — void + status flip share ONE transaction', async () => {
-    const txUpdate = jest
+    const txUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
-    const tx = { order: { update: txUpdate } };
+    const tx = { order: { updateMany: txUpdateMany, findUniqueOrThrow } };
     const voidBill = jest.fn().mockResolvedValue({ id: 'bill-1' });
     const outsideUpdate = jest.fn();
     const prisma = {
@@ -496,6 +860,7 @@ describe('OrdersService.cancel', () => {
         findFirst: jest.fn().mockResolvedValue({
           id: 'order-1',
           status: OrderStatus.CONFIRMED,
+          lines: [],
           tenancy: {
             userId: 'user-1',
             room: { house: { ownerId: 'owner-1' } },
@@ -519,21 +884,26 @@ describe('OrdersService.cancel', () => {
       expect.objectContaining({ reason: expect.any(String) }),
       tx,
     );
-    expect(txUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    expect(txUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'order-1', status: OrderStatus.CONFIRMED },
+        data: { status: OrderStatus.CANCELLED },
+      }),
     );
     expect(outsideUpdate).not.toHaveBeenCalled();
   });
 
   it('owner-cancel: a voidBill failure aborts the transaction — the order is never flipped', async () => {
-    const txUpdate = jest.fn();
-    const tx = { order: { update: txUpdate } };
+    const txUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest.fn();
+    const tx = { order: { updateMany: txUpdateMany, findUniqueOrThrow } };
     const voidBill = jest.fn().mockRejectedValue(new Error('void failed'));
     const prisma = {
       order: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'order-1',
           status: OrderStatus.CONFIRMED,
+          lines: [],
           tenancy: {
             userId: 'user-1',
             room: { house: { ownerId: 'owner-1' } },
@@ -548,34 +918,128 @@ describe('OrdersService.cancel', () => {
     };
     const svc = build(prisma, { voidBill });
     await expect(svc.cancel(OWNER, 'order-1')).rejects.toThrow('void failed');
-    expect(txUpdate).not.toHaveBeenCalled();
+    // The transaction rejects before the final read — nothing ever commits
+    // past voidBill's failure (a real Prisma tx would roll back the earlier
+    // status flip too).
+    expect(findUniqueOrThrow).not.toHaveBeenCalled();
   });
 
   it('lets the owner cancel their own PENDING order — status CANCELLED, voidBill NOT called', async () => {
-    const update = jest
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = jest
       .fn()
       .mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
     const voidBill = jest.fn();
+    const tx = { order: { updateMany, findUniqueOrThrow } };
     const prisma = {
       order: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'order-1',
           status: OrderStatus.PENDING,
+          lines: [],
           tenancy: {
             userId: 'user-1',
             room: { house: { ownerId: 'owner-1' } },
           },
           bill: null, // no bill yet for a PENDING order
         }),
-        update,
       },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
     };
     const svc = build(prisma, { voidBill });
     await svc.cancel(OWNER, 'order-1');
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: OrderStatus.CANCELLED } }),
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'order-1', status: OrderStatus.PENDING },
+        data: { status: OrderStatus.CANCELLED },
+      }),
     );
     // No bill exists for a pending order — voidBill must NOT be called
     expect(voidBill).not.toHaveBeenCalled();
+  });
+
+  it('PENDING-order race: updateMany count 0 → ConflictException, no restock', async () => {
+    const restockUpdateMany = jest.fn();
+    const tx = {
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      catalogItem: { updateMany: restockUpdateMany },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.PENDING,
+          lines: [{ catalogItemId: 'i1', quantity: 1 }],
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: null,
+        }),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma);
+    await expect(svc.cancel(TENANT, 'order-1')).rejects.toThrow(
+      'This order has already been decided.',
+    );
+    expect(restockUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('CONFIRMED-order-by-owner race: updateMany count 0 → ConflictException, no voidBill/restock', async () => {
+    const voidBill = jest.fn();
+    const restockUpdateMany = jest.fn();
+    const tx = {
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      catalogItem: { updateMany: restockUpdateMany },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.CONFIRMED,
+          lines: [{ catalogItemId: 'i1', quantity: 1 }],
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: { id: 'bill-1' },
+        }),
+      },
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const svc = build(prisma, { voidBill });
+    await expect(svc.cancel(OWNER, 'order-1')).rejects.toThrow(
+      'This order has already been decided.',
+    );
+    expect(voidBill).not.toHaveBeenCalled();
+    expect(restockUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('cannot be cancelled in current state — e.g. a FULFILLED order', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.FULFILLED,
+          tenancy: {
+            userId: 'user-1',
+            room: { house: { ownerId: 'owner-1' } },
+          },
+          bill: { id: 'bill-1' },
+        }),
+        update: jest.fn(),
+      },
+    };
+    const svc = build(prisma);
+    await expect(svc.cancel(OWNER, 'order-1')).rejects.toThrow(
+      /cannot be cancelled in its current state/i,
+    );
   });
 });

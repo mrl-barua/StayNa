@@ -1,5 +1,6 @@
 import { stringify } from 'csv-stringify/sync';
 import { ArrearsReport } from './dto/arrears.dto';
+import { RevenueReport } from './dto/revenue.dto';
 
 const COLUMNS = [
   'House',
@@ -12,13 +13,15 @@ const COLUMNS = [
   'Remaining',
 ];
 
+const REVENUE_COLUMNS = ['House', 'Month', 'Revenue', 'OccupancyRate'];
+
 /**
  * Excel/Sheets execute cells starting with `=`, `+`, `-` or `@` as formulas.
  * House and tenant names are user-controlled, so a tenant named
  * "=HYPERLINK(...)" would otherwise become live spreadsheet code — prefix
  * with `'` to force plain text (the standard CSV-injection neutralization).
  */
-function csvSafe(value: string): string {
+export function csvSafe(value: string): string {
   return /^[=+\-@]/.test(value) ? `'${value}` : value;
 }
 
@@ -45,4 +48,24 @@ export function renderArrearsCsv(report: ArrearsReport): string {
     }
   }
   return stringify(rows, { header: true, columns: COLUMNS });
+}
+
+/**
+ * Flat CSV: one row per house-month plus a `TOTAL` row per month carrying the
+ * overall occupancy rate (occupancy isn't computed per-house). `report.houses`
+ * is always populated by the service regardless of the `houseId` filter — see
+ * ReportsService.revenue — so a filtered export still shows the single house
+ * plus its TOTAL row.
+ */
+export function renderRevenueCsv(report: RevenueReport): string {
+  const rows: (string | number)[][] = [];
+  for (const house of report.houses) {
+    for (const m of house.months) {
+      rows.push([csvSafe(house.houseName), m.month, m.revenue, '']);
+    }
+  }
+  for (const m of report.months) {
+    rows.push(['TOTAL', m.month, m.revenue, m.occupancyRate]);
+  }
+  return stringify(rows, { header: true, columns: REVENUE_COLUMNS });
 }

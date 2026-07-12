@@ -87,6 +87,14 @@ class ArrearsAgingScreen extends ConsumerWidget {
                 _export(context, ref, _ExportFormat.csv);
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.grid_on_outlined),
+              title: const Text('Export as XLSX'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _export(context, ref, _ExportFormat.xlsx);
+              },
+            ),
           ],
         ),
       ),
@@ -98,11 +106,26 @@ class ArrearsAgingScreen extends ConsumerWidget {
     final repo = ref.read(reportsRepositoryProvider);
     messenger.showSnackBar(const SnackBar(content: Text('Preparing export…')));
     try {
-      final bytes = fmt == _ExportFormat.pdf ? await repo.arrearsPdf() : await repo.arrearsCsv();
+      final bytes = switch (fmt) {
+        _ExportFormat.pdf => await repo.arrearsPdf(),
+        _ExportFormat.csv => await repo.arrearsCsv(),
+        _ExportFormat.xlsx => await repo.arrearsXlsx(),
+      };
+      final ext = switch (fmt) {
+        _ExportFormat.pdf => 'pdf',
+        _ExportFormat.csv => 'csv',
+        _ExportFormat.xlsx => 'xlsx',
+      };
+      final mime = switch (fmt) {
+        _ExportFormat.pdf => 'application/pdf',
+        _ExportFormat.csv => 'text/csv',
+        _ExportFormat.xlsx =>
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      };
       await shareBytes(
         bytes: bytes,
-        filename: 'arrears-aging.${fmt == _ExportFormat.pdf ? 'pdf' : 'csv'}',
-        mimeType: fmt == _ExportFormat.pdf ? 'application/pdf' : 'text/csv',
+        filename: 'arrears-aging.$ext',
+        mimeType: mime,
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
@@ -110,7 +133,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
   }
 }
 
-enum _ExportFormat { pdf, csv }
+enum _ExportFormat { pdf, csv, xlsx }
 
 class _TotalsHeader extends StatelessWidget {
   const _TotalsHeader({required this.byBucket, required this.total});

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formats.dart';
@@ -90,6 +91,29 @@ class _Analytics extends StatelessWidget {
                   label: 'Active tenants',
                   value: '${summary.activeTenants}',
                   icon: Icons.people_outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SectionHeader(title: 'Reports'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => context.push('/o/dashboard/arrears'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Arrears aging'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => context.push('/o/dashboard/revenue'),
+                  icon: const Icon(Icons.trending_up),
+                  label: const Text('Revenue report'),
                 ),
               ),
             ],

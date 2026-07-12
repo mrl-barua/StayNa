@@ -51,4 +51,33 @@ export class StatementsController {
       disposition: `attachment; filename="${filename}"`,
     });
   }
+
+  /**
+   * A tenant's own statement, NOT tier-gated — the free-tier counterpart to
+   * `soa.pdf`, mirroring how `payments/:id/receipt.pdf` stays free regardless
+   * of the owner's plan. Method-level @Roles overrides the class-level list
+   * (RolesGuard uses getAllAndOverride), so only Role.TENANT reaches this —
+   * a separate route/service path rather than widening `soa.pdf`'s gate.
+   */
+  @Roles(Role.TENANT)
+  @Get(':id/statement.pdf')
+  @ApiQuery({ name: 'from', required: false, example: '2026-01-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-06-30' })
+  @ApiOperation({
+    summary: "A tenant's own statement as a PDF (free, not Pro-gated)",
+  })
+  async myStatementPdf(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ): Promise<StreamableFile> {
+    const data = await this.statements.myStatement(user.id, id, from, to);
+    const buffer = await renderSoaPdf(data);
+    const filename = `statement-${data.period.from}-to-${data.period.to}.pdf`;
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `inline; filename="${filename}"`,
+    });
+  }
 }

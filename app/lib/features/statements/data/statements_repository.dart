@@ -54,4 +54,16 @@ class StatementsRepository {
     );
     return Uint8List.fromList(response.data!);
   }
+
+  /// A tenant's own statement PDF — free (not Pro-gated), unlike [statementPdf]
+  /// above. Only reachable for the caller's own tenancy; mirrors how the
+  /// payment receipt stays free of the owner's plan.
+  Future<Uint8List> myStatementPdf(String tenancyId, [StatementRange range = const StatementRange()]) async {
+    final response = await _dio.get<List<int>>(
+      '/tenancies/$tenancyId/statement.pdf',
+      queryParameters: range.toQuery(),
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data!);
+  }
 }

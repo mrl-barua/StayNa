@@ -44,6 +44,30 @@ const ZERO = new Prisma.Decimal(0);
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const sum = (xs: Prisma.Decimal[]) => xs.reduce((a, b) => a.plus(b), ZERO);
 
+/** Shared select for both buildStatement (owner/tenant/admin) and myStatement (tenant-only). */
+const STATEMENT_TENANCY_SELECT = {
+  tenantName: true,
+  moveIn: true,
+  depositHeld: true,
+  advanceHeld: true,
+  room: {
+    select: {
+      name: true,
+      house: {
+        select: {
+          name: true,
+          address: true,
+          owner: { select: { name: true, tier: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.TenancySelect;
+
+type StatementTenancy = Prisma.TenancyGetPayload<{
+  select: typeof STATEMENT_TENANCY_SELECT;
+}>;
+
 @Injectable()
 export class StatementsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -69,24 +93,7 @@ export class StatementsService {
             ? { userId: viewer.id }
             : {}),
       },
-      select: {
-        tenantName: true,
-        moveIn: true,
-        depositHeld: true,
-        advanceHeld: true,
-        room: {
-          select: {
-            name: true,
-            house: {
-              select: {
-                name: true,
-                address: true,
-                owner: { select: { name: true, tier: true } },
-              },
-            },
-          },
-        },
-      },
+      select: STATEMENT_TENANCY_SELECT,
     });
     if (!tenancy) throw new NotFoundException('Tenancy not found');
 
@@ -97,6 +104,38 @@ export class StatementsService {
       );
     }
 
+    return this.computeStatement(tenancy, tenancyId, fromArg, toArg);
+  }
+
+  /**
+   * A tenant's own statement, NOT tier-gated — like the payment receipt
+   * (`PaymentsService.receiptForUser`), tenant-facing artifacts stay free
+   * regardless of the owner's plan. Deliberately a separate method/path from
+   * `buildStatement` rather than widening its gate: only reachable for the
+   * caller's own tenancy (scoped by `userId`), never the owner/admin view.
+   */
+  async myStatement(
+    tenantUserId: string,
+    tenancyId: string,
+    fromArg?: string,
+    toArg?: string,
+  ): Promise<StatementData> {
+    const tenancy = await this.prisma.tenancy.findFirst({
+      where: { id: tenancyId, userId: tenantUserId },
+      select: STATEMENT_TENANCY_SELECT,
+    });
+    if (!tenancy) throw new NotFoundException('Tenancy not found');
+
+    return this.computeStatement(tenancy, tenancyId, fromArg, toArg);
+  }
+
+  /** Shared ledger builder once the tenancy has been fetched and access-checked. */
+  private async computeStatement(
+    tenancy: StatementTenancy,
+    tenancyId: string,
+    fromArg?: string,
+    toArg?: string,
+  ): Promise<StatementData> {
     const from = fromArg ? this.parseDate(fromArg, 'from') : tenancy.moveIn;
     const to = toArg ? this.parseDate(toArg, 'to') : manilaToday();
     if (from > to) {

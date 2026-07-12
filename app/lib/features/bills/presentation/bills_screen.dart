@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_client.dart';
 import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../my_room/application/my_room_providers.dart';
+import '../../statements/data/statements_repository.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import 'widgets/badges.dart';
@@ -27,6 +31,30 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
   final _outstandingKey = GlobalKey();
   final _statementKey = GlobalKey();
   final _settledKey = GlobalKey();
+  bool _downloadingStatement = false;
+
+  /// Free (not Pro-gated) statement PDF — unlike the "Statement of account"
+  /// action above, which opens the full ledger view and can 403 on a
+  /// non-Pro owner. This always works for the tenant's own tenancy.
+  Future<void> _downloadStatement(String tenancyId) async {
+    setState(() => _downloadingStatement = true);
+    try {
+      final bytes =
+          await ref.read(statementsRepositoryProvider).myStatementPdf(tenancyId);
+      await shareBytes(
+        bytes: bytes,
+        filename: 'statement.pdf',
+        mimeType: 'application/pdf',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Haptics.warning();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+    } finally {
+      if (mounted) setState(() => _downloadingStatement = false);
+    }
+  }
 
   @override
   void initState() {
@@ -63,13 +91,30 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
       appBar: AppBar(
         title: const Text('Bills'),
         actions: [
-          if (tenancyId != null)
+          if (tenancyId != null) ...[
             IconButton(
               key: _statementKey,
               tooltip: 'Statement of account',
               icon: const Icon(Icons.description_outlined),
               onPressed: () => context.push('/statement/$tenancyId'),
             ),
+            _downloadingStatement
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Download statement (PDF)',
+                    icon: const Icon(Icons.ios_share_outlined),
+                    onPressed: () => _downloadStatement(tenancyId),
+                  ),
+          ],
         ],
       ),
       // A failed loadMore keeps the already-loaded items (AsyncError

@@ -50,6 +50,7 @@ import '../../features/rooms/presentation/transfer_room_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/reports/presentation/arrears_aging_screen.dart';
+import '../../features/reports/presentation/revenue_report_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/faq/presentation/faq_screen.dart';
@@ -482,6 +483,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     pageBuilder: (context, state) => bubbleRevealPage(
                       state: state,
                       child: const ArrearsAgingScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'revenue',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const RevenueReportScreen(),
                     ),
                   ),
                 ],

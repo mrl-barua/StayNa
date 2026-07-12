@@ -1,4 +1,21 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsUUID } from 'class-validator';
+
 export type BucketKey = 'b1_30' | 'b31_60' | 'b61_90' | 'b90';
+
+/**
+ * `GET /reports/arrears{,.pdf,.csv,.xlsx}` query. Arrears is point-in-time
+ * (no date range) — `houseId` is the only filter, scoped to the caller's
+ * houses like OwnerBillsQueryDto.houseId (a foreign id simply matches nothing).
+ */
+export class ArrearsQueryDto {
+  @ApiPropertyOptional({
+    description: "Only this house's arrears (scoped to the caller's houses).",
+  })
+  @IsOptional()
+  @IsUUID()
+  houseId?: string;
+}
 
 export interface BucketTotals {
   b1_30: string;

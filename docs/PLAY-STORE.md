@@ -33,11 +33,33 @@ one-time setup:
   keystore means losing the ability to push updates to an existing Play listing** — this is the
   single highest-stakes manual step in this whole document.
 
-**Play internal track is planned but not built.** `IMPROVEMENTS.md` §5 tracks it as open: *"Automated
-Play internal-track builds (versioned, signed) — signing config now exists; needs the keystore + a
-CI job."* Nothing else is blocking it once the keystore exists — the app already reads
-`GET /meta/app-version` and gates on `minBuild`/`latestBuild` (app-update-prompt machinery is
-already live, independent of which channel serves the APK).
+**Play internal track: the CI job is built, it just needs the keystore.** `.github/workflows/play-internal.yml`
+runs on `workflow_dispatch` (optional `version_name` input) or a `v*` version tag, builds a
+versioned, RELEASE-signed `.aab` with `flutter build appbundle`, verifies the release signing
+actually took (fails the run if Gradle's debug-signing fallback fired), and uploads the bundle as
+a workflow artifact. If a Play service-account secret is also configured it uploads straight to the
+Play internal track; without it, the workflow still succeeds and you download the signed `.aab`
+from the run and upload it by hand. It builds nothing until the keystore secrets below exist —
+without them the very first run fails immediately with the exact secret names still missing,
+rather than silently shipping a debug-signed bundle. The app already reads `GET /meta/app-version`
+and gates on `minBuild`/`latestBuild` (app-update-prompt machinery is already live, independent of
+which channel serves the build).
+
+**Secrets/variables the operator configures** (Settings → Secrets and variables → Actions, once
+the keystore from §5 below exists):
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | secret | `base64 -w0 stayna-release.jks` of the upload keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | secret | keystore (store) password |
+| `ANDROID_KEY_ALIAS` | secret | key alias inside the keystore (e.g. `stayna`) |
+| `ANDROID_KEY_PASSWORD` | secret | key password |
+| `PROD_API_BASE_URL` | secret or repo variable, optional | API host baked into the release build via `--dart-define`; defaults to the production API (`https://stayna.devmarl.tech`) if unset |
+| `PLAY_SERVICE_ACCOUNT_JSON` | secret, optional | Play Console service-account JSON key (Release Manager access) — only needed to auto-upload to the internal track instead of artifact-only |
+
+The first four are required for any release-signed build; the workflow refuses to run without
+them. The last two are optional — the workflow degrades gracefully (defaults the API host, skips
+the Play upload step) when they're absent.
 
 ## 2. Data safety / account deletion
 
@@ -193,6 +215,10 @@ schedule (§4.2). The operator only needs to act again when the owner wants to r
 - [ ] **Confirm the support mailbox** (`hello@stayna.app`) is live and monitored before listing —
       Play Console requires a working support contact, and `IMPROVEMENTS.md` currently flags this as
       unconfirmed.
-- [ ] **Decide on the internal-track CI job** — signing config already exists; once the keystore is
-      generated, wire a CI job to produce versioned, signed internal-track builds automatically
-      (`IMPROVEMENTS.md` §5).
+- [ ] **Configure the internal-track CI job's secrets** — `.github/workflows/play-internal.yml` is
+      already wired (`IMPROVEMENTS.md` §5); once the keystore above exists, add these repo secrets
+      (Settings → Secrets and variables → Actions) and the workflow starts producing versioned,
+      signed internal-track builds automatically on `workflow_dispatch` or a `v*` tag:
+      `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+      `ANDROID_KEY_PASSWORD` (required), plus optionally `PROD_API_BASE_URL` and
+      `PLAY_SERVICE_ACCOUNT_JSON` (see §1 above for what each does).

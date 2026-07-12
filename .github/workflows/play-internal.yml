@@ -1,0 +1,245 @@
+# Builds a versioned, RELEASE-signed Android App Bundle for the Play Store
+# internal testing track, and (when credentials are configured) uploads it
+# there automatically. See docs/PLAY-STORE.md §1/§5 and app/README.md
+# "Release signing (Android)" for the operator-side context.
+#
+# This workflow is intentionally separate from ci.yml (which never signs or
+# publishes anything) and only runs on demand or on a version tag — never on
+# every push — because it consumes a real signing keystore and, optionally,
+# a real Play Console upload.
+#
+# Required GitHub Actions secrets (Settings -> Secrets and variables -> Actions)
+# for a RELEASE-SIGNED build (the job fails fast with the exact missing names
+# if any of these are absent):
+#   ANDROID_KEYSTORE_BASE64     `base64 -w0 stayna-release.jks` of the upload keystore
+#   ANDROID_KEYSTORE_PASSWORD   keystore (store) password
+#   ANDROID_KEY_ALIAS           key alias inside the keystore (e.g. "stayna")
+#   ANDROID_KEY_PASSWORD        key password
+#
+# Optional, for the API host the built app talks to (falls back to the
+# production API if neither is set):
+#   secrets.PROD_API_BASE_URL or vars.PROD_API_BASE_URL   e.g. https://stayna.devmarl.tech
+#
+# Optional, to also auto-upload to the Play internal track (artifact-only
+# otherwise -- the workflow still succeeds without this):
+#   PLAY_SERVICE_ACCOUNT_JSON   full JSON key for a service account with
+#                                Release Manager access on the Play Console app
+#
+# See docs/PLAY-STORE.md for how to generate/obtain each of the above.
+
+name: Play internal-track build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: >-
+          Version name to stamp on the build (e.g. 1.1.0). Leave blank to
+          derive it from the pushed tag (vX.Y.Z) or, failing that,
+          app/pubspec.yaml.
+        required: false
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+# One release build at a time per ref; never cancel one mid-way (it may
+# already be uploading to Play).
+concurrency:
+  group: play-internal-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build signed App Bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Fail fast, before spending time on the Flutter toolchain, with the
+      # exact secret names the operator still needs to configure. Referencing
+      # secrets inside `env:` (rather than in an `if:`) is the documented way
+      # to test secret presence in a shell step.
+      - name: Verify signing secrets are configured
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          missing=()
+          [ "$HAS_KEYSTORE" = "true" ] || missing+=("ANDROID_KEYSTORE_BASE64")
+          [ "$HAS_STORE_PASSWORD" = "true" ] || missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [ "$HAS_KEY_ALIAS" = "true" ] || missing+=("ANDROID_KEY_ALIAS")
+          [ "$HAS_KEY_PASSWORD" = "true" ] || missing+=("ANDROID_KEY_PASSWORD")
+
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Missing required repo secrets for a release-signed build: ${missing[*]}"
+            echo "Configure these under Settings > Secrets and variables > Actions, then re-run this workflow:"
+            printf '  - %s\n' "${missing[@]}"
+            echo "See app/README.md 'Release signing (Android)' and docs/PLAY-STORE.md for how the keystore is generated and how to derive each value."
+            exit 1
+          fi
+          echo "All required signing secrets are present."
+
+      # Pinned to the Flutter the team develops on (3.44.0; satisfies
+      # app/pubspec.yaml's `environment: sdk: ^3.8.1`), same pin as
+      # .github/workflows/ci.yml so this workflow builds with the exact
+      # toolchain CI already validated.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      # Decodes the upload keystore from its base64 secret to a file on the
+      # (ephemeral) runner. Never checked in; app/android/.gitignore already
+      # excludes *.jks/*.keystore/key.properties in case anything leaks into
+      # the working tree.
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
+
+      # Mirrors the git-ignored android/key.properties an operator would
+      # create locally per app/README.md, so android/app/build.gradle.kts
+      # picks the "release" signingConfig instead of its debug fallback.
+      - name: Write key.properties
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/app/android/keystore.jks"
+          cat > android/key.properties <<EOF
+          storeFile=$KEYSTORE_PATH
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      # version_name input > vX.Y.Z tag > app/pubspec.yaml's `version:` line.
+      # Build number is always the workflow run number: unlike a tag, it is
+      # guaranteed to strictly increase on every run, which is what Play
+      # requires of the Android versionCode.
+      - name: Determine version
+        run: |
+          VERSION_NAME="${{ github.event.inputs.version_name }}"
+
+          if [ -z "$VERSION_NAME" ]; then
+            REF_NAME="${{ github.ref_name }}"
+            case "$REF_NAME" in
+              v*) VERSION_NAME="${REF_NAME#v}" ;;
+            esac
+          fi
+
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="$(grep '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([^+[:space:]]+).*/\1/')"
+          fi
+
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::Could not determine a version name from the version_name input, the git ref, or pubspec.yaml."
+            exit 1
+          fi
+
+          echo "Resolved version: $VERSION_NAME (build ${{ github.run_number }})"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      # Prefers a secret (in case the host is ever considered sensitive),
+      # then a repo variable, then the known production API as a last resort
+      # -- so a bare workflow_dispatch with nothing configured still targets
+      # a real, working backend instead of the emulator-only compiled-in
+      # default (which app/lib/core/api/api_client.dart's
+      # requireConfiguredApiBaseUrl() would otherwise refuse to boot with).
+      - name: Determine API base URL
+        run: |
+          API_BASE_URL="${{ secrets.PROD_API_BASE_URL || vars.PROD_API_BASE_URL || 'https://stayna.devmarl.tech' }}"
+          echo "Using API_BASE_URL=$API_BASE_URL"
+          echo "API_BASE_URL=$API_BASE_URL" >> "$GITHUB_ENV"
+
+      - name: Build signed release App Bundle
+        run: |
+          flutter build appbundle --release \
+            --build-name="$VERSION_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            2>&1 | tee flutter-build.log
+
+      # android/app/build.gradle.kts silently falls back to DEBUG signing
+      # (with a "release build will be DEBUG-SIGNED" warning) when
+      # android/key.properties is missing or unreadable. That fallback exists
+      # so `flutter run --release` still works on a dev machine without a
+      # keystore -- it must never be what ships to Play. Belt-and-suspenders:
+      # confirm key.properties is still there, the fallback warning never
+      # fired, and the AAB actually exists.
+      - name: Verify the bundle is release-signed
+        run: |
+          if [ ! -f android/key.properties ]; then
+            echo "::error::android/key.properties is missing after the build -- refusing to treat this bundle as release-signed."
+            exit 1
+          fi
+
+          if grep -q "release build will be DEBUG-SIGNED" flutter-build.log; then
+            echo "::error::Gradle fell back to DEBUG signing (android/key.properties was not honored). This AAB is NOT suitable for the Play Store. Check the ANDROID_KEYSTORE_* secret values."
+            exit 1
+          fi
+
+          AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "::error::Expected App Bundle not found at $AAB_PATH"
+            exit 1
+          fi
+
+          echo "Release signing verified: key.properties present, no debug-signing fallback, AAB produced at $AAB_PATH."
+
+      - name: Upload App Bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stayna-release-${{ env.VERSION_NAME }}-${{ env.BUILD_NUMBER }}
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      # Reads the secret through `env:` (never directly in an `if:`) and
+      # exposes only a boolean as a step output, per GitHub's documented
+      # pattern for gating a step on secret presence.
+      - name: Check for Play service account credentials
+        id: play_creds
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set -- skipping the Play internal-track upload. The signed AAB is still available as this run's workflow artifact; upload it manually via Play Console if needed."
+          fi
+
+      # Optional: only runs once PLAY_SERVICE_ACCOUNT_JSON exists. Without it
+      # the workflow still succeeds, artifact-only.
+      - name: Publish to Play internal track
+        if: steps.play_creds.outputs.configured == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ph.activesystems.boarding_house
+          releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+
+      - name: Clean up signing material
+        if: always()
+        run: |
+          rm -f android/keystore.jks android/key.properties

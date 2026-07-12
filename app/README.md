@@ -51,3 +51,8 @@ losing the ability to update the app on the Play Store. Never commit either file
 
 Build: `flutter build apk --release --dart-define=API_BASE_URL=https://<prod-api-host>`
 (or `appbundle` for Play).
+
+Once this keystore exists, base64-encode it and add it (plus the three passwords/alias) as repo
+secrets so `.github/workflows/play-internal.yml` can produce versioned, release-signed Play
+internal-track builds automatically — see `docs/PLAY-STORE.md` §1 for the exact secret names and
+what the workflow does.

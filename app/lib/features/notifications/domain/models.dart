@@ -17,6 +17,7 @@ enum NotificationKind {
   downgradeRequested, // admin: an owner asked to move to a lower tier
   subscriptionCancelled, // admin: an owner cancelled at period end
   subscriptionEnded, // owner: a cancelled subscription lapsed to Free
+  orderRefunded, // tenant: owner refunded a confirmed order
   other;
 
   static NotificationKind fromApi(String type) => switch (type) {
@@ -31,6 +32,7 @@ enum NotificationKind {
         'DOWNGRADE_REQUESTED' => NotificationKind.downgradeRequested,
         'SUBSCRIPTION_CANCELLED' => NotificationKind.subscriptionCancelled,
         'SUBSCRIPTION_ENDED' => NotificationKind.subscriptionEnded,
+        'ORDER_REFUNDED' => NotificationKind.orderRefunded,
         _ => NotificationKind.other,
       };
 
@@ -46,6 +48,7 @@ enum NotificationKind {
         NotificationKind.downgradeRequested => Icons.trending_down,
         NotificationKind.subscriptionCancelled => Icons.cancel_outlined,
         NotificationKind.subscriptionEnded => Icons.workspace_premium_outlined,
+        NotificationKind.orderRefunded => Icons.replay_outlined,
         NotificationKind.other => Icons.notifications_outlined,
       };
 }

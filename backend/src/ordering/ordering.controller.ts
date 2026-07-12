@@ -115,6 +115,12 @@ export class OrderingController {
     return this.orders.fulfill(u.id, id);
   }
 
+  @Roles(Role.OWNER)
+  @Post('orders/:id/refund')
+  refund(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.orders.refund(u.id, id);
+  }
+
   // --- Tenant: catalog + order + track ---
   @Roles(Role.TENANT)
   @Get('tenancies/:tenancyId/catalog')

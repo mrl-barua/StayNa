@@ -128,8 +128,12 @@ class _CatalogTile extends ConsumerWidget {
         [
           formatPeso(item.price),
           if (item.category != null) item.category!,
+          if (item.isTracked)
+            item.isOutOfStock ? 'Out of stock' : '${item.stockCount} in stock',
         ].join('  ·  '),
-        style: TextStyle(color: colors.textSecondary),
+        style: TextStyle(
+          color: item.isOutOfStock ? colors.danger : colors.textSecondary,
+        ),
       ),
       onTap: () => context.push(
         '/o/rooms/house/$houseId/catalog/${item.id}/edit',

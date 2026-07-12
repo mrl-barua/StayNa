@@ -15,6 +15,7 @@ StatusBadge orderStatusBadge(BuildContext context, OrderStatus status) {
       OrderStatus.fulfilled => colors.success,
       OrderStatus.declined => colors.danger,
       OrderStatus.cancelled => colors.textSecondary,
+      OrderStatus.refunded => colors.danger,
     },
     icon: switch (status) {
       OrderStatus.pending => Icons.schedule,
@@ -22,6 +23,7 @@ StatusBadge orderStatusBadge(BuildContext context, OrderStatus status) {
       OrderStatus.fulfilled => Icons.local_shipping_outlined,
       OrderStatus.declined => Icons.cancel_outlined,
       OrderStatus.cancelled => Icons.block,
+      OrderStatus.refunded => Icons.replay_outlined,
     },
   );
 }

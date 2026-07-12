@@ -138,6 +138,13 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
           const SizedBox(height: 8),
           for (final l in o.lines)
             Text('${l.quantity}× ${l.nameSnapshot}'),
+          if (o.requestedSlot != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Requested: ${o.requestedSlot!.label}',
+                  style: theme.textTheme.bodyMedium!
+                      .copyWith(color: context.colors.textSecondary)),
+            ),
           const SizedBox(height: 4),
           Text('Total ${formatPeso(o.total)}',
               style: theme.textTheme.titleMedium),

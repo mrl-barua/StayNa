@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../bills/application/bills_providers.dart';
@@ -168,6 +169,42 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
         reason: reason.isEmpty ? null : reason));
   }
 
+  Future<void> _refund(Order o) async {
+    final ok = await _confirmDialog(
+      'Refund order?',
+      'The order will be marked refunded and its unpaid bill voided. '
+          'If the tenant already paid, you still owe them that amount back.',
+      'Refund order',
+      danger: true,
+    );
+    if (!mounted || !ok) return;
+    Haptics.warning();
+    setState(() => _busy = true);
+    try {
+      final result = await ref.read(orderingRepositoryProvider).refund(o.id);
+      if (!mounted) return;
+      ref.invalidate(ownerOrdersProvider(widget.houseId));
+      // Refund may void the linked bill and always restocks tracked items —
+      // refresh the same set confirm/cancel do, alongside the orders list.
+      ref.invalidate(ownerBillsProvider);
+      ref.invalidate(tenancyBillsProvider);
+      ref.invalidate(billDetailProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.refundDue > 0
+            ? 'Order refunded — ${formatPeso(result.refundDue)} due back to tenant'
+            : 'Order refunded'),
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
@@ -195,6 +232,12 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 style: theme.textTheme.bodyMedium!.copyWith(
                     color: context.colors.textSecondary,
                     fontStyle: FontStyle.italic)),
+          ],
+          if (o.requestedSlot != null) ...[
+            const SizedBox(height: 4),
+            Text('Requested: ${o.requestedSlot!.label}',
+                style: theme.textTheme.bodyMedium!
+                    .copyWith(color: context.colors.textSecondary)),
           ],
           const SizedBox(height: 8),
           Text('Total ${formatPeso(o.total)}',
@@ -248,6 +291,10 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 if (ok) await _run((r) => r.cancel(o.id));
               },
               child: const Text('Cancel order'),
+            ),
+            OutlinedButton(
+              onPressed: () => _refund(o),
+              child: const Text('Refund'),
             ),
           ],
         _ => [

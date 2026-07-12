@@ -6,13 +6,15 @@ enum OrderStatus {
   confirmed,
   fulfilled,
   declined,
-  cancelled;
+  cancelled,
+  refunded;
 
   static OrderStatus fromApi(String value) => switch (value) {
         'CONFIRMED' => OrderStatus.confirmed,
         'FULFILLED' => OrderStatus.fulfilled,
         'DECLINED' => OrderStatus.declined,
         'CANCELLED' => OrderStatus.cancelled,
+        'REFUNDED' => OrderStatus.refunded,
         _ => OrderStatus.pending,
       };
 
@@ -22,6 +24,7 @@ enum OrderStatus {
         OrderStatus.fulfilled => 'FULFILLED',
         OrderStatus.declined => 'DECLINED',
         OrderStatus.cancelled => 'CANCELLED',
+        OrderStatus.refunded => 'REFUNDED',
       };
 
   String get label => switch (this) {
@@ -30,13 +33,43 @@ enum OrderStatus {
         OrderStatus.fulfilled => 'Delivered',
         OrderStatus.declined => 'Declined',
         OrderStatus.cancelled => 'Cancelled',
+        OrderStatus.refunded => 'Refunded',
       };
 
   /// Terminal states cannot be acted on further.
   bool get isTerminal =>
       this == OrderStatus.fulfilled ||
       this == OrderStatus.declined ||
-      this == OrderStatus.cancelled;
+      this == OrderStatus.cancelled ||
+      this == OrderStatus.refunded;
+}
+
+/// Tenant-requested delivery window for an order (IMPROVEMENTS §6). Display
+/// and storage only — no scheduling logic is modeled. Mirrors the backend
+/// `OrderSlot` enum.
+enum OrderSlot {
+  morning,
+  afternoon,
+  evening;
+
+  static OrderSlot? fromApi(String? value) => switch (value) {
+        'MORNING' => OrderSlot.morning,
+        'AFTERNOON' => OrderSlot.afternoon,
+        'EVENING' => OrderSlot.evening,
+        _ => null,
+      };
+
+  String get api => switch (this) {
+        OrderSlot.morning => 'MORNING',
+        OrderSlot.afternoon => 'AFTERNOON',
+        OrderSlot.evening => 'EVENING',
+      };
+
+  String get label => switch (this) {
+        OrderSlot.morning => 'Morning',
+        OrderSlot.afternoon => 'Afternoon',
+        OrderSlot.evening => 'Evening',
+      };
 }
 
 /// A sellable item in a house's ordering catalog.
@@ -48,6 +81,7 @@ class CatalogItem {
     required this.price,
     required this.available,
     this.category,
+    this.stockCount,
   });
 
   factory CatalogItem.fromJson(Map<String, dynamic> json) => CatalogItem(
@@ -57,6 +91,7 @@ class CatalogItem {
         price: parseDecimal(json['price']),
         category: json['category'] as String?,
         available: json['available'] as bool? ?? true,
+        stockCount: json['stockCount'] as int?,
       );
 
   final String id;
@@ -65,6 +100,15 @@ class CatalogItem {
   final double price;
   final String? category;
   final bool available;
+
+  /// Remaining units. Null = untracked/unlimited — never checked or shown.
+  final int? stockCount;
+
+  /// Whether this item tracks stock at all (regardless of remaining count).
+  bool get isTracked => stockCount != null;
+
+  /// True only for tracked items with nothing left.
+  bool get isOutOfStock => stockCount != null && stockCount! <= 0;
 
   @override
   bool operator ==(Object other) =>
@@ -113,6 +157,7 @@ class Order {
     this.note,
     this.declineReason,
     this.linkedBillId,
+    this.requestedSlot,
   });
 
   factory Order.fromJson(Map<String, dynamic> json) {
@@ -125,6 +170,7 @@ class Order {
       declineReason: json['declineReason'] as String?,
       // Prefer the included relation id; fall back to the scalar billId.
       linkedBillId: bill?['id'] as String? ?? json['billId'] as String?,
+      requestedSlot: OrderSlot.fromApi(json['requestedSlot'] as String?),
       createdAt: DateTime.parse(json['createdAt'] as String),
       lines: [
         for (final l in (json['lines'] as List? ?? []))
@@ -139,6 +185,7 @@ class Order {
   final String? note;
   final String? declineReason;
   final String? linkedBillId;
+  final OrderSlot? requestedSlot;
   final DateTime createdAt;
   final List<OrderLine> lines;
 

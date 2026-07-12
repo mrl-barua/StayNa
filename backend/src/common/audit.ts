@@ -22,6 +22,7 @@ export const OwnerAuditAction = {
   REORDER_HOUSE_RULES: 'REORDER_HOUSE_RULES',
   CANCEL_SUBSCRIPTION: 'CANCEL_SUBSCRIPTION',
   RESUME_SUBSCRIPTION: 'RESUME_SUBSCRIPTION',
+  REFUND_ORDER: 'REFUND_ORDER',
   /// System-triggered (daily cron), not a direct owner action — actorId is
   /// still the owner (AuditLog.actorId is non-nullable) with metadata.system:true.
   AUTO_DOWNGRADE: 'AUTO_DOWNGRADE',

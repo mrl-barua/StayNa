@@ -491,6 +491,15 @@ enum OrderStatus {
   FULFILLED
   DECLINED
   CANCELLED
+  REFUNDED
+}
+
+/// IMPROVEMENTS §6 — the tenant's requested delivery window for an order.
+/// Storage/display only; no scheduling logic is modeled.
+enum OrderSlot {
+  MORNING
+  AFTERNOON
+  EVENING
 }
 
 /// Phase 3.1 — a sellable item in a house's ordering catalog (water, food, load).
@@ -501,6 +510,10 @@ model CatalogItem {
   price      Decimal   @db.Decimal(10, 2)
   category   String?
   available  Boolean   @default(true)
+  /// IMPROVEMENTS §6 — remaining units. Null = untracked/unlimited (never
+  /// decremented or guarded). Non-negative; decremented atomically on order
+  /// placement and restored on tenant cancel, owner reject/cancel, and refund.
+  stockCount Int?
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -518,6 +531,8 @@ model Order {
   status        OrderStatus @default(PENDING)
   note          String?
   declineReason String?
+  /// IMPROVEMENTS §6 — optional tenant-requested delivery window.
+  requestedSlot OrderSlot?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 

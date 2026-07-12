@@ -5,8 +5,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, Role, TenancyStatus } from '@prisma/client';
+import {
+  OrderSlot,
+  OrderStatus,
+  PaymentStatus,
+  Prisma,
+  Role,
+  TenancyStatus,
+} from '@prisma/client';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { appendAudit, OwnerAuditAction } from '../common/audit';
 import { BillsService } from '../bills/bills.service';
 import { VoidBillDto } from '../bills/dto/bills.dto';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -22,6 +30,7 @@ import { CatalogService } from './catalog.service';
 interface PlaceOrderInput {
   lines: { catalogItemId: string; quantity: number }[];
   note?: string;
+  requestedSlot?: OrderSlot;
 }
 
 @Injectable()
@@ -93,13 +102,58 @@ export class OrdersService {
       };
     });
 
-    const order = await this.prisma.order.create({
-      data: { tenancyId, note: dto.note, lines: { create: lines } },
-      include: { lines: true },
+    // Reserve stock and create the order atomically: each tracked item is
+    // decremented via a conditional `updateMany` (count 0 == insufficient
+    // stock, race-safe under concurrent orders); untracked items
+    // (stockCount null) are never checked or touched. A rollback of the whole
+    // transaction on a 409 undoes any earlier decrements in this same order.
+    const order = await this.prisma.$transaction(async (tx) => {
+      for (const line of lines) {
+        const item = byId.get(line.catalogItemId)!;
+        if (item.stockCount === null) continue;
+        const { count } = await tx.catalogItem.updateMany({
+          where: { id: item.id, stockCount: { gte: line.quantity } },
+          data: { stockCount: { decrement: line.quantity } },
+        });
+        if (count === 0) {
+          throw new ConflictException(
+            `Not enough stock for "${item.name}".`,
+          );
+        }
+      }
+      return tx.order.create({
+        data: {
+          tenancyId,
+          note: dto.note,
+          requestedSlot: dto.requestedSlot,
+          lines: { create: lines },
+        },
+        include: { lines: true },
+      });
     });
 
     await this.notifyOwner(house.ownerId, order.id, lines);
     return order;
+  }
+
+  /**
+   * Restore stock for tracked catalog items after a tenant cancel, owner
+   * reject/cancel, or refund. Only items still tracking stock (`stockCount`
+   * not null) are touched — an item the owner has since made untracked, or
+   * one that no longer resolves (catalogItemId null, e.g. archived +
+   * disassociated), is silently skipped, mirroring the reserve-on-place guard.
+   */
+  private async restockLines(
+    tx: Prisma.TransactionClient,
+    lines: { catalogItemId: string | null; quantity: number }[],
+  ) {
+    for (const line of lines) {
+      if (!line.catalogItemId) continue;
+      await tx.catalogItem.updateMany({
+        where: { id: line.catalogItemId, stockCount: { not: null } },
+        data: { stockCount: { increment: line.quantity } },
+      });
+    }
   }
 
   async confirm(ownerId: string, orderId: string) {
@@ -147,10 +201,21 @@ export class OrdersService {
         `Only a pending order can be declined (was ${order.status}).`,
       );
     }
-    const updated = await this.prisma.order.update({
-      where: { id: orderId },
-      data: { status: OrderStatus.DECLINED, declineReason: reason },
-      include: { lines: true },
+    // Conditional transition + restock share one transaction: a race that
+    // loses the PENDING → DECLINED flip must not restock twice (or at all).
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: orderId, status: OrderStatus.PENDING },
+        data: { status: OrderStatus.DECLINED, declineReason: reason },
+      });
+      if (count === 0) {
+        throw new ConflictException('This order has already been decided.');
+      }
+      await this.restockLines(tx, order.lines);
+      return tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        include: { lines: true },
+      });
     });
     if (order.tenancy.userId) {
       await this.notifications.create({
@@ -211,6 +276,7 @@ export class OrdersService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId },
       include: {
+        lines: true,
         bill: { select: { id: true } },
         tenancy: {
           select: {
@@ -229,25 +295,44 @@ export class OrdersService {
 
     if (order.status === OrderStatus.PENDING) {
       // Either party may cancel a still-pending order; no bill exists yet.
-      return this.prisma.order.update({
-        where: { id: orderId },
-        data: { status: OrderStatus.CANCELLED },
-        include: { lines: true },
+      // Conditional transition + restock share one transaction: a race that
+      // loses the PENDING → CANCELLED flip must not restock twice (or at all).
+      return this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.order.updateMany({
+          where: { id: orderId, status: OrderStatus.PENDING },
+          data: { status: OrderStatus.CANCELLED },
+        });
+        if (count === 0) {
+          throw new ConflictException('This order has already been decided.');
+        }
+        await this.restockLines(tx, order.lines);
+        return tx.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: { lines: true },
+        });
       });
     }
 
     if (order.status === OrderStatus.CONFIRMED && isOwner) {
-      // Owner cancels after confirmation → void the linked bill and flip the
-      // order in ONE transaction (mirrors confirm + createOrderBill): a crash
-      // between the two must not leave a voided bill on a live order.
+      // Owner cancels after confirmation → void the linked bill, restock, and
+      // flip the order in ONE transaction (mirrors confirm + createOrderBill):
+      // a crash partway through must not leave a voided bill or restocked
+      // stock on a live order.
       return this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.order.updateMany({
+          where: { id: orderId, status: OrderStatus.CONFIRMED },
+          data: { status: OrderStatus.CANCELLED },
+        });
+        if (count === 0) {
+          throw new ConflictException('This order has already been decided.');
+        }
         if (order.bill) {
           const voidDto: VoidBillDto = { reason: 'Order cancelled by owner' };
           await this.bills.voidBill(user.id, order.bill.id, voidDto, tx);
         }
-        return tx.order.update({
+        await this.restockLines(tx, order.lines);
+        return tx.order.findUniqueOrThrow({
           where: { id: orderId },
-          data: { status: OrderStatus.CANCELLED },
           include: { lines: true },
         });
       });
@@ -256,6 +341,101 @@ export class OrdersService {
     throw new ConflictException(
       `This order cannot be cancelled in its current state (${order.status}).`,
     );
+  }
+
+  /**
+   * Owner refunds a CONFIRMED order (new terminal state). Void the linked
+   * ORDER bill only when it isn't already fully paid — a fully paid bill
+   * stays live so its ledger history and payment receipts remain reachable;
+   * either way, any ACCEPTED payment money already on the bill is left
+   * untouched (no payment rows are modeled as reversed) and its total is
+   * reported back as `refundDue`, both in the response and the audit trail,
+   * mirroring the deposit-settlement remainder-is-refund-due precedent.
+   * Restocks tracked items and notifies the tenant.
+   */
+  async refund(ownerId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenancy: { room: { house: { ownerId } } } },
+      include: {
+        lines: true,
+        tenancy: { select: { userId: true } },
+        bill: {
+          select: {
+            id: true,
+            amount: true,
+            voidedAt: true,
+            payments: {
+              where: { status: PaymentStatus.ACCEPTED },
+              select: { amount: true },
+            },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status === OrderStatus.PENDING) {
+      throw new ConflictException(
+        'A pending order cannot be refunded — cancel or decline it instead.',
+      );
+    }
+    if (order.status !== OrderStatus.CONFIRMED) {
+      throw new ConflictException(
+        `Only a confirmed order can be refunded (was ${order.status}).`,
+      );
+    }
+
+    const acceptedTotal = (order.bill?.payments ?? []).reduce(
+      (acc, p) => acc.add(p.amount),
+      new Prisma.Decimal(0),
+    );
+    const fullyPaid =
+      order.bill != null && acceptedTotal.gte(order.bill.amount);
+    const refundDue = acceptedTotal.toFixed(2);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: orderId, status: OrderStatus.CONFIRMED },
+        data: { status: OrderStatus.REFUNDED },
+      });
+      if (count === 0) {
+        throw new ConflictException('This order has already been decided.');
+      }
+      if (order.bill && !order.bill.voidedAt && !fullyPaid) {
+        await this.bills.voidBill(
+          ownerId,
+          order.bill.id,
+          { reason: 'Order refunded' },
+          tx,
+        );
+      }
+      await appendAudit(tx, {
+        actorId: ownerId,
+        action: OwnerAuditAction.REFUND_ORDER,
+        targetType: 'Order',
+        targetId: orderId,
+        metadata: { billId: order.bill?.id ?? null, refundDue },
+      });
+      await this.restockLines(tx, order.lines);
+      return tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        include: { lines: true },
+      });
+    });
+
+    if (order.tenancy.userId) {
+      await this.notifications.create({
+        userId: order.tenancy.userId,
+        type: NotificationType.ORDER_REFUNDED,
+        title: 'Order refunded',
+        body:
+          acceptedTotal.gt(0)
+            ? `Your order was refunded. ₱${refundDue} is due back to you.`
+            : 'Your order was refunded.',
+        payload: { orderId, refundDue },
+      });
+    }
+
+    return { ...updated, refundDue };
   }
 
   /**

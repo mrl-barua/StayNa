@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { OrderSlot } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -36,6 +38,14 @@ export class CreateCatalogItemDto {
   @IsString()
   @MaxLength(60)
   category?: string;
+  @ApiProperty({
+    required: false,
+    description: 'Remaining units. Omit for untracked/unlimited stock.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stockCount?: number;
 }
 
 export class UpdateCatalogItemDto {
@@ -57,6 +67,16 @@ export class UpdateCatalogItemDto {
   @IsOptional()
   @IsBoolean()
   available?: boolean;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description:
+      'Remaining units. Pass null to go back to untracked/unlimited stock.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stockCount?: number | null;
 }
 
 export class OrderLineDto {
@@ -77,6 +97,11 @@ export class PlaceOrderDto {
   @IsString()
   @MaxLength(280)
   note?: string;
+
+  @ApiProperty({ required: false, enum: OrderSlot })
+  @IsOptional()
+  @IsEnum(OrderSlot)
+  requestedSlot?: OrderSlot;
 }
 
 export class DeclineOrderDto {

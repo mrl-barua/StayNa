@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/utils/formats.dart';
 import '../domain/models.dart';
 
 final orderingRepositoryProvider = Provider<OrderingRepository>(
@@ -41,27 +42,39 @@ class OrderingRepository {
     required String name,
     required String price,
     String? category,
+    int? stockCount,
   }) async {
     final res = await _dio.post('/houses/$houseId/catalog', data: {
       'name': name,
       'price': price,
       if (category != null && category.isNotEmpty) 'category': category,
+      if (stockCount != null) 'stockCount': stockCount,
     });
     return CatalogItem.fromJson(res.data as Map<String, dynamic>);
   }
 
+  /// [stockCount] omitted leaves stock tracking unchanged; pass a value to
+  /// set it. [clearStockCount] sends an explicit `null` to revert a
+  /// previously tracked item back to untracked/unlimited — a plain nullable
+  /// default can't distinguish "omit" from "explicit null" on the wire.
   Future<CatalogItem> updateItem(
     String itemId, {
     String? name,
     String? price,
     String? category,
     bool? available,
+    int? stockCount,
+    bool clearStockCount = false,
   }) async {
     final res = await _dio.patch('/catalog/$itemId', data: {
       if (name != null) 'name': name,
       if (price != null) 'price': price,
       if (category != null) 'category': category,
       if (available != null) 'available': available,
+      if (clearStockCount)
+        'stockCount': null
+      else if (stockCount != null)
+        'stockCount': stockCount,
     });
     return CatalogItem.fromJson(res.data as Map<String, dynamic>);
   }
@@ -96,6 +109,18 @@ class OrderingRepository {
     return Order.fromJson(res.data as Map<String, dynamic>);
   }
 
+  /// Refunds a CONFIRMED order. Returns the updated order plus `refundDue` —
+  /// the accepted-payments total on its (possibly now-voided) bill that the
+  /// owner still owes the tenant back.
+  Future<({Order order, double refundDue})> refund(String orderId) async {
+    final res = await _dio.post('/orders/$orderId/refund');
+    final data = res.data as Map<String, dynamic>;
+    return (
+      order: Order.fromJson(data),
+      refundDue: parseDecimal(data['refundDue'] ?? 0),
+    );
+  }
+
   // --- Tenant ---
   Future<List<CatalogItem>> tenantCatalog(String tenancyId) async {
     final res = await _dio.get(
@@ -109,6 +134,7 @@ class OrderingRepository {
     String tenancyId, {
     required List<({String catalogItemId, int quantity})> lines,
     String? note,
+    OrderSlot? requestedSlot,
   }) async {
     final res = await _dio.post('/tenancies/$tenancyId/orders', data: {
       'lines': [
@@ -116,6 +142,7 @@ class OrderingRepository {
           {'catalogItemId': l.catalogItemId, 'quantity': l.quantity},
       ],
       if (note != null && note.isNotEmpty) 'note': note,
+      if (requestedSlot != null) 'requestedSlot': requestedSlot.api,
     });
     return Order.fromJson(res.data as Map<String, dynamic>);
   }

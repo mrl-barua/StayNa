@@ -99,18 +99,36 @@ class _CatalogRow extends ConsumerWidget {
     final cart = ref.watch(orderCartProvider(tenancyId));
     final qty = cart.items[item] ?? 0;
     final notifier = ref.read(orderCartProvider(tenancyId).notifier);
+    final theme = Theme.of(context);
+    final priceStyle =
+        theme.textTheme.bodyMedium!.copyWith(color: context.colors.textSecondary);
+    final outOfStock = item.isOutOfStock;
+    // Once stock is tracked, the stepper may never add past what's left.
+    final canAddMore = !item.isTracked || qty < item.stockCount!;
     return ListTile(
       title: Text(item.name),
-      subtitle: Text(
-        formatPeso(item.price),
-        style: Theme.of(context)
-            .textTheme
-            .bodyMedium!
-            .copyWith(color: context.colors.textSecondary),
-      ),
+      subtitle: item.isTracked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(formatPeso(item.price), style: priceStyle),
+                Text(
+                  outOfStock ? 'Out of stock' : '${item.stockCount} left',
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: outOfStock
+                        ? context.colors.danger
+                        : context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            )
+          : Text(formatPeso(item.price), style: priceStyle),
       trailing: qty == 0
           ? OutlinedButton(
-              onPressed: item.available ? () => notifier.add(item) : null,
+              onPressed: (item.available && !outOfStock)
+                  ? () => notifier.add(item)
+                  : null,
               child: const Text('Add'),
             )
           : Row(
@@ -122,7 +140,7 @@ class _CatalogRow extends ConsumerWidget {
                 ),
                 Text('$qty'),
                 IconButton(
-                  onPressed: () => notifier.add(item),
+                  onPressed: canAddMore ? () => notifier.add(item) : null,
                   icon: const Icon(Icons.add),
                 ),
               ],
@@ -141,6 +159,7 @@ class _CartSheet extends ConsumerStatefulWidget {
 
 class _CartSheetState extends ConsumerState<_CartSheet> {
   final _note = TextEditingController();
+  OrderSlot? _slot;
   bool _busy = false;
 
   @override
@@ -158,6 +177,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             widget.tenancyId,
             lines: cart.lines,
             note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+            requestedSlot: _slot,
           );
       if (!mounted) return;
       notifier.clear();
@@ -225,6 +245,19 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             controller: _note,
             maxLength: 280,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
+          ),
+          DropdownButtonFormField<OrderSlot?>(
+            initialValue: _slot,
+            decoration:
+                const InputDecoration(labelText: 'Delivery time (optional)'),
+            items: const [
+              DropdownMenuItem(value: null, child: Text('None')),
+              DropdownMenuItem(value: OrderSlot.morning, child: Text('Morning')),
+              DropdownMenuItem(
+                  value: OrderSlot.afternoon, child: Text('Afternoon')),
+              DropdownMenuItem(value: OrderSlot.evening, child: Text('Evening')),
+            ],
+            onChanged: (v) => setState(() => _slot = v),
           ),
           const SizedBox(height: 8),
           SizedBox(

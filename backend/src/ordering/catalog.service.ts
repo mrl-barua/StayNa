@@ -48,7 +48,12 @@ export class CatalogService {
   async createItem(
     ownerId: string,
     houseId: string,
-    dto: { name: string; price: string; category?: string },
+    dto: {
+      name: string;
+      price: string;
+      category?: string;
+      stockCount?: number;
+    },
   ) {
     await this.assertOwnerPro(ownerId);
     await this.assertHouseOwned(ownerId, houseId);
@@ -62,6 +67,8 @@ export class CatalogService {
         name: dto.name,
         price: decimalPrice,
         category: dto.category,
+        // Omitted (undefined) = untracked/unlimited stock.
+        stockCount: dto.stockCount,
       },
     });
   }
@@ -74,6 +81,7 @@ export class CatalogService {
       price?: string;
       category?: string;
       available?: boolean;
+      stockCount?: number | null;
     },
   ) {
     await this.assertItemOwned(ownerId, itemId);
@@ -91,6 +99,8 @@ export class CatalogService {
         price: decimalPrice,
         category: dto.category,
         available: dto.available,
+        // Omitted = unchanged; explicit null clears tracking back to unlimited.
+        stockCount: dto.stockCount,
       },
     });
   }

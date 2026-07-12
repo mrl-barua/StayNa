@@ -20,6 +20,9 @@ import '../../features/bills/presentation/bill_detail_screen.dart';
 import '../../features/bills/presentation/bills_screen.dart';
 import '../../features/bills/presentation/owner_bills_screen.dart';
 import '../../features/bills/presentation/submit_payment_screen.dart';
+import '../../features/expenses/domain/models.dart';
+import '../../features/expenses/presentation/expense_form_screen.dart';
+import '../../features/expenses/presentation/owner_expenses_screen.dart';
 import '../../features/house_rules/presentation/owner_house_rules_screen.dart';
 import '../../features/house_rules/presentation/tenant_house_rules_screen.dart';
 import '../../features/my_room/presentation/my_room_screen.dart';
@@ -50,6 +53,7 @@ import '../../features/rooms/presentation/transfer_room_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/reports/presentation/arrears_aging_screen.dart';
+import '../../features/reports/presentation/pnl_report_screen.dart';
 import '../../features/reports/presentation/revenue_report_screen.dart';
 import '../../features/subscription/domain/models.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
@@ -492,6 +496,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                       child: const RevenueReportScreen(),
                     ),
                   ),
+                  GoRoute(
+                    path: 'pnl',
+                    pageBuilder: (context, state) => bubbleRevealPage(
+                      state: state,
+                      child: const PnlReportScreen(),
+                    ),
+                  ),
                 ],
               ),
               // Owner-wide bills, optionally pre-filtered via ?status= (still
@@ -629,6 +640,36 @@ final routerProvider = Provider<GoRouter>((ref) {
                               child: BillTemplateFormScreen(
                                 houseId: state.pathParameters['houseId']!,
                                 existing: state.extra as BillTemplate?,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'expenses',
+                        pageBuilder: (context, state) => bubbleRevealPage(
+                          state: state,
+                          child: OwnerExpensesScreen(
+                            houseId: state.pathParameters['houseId']!,
+                          ),
+                        ),
+                        routes: [
+                          GoRoute(
+                            path: 'new',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: ExpenseFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                              ),
+                            ),
+                          ),
+                          GoRoute(
+                            path: ':expenseId/edit',
+                            pageBuilder: (context, state) => MaterialPage(
+                              fullscreenDialog: true,
+                              child: ExpenseFormScreen(
+                                houseId: state.pathParameters['houseId']!,
+                                existing: state.extra as Expense?,
                               ),
                             ),
                           ),

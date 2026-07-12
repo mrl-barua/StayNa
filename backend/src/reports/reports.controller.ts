@@ -1,4 +1,4 @@
-import { Controller, Get, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { manilaToday } from '../bills/manila-date';
@@ -6,10 +6,12 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ArrearsQueryDto } from './dto/arrears.dto';
+import { PatchEmailSubscriptionDto } from './dto/email-subscription.dto';
+import { PnlQueryDto } from './dto/pnl.dto';
 import { RevenueQueryDto } from './dto/revenue.dto';
-import { renderArrearsCsv, renderRevenueCsv } from './reports-csv';
+import { renderArrearsCsv, renderPnlCsv, renderRevenueCsv } from './reports-csv';
 import { renderArrearsPdf } from './reports-pdf';
-import { renderArrearsXlsx, renderRevenueXlsx } from './reports-xlsx';
+import { renderArrearsXlsx, renderPnlXlsx, renderRevenueXlsx } from './reports-xlsx';
 import { ReportsService } from './reports.service';
 
 const XLSX_MIME =
@@ -21,6 +23,28 @@ const XLSX_MIME =
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
+
+  @Get('email-subscription')
+  @ApiOperation({
+    summary:
+      'Whether this owner is opted into the monthly emailed report exports',
+  })
+  getEmailSubscription(@CurrentUser() u: AuthUser) {
+    return this.reports.getEmailSubscription(u.id);
+  }
+
+  @Patch('email-subscription')
+  @ApiOperation({
+    summary:
+      'Opt in/out of the monthly emailed report exports (revenue + arrears ' +
+      "XLSX, sent on the 1st of each month to Pro owners' inboxes)",
+  })
+  setEmailSubscription(
+    @CurrentUser() u: AuthUser,
+    @Body() dto: PatchEmailSubscriptionDto,
+  ) {
+    return this.reports.setEmailSubscription(u.id, dto.enabled);
+  }
 
   @Get('arrears')
   @ApiOperation({ summary: "A Pro owner's arrears aging (collections worklist)" })
@@ -114,6 +138,49 @@ export class ReportsController {
     return new StreamableFile(buffer, {
       type: XLSX_MIME,
       disposition: `attachment; filename="revenue-${report.period.from}-to-${report.period.to}.xlsx"`,
+    });
+  }
+
+  @Get('pnl')
+  @ApiOperation({
+    summary: "A Pro owner's profit & loss (revenue - expenses = net), bucketed by Manila month",
+  })
+  async pnl(@CurrentUser() u: AuthUser, @Query() query: PnlQueryDto) {
+    const report = await this.reports.pnl(u.id, query);
+    // Per-house breakdown is redundant once the caller has already filtered
+    // to one house — mirrors ReportsController.revenue.
+    if (query.houseId) {
+      const { houses: _houses, ...rest } = report;
+      return rest;
+    }
+    return report;
+  }
+
+  @Get('pnl.csv')
+  @ApiOperation({ summary: "A Pro owner's P&L report as a CSV" })
+  async pnlCsv(
+    @CurrentUser() u: AuthUser,
+    @Query() query: PnlQueryDto,
+  ): Promise<StreamableFile> {
+    const report = await this.reports.pnl(u.id, query);
+    const buffer = Buffer.from(renderPnlCsv(report), 'utf8');
+    return new StreamableFile(buffer, {
+      type: 'text/csv',
+      disposition: `attachment; filename="pnl-${report.period.from}-to-${report.period.to}.csv"`,
+    });
+  }
+
+  @Get('pnl.xlsx')
+  @ApiOperation({ summary: "A Pro owner's P&L report as an XLSX" })
+  async pnlXlsx(
+    @CurrentUser() u: AuthUser,
+    @Query() query: PnlQueryDto,
+  ): Promise<StreamableFile> {
+    const report = await this.reports.pnl(u.id, query);
+    const buffer = await renderPnlXlsx(report);
+    return new StreamableFile(buffer, {
+      type: XLSX_MIME,
+      disposition: `attachment; filename="pnl-${report.period.from}-to-${report.period.to}.xlsx"`,
     });
   }
 }

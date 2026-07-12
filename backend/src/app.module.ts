@@ -14,6 +14,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { validateEnv } from './env.validation';
 import { RolesGuard } from './common/guards/roles.guard';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { ExpensesModule } from './expenses/expenses.module';
 import { GuestsModule } from './guests/guests.module';
 import { HouseRulesModule } from './house-rules/house-rules.module';
 import { HousesModule } from './houses/houses.module';
@@ -65,6 +66,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     MetaModule,
     HouseRulesModule,
     VisitorPassesModule,
+    ExpensesModule,
   ],
   controllers: [AppController],
   providers: [

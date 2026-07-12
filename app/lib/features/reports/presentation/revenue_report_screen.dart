@@ -207,6 +207,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                         padding: const EdgeInsets.only(bottom: 32),
                         children: [
                           _TotalsHeader(report: r),
+                          const _EmailSubscriptionToggle(),
                           Padding(
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 16),
@@ -333,6 +334,75 @@ class _TotalsHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Owner opt-in toggle for the monthly emailed report exports (revenue +
+/// arrears XLSX, mailed on the 1st of each month by the backend cron).
+/// Reads current state from `emailSubscriptionProvider`, PATCHes on toggle,
+/// and reverts + snackbars on failure.
+class _EmailSubscriptionToggle extends ConsumerStatefulWidget {
+  const _EmailSubscriptionToggle();
+
+  @override
+  ConsumerState<_EmailSubscriptionToggle> createState() =>
+      _EmailSubscriptionToggleState();
+}
+
+class _EmailSubscriptionToggleState
+    extends ConsumerState<_EmailSubscriptionToggle> {
+  bool _busy = false;
+  // Optimistic local override; null means "trust the provider's fetched
+  // value" (initial load, or after a successful revert).
+  bool? _overrideValue;
+
+  Future<void> _toggle(bool value) async {
+    final previous = _overrideValue;
+    setState(() {
+      _overrideValue = value;
+      _busy = true;
+    });
+    try {
+      final state = await ref
+          .read(reportsRepositoryProvider)
+          .setEmailSubscription(value);
+      if (!mounted) return;
+      setState(() => _overrideValue = state.enabled);
+      ref.invalidate(emailSubscriptionProvider);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _overrideValue = previous);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final subscription = ref.watch(emailSubscriptionProvider);
+    return subscription.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (state) {
+        final value = _overrideValue ?? state.enabled;
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          child: SwitchListTile(
+            value: value,
+            onChanged: _busy ? null : _toggle,
+            title: const Text('Email me monthly reports'),
+            subtitle: Text(
+              'Revenue + arrears spreadsheets on the 1st of each month',
+              style: TextStyle(color: colors.textSecondary),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,5 +1,6 @@
 import { stringify } from 'csv-stringify/sync';
 import { ArrearsReport } from './dto/arrears.dto';
+import { PNL_CATEGORY_ORDER, PnlMonth, PnlReport } from './dto/pnl.dto';
 import { RevenueReport } from './dto/revenue.dto';
 
 const COLUMNS = [
@@ -14,6 +15,15 @@ const COLUMNS = [
 ];
 
 const REVENUE_COLUMNS = ['House', 'Month', 'Revenue', 'OccupancyRate'];
+
+const PNL_COLUMNS = [
+  'House',
+  'Month',
+  'Revenue',
+  ...PNL_CATEGORY_ORDER,
+  'Expenses',
+  'Net',
+];
 
 /**
  * Excel/Sheets execute cells starting with `=`, `+`, `-` or `@` as formulas.
@@ -68,4 +78,36 @@ export function renderRevenueCsv(report: RevenueReport): string {
     rows.push(['TOTAL', m.month, m.revenue, m.occupancyRate]);
   }
   return stringify(rows, { header: true, columns: REVENUE_COLUMNS });
+}
+
+/** One row's category amounts, in PNL_CATEGORY_ORDER, for renderPnlCsv/Xlsx. */
+function categoryAmounts(month: PnlMonth): string[] {
+  const byCategory = new Map(month.expensesByCategory.map((c) => [c.category, c.amount]));
+  return PNL_CATEGORY_ORDER.map((c) => byCategory.get(c) ?? '0.00');
+}
+
+/**
+ * Flat CSV: one row per house-month plus a `TOTAL` row per month, each
+ * carrying revenue, the fixed category breakdown, total expenses and net
+ * (mirrors renderRevenueCsv). `report.houses` is always populated by the
+ * service regardless of the `houseId` filter — see ReportsService.pnl.
+ */
+export function renderPnlCsv(report: PnlReport): string {
+  const rows: (string | number)[][] = [];
+  for (const house of report.houses) {
+    for (const m of house.months) {
+      rows.push([
+        csvSafe(house.houseName),
+        m.month,
+        m.revenue,
+        ...categoryAmounts(m),
+        m.expenses,
+        m.net,
+      ]);
+    }
+  }
+  for (const m of report.months) {
+    rows.push(['TOTAL', m.month, m.revenue, ...categoryAmounts(m), m.expenses, m.net]);
+  }
+  return stringify(rows, { header: true, columns: PNL_COLUMNS });
 }

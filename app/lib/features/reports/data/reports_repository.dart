@@ -12,6 +12,21 @@ class ReportsRepository {
   ReportsRepository(this._dio);
   final Dio _dio;
 
+  /// Whether this owner is opted into the monthly emailed report exports.
+  Future<EmailSubscriptionState> getEmailSubscription() async {
+    final res = await _dio.get('/reports/email-subscription');
+    return EmailSubscriptionState.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  /// Opt in/out of the monthly emailed report exports; returns the new state.
+  Future<EmailSubscriptionState> setEmailSubscription(bool enabled) async {
+    final res = await _dio.patch(
+      '/reports/email-subscription',
+      data: {'enabled': enabled},
+    );
+    return EmailSubscriptionState.fromJson(res.data as Map<String, dynamic>);
+  }
+
   Future<ArrearsReport> arrears({String? houseId}) async {
     final res = await _dio.get(
       '/reports/arrears',
@@ -48,6 +63,29 @@ class ReportsRepository {
   Future<List<int>> revenueXlsx({String? from, String? to, String? houseId}) =>
       _download(
         '/reports/revenue.xlsx',
+        _query({'from': from, 'to': to, 'houseId': houseId}),
+      );
+
+  /// P&L (revenue - expenses = net) trend for [from]/[to] (YYYY-MM-DD, null
+  /// for the backend's trailing-12-month default), optionally scoped to
+  /// [houseId].
+  Future<PnlReport> pnl({String? from, String? to, String? houseId}) async {
+    final res = await _dio.get(
+      '/reports/pnl',
+      queryParameters: _query({'from': from, 'to': to, 'houseId': houseId}),
+    );
+    return PnlReport.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<List<int>> pnlCsv({String? from, String? to, String? houseId}) =>
+      _download(
+        '/reports/pnl.csv',
+        _query({'from': from, 'to': to, 'houseId': houseId}),
+      );
+
+  Future<List<int>> pnlXlsx({String? from, String? to, String? houseId}) =>
+      _download(
+        '/reports/pnl.xlsx',
         _query({'from': from, 'to': to, 'houseId': houseId}),
       );
 

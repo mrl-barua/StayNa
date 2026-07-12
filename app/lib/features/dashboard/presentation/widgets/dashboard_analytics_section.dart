@@ -119,6 +119,15 @@ class _Analytics extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: OutlinedButton.icon(
+            onPressed: () => context.push('/o/dashboard/pnl'),
+            icon: const Icon(Icons.calculate_outlined),
+            label: const Text('Profit & loss'),
+          ),
+        ),
         const SectionHeader(title: 'Needs attention'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

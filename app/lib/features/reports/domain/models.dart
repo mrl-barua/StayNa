@@ -1,4 +1,5 @@
 import '../../../core/utils/formats.dart';
+import '../../expenses/domain/models.dart' show ExpenseCategory;
 
 class BucketTotals {
   const BucketTotals({
@@ -117,6 +118,18 @@ class ArrearsHouse {
   final BucketTotals byBucket;
   final double total;
   final List<ArrearsTenant> tenants;
+}
+
+/// Owner opt-in state for the monthly emailed report exports (revenue +
+/// arrears XLSX, sent on the 1st of each month) — `GET`/`PATCH
+/// /reports/email-subscription`.
+class EmailSubscriptionState {
+  const EmailSubscriptionState({required this.enabled});
+
+  factory EmailSubscriptionState.fromJson(Map<String, dynamic> json) =>
+      EmailSubscriptionState(enabled: json['enabled'] as bool? ?? false);
+
+  final bool enabled;
 }
 
 class ArrearsReport {
@@ -246,4 +259,129 @@ class RevenueReport {
   final List<RevenueHouseBreakdown> houses;
 
   bool get isEmpty => months.every((m) => m.revenue == 0);
+}
+
+/// One expense category's total for a month (always all 5 categories,
+/// zero-filled server-side).
+class PnlCategoryAmount {
+  const PnlCategoryAmount({required this.category, required this.amount});
+
+  factory PnlCategoryAmount.fromJson(Map<String, dynamic> json) =>
+      PnlCategoryAmount(
+        category: ExpenseCategory.fromApi(json['category'] as String),
+        amount: parseDecimal(json['amount']),
+      );
+
+  final ExpenseCategory category;
+  final double amount;
+}
+
+/// One month of the P&L report's overall trend (all houses, or just the
+/// filtered one).
+class PnlMonth {
+  const PnlMonth({
+    required this.month,
+    required this.revenue,
+    required this.expenses,
+    required this.net,
+    required this.expensesByCategory,
+  });
+
+  factory PnlMonth.fromJson(Map<String, dynamic> json) => PnlMonth(
+        month: json['month'] as String,
+        revenue: parseDecimal(json['revenue']),
+        expenses: parseDecimal(json['expenses']),
+        net: parseDecimal(json['net']),
+        expensesByCategory: [
+          for (final c in (json['expensesByCategory'] as List? ?? []))
+            PnlCategoryAmount.fromJson(c as Map<String, dynamic>),
+        ],
+      );
+
+  /// YYYY-MM.
+  final String month;
+  final double revenue;
+  final double expenses;
+  final double net;
+  final List<PnlCategoryAmount> expensesByCategory;
+}
+
+class PnlHouseBreakdown {
+  const PnlHouseBreakdown({
+    required this.houseId,
+    required this.houseName,
+    required this.months,
+    required this.totalRevenue,
+    required this.totalExpenses,
+    required this.totalNet,
+  });
+
+  factory PnlHouseBreakdown.fromJson(Map<String, dynamic> json) {
+    final totals = json['totals'] as Map<String, dynamic>;
+    return PnlHouseBreakdown(
+      houseId: json['houseId'] as String,
+      houseName: json['houseName'] as String,
+      months: [
+        for (final m in (json['months'] as List? ?? []))
+          PnlMonth.fromJson(m as Map<String, dynamic>),
+      ],
+      totalRevenue: parseDecimal(totals['revenue']),
+      totalExpenses: parseDecimal(totals['expenses']),
+      totalNet: parseDecimal(totals['net']),
+    );
+  }
+
+  final String houseId;
+  final String houseName;
+  final List<PnlMonth> months;
+  final double totalRevenue;
+  final double totalExpenses;
+  final double totalNet;
+}
+
+class PnlReport {
+  const PnlReport({
+    required this.periodFrom,
+    required this.periodTo,
+    required this.houseId,
+    required this.months,
+    required this.totalRevenue,
+    required this.totalExpenses,
+    required this.totalNet,
+    required this.houses,
+  });
+
+  factory PnlReport.fromJson(Map<String, dynamic> json) {
+    final period = json['period'] as Map<String, dynamic>;
+    final totals = json['totals'] as Map<String, dynamic>;
+    return PnlReport(
+      periodFrom: DateTime.parse(period['from'] as String),
+      periodTo: DateTime.parse(period['to'] as String),
+      houseId: json['houseId'] as String?,
+      months: [
+        for (final m in (json['months'] as List? ?? []))
+          PnlMonth.fromJson(m as Map<String, dynamic>),
+      ],
+      totalRevenue: parseDecimal(totals['revenue']),
+      totalExpenses: parseDecimal(totals['expenses']),
+      totalNet: parseDecimal(totals['net']),
+      // Omitted by the server when `houseId` was requested (redundant with a
+      // single house already selected) — mirrors RevenueReport.houses.
+      houses: [
+        for (final h in (json['houses'] as List? ?? []))
+          PnlHouseBreakdown.fromJson(h as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  final DateTime periodFrom;
+  final DateTime periodTo;
+  final String? houseId;
+  final List<PnlMonth> months;
+  final double totalRevenue;
+  final double totalExpenses;
+  final double totalNet;
+  final List<PnlHouseBreakdown> houses;
+
+  bool get isEmpty => months.every((m) => m.revenue == 0 && m.expenses == 0);
 }

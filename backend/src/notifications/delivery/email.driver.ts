@@ -1,9 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createTransport, Transporter } from 'nodemailer';
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface EmailMessage {
   subject: string;
   text: string;
+  /** Optional file attachments (e.g. XLSX report exports) — nodemailer sends these natively. */
+  attachments?: EmailAttachment[];
 }
 
 /**
@@ -39,6 +46,7 @@ export class EmailDriver {
       to,
       subject: message.subject,
       text: message.text,
+      attachments: message.attachments,
     });
   }
 }

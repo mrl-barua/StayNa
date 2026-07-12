@@ -243,6 +243,17 @@ class _BillingSection extends StatelessWidget {
           onTap: () => context.push('/o/rooms/house/$houseId/bill-templates'),
         ),
         Divider(height: 0.5, indent: 72, color: colors.divider),
+        ListTile(
+          leading: const Icon(Icons.receipt_outlined),
+          title: const Text('Expenses'),
+          subtitle: Text(
+            'Repairs, utilities, supplies — track what this house costs you',
+            style: TextStyle(color: colors.textSecondary),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/o/rooms/house/$houseId/expenses'),
+        ),
+        Divider(height: 0.5, indent: 72, color: colors.divider),
       ],
     );
   }

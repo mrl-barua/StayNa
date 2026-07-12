@@ -88,6 +88,9 @@ class HouseDetailScreen extends ConsumerWidget {
                 // Reachable on archived houses too — the rules screen itself
                 // goes read-only there.
                 _PoliciesSection(houseId: house.id),
+                // Reachable on archived houses too — the templates screen
+                // itself goes read-only there (IMPROVEMENTS §7).
+                _BillingSection(houseId: house.id),
                 if (!house.isArchived)
                   _OrderingSection(
                     houseId: house.id,
@@ -166,15 +169,16 @@ class _InfoTile extends StatelessWidget {
                 width: 120,
                 child: Text(
                   label,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium!
-                      .copyWith(color: colors.textSecondary),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
                 ),
               ),
               Expanded(
-                child:
-                    Text(value, style: Theme.of(context).textTheme.bodyMedium),
+                child: Text(
+                  value,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
             ],
           ),
@@ -214,6 +218,36 @@ class _PoliciesSection extends StatelessWidget {
   }
 }
 
+/// Entry to the recurring-charges (bill templates) management screen
+/// (IMPROVEMENTS §7).
+class _BillingSection extends StatelessWidget {
+  const _BillingSection({required this.houseId});
+
+  final String houseId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'Billing'),
+        ListTile(
+          leading: const Icon(Icons.receipt_long_outlined),
+          title: const Text('Recurring charges'),
+          subtitle: Text(
+            'Electricity, water, wifi — billed automatically each month',
+            style: TextStyle(color: colors.textSecondary),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/o/rooms/house/$houseId/bill-templates'),
+        ),
+        Divider(height: 0.5, indent: 72, color: colors.divider),
+      ],
+    );
+  }
+}
+
 class _OrderingSection extends ConsumerStatefulWidget {
   const _OrderingSection({required this.houseId, required this.enabled});
 
@@ -230,7 +264,9 @@ class _OrderingSectionState extends ConsumerState<_OrderingSection> {
   Future<void> _toggle(bool value) async {
     setState(() => _busy = true);
     try {
-      await ref.read(dioProvider).patch(
+      await ref
+          .read(dioProvider)
+          .patch(
             '/houses/${widget.houseId}/ordering',
             data: {'enabled': value},
           );

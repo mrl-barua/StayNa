@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
 COPY package*.json ./
 RUN npm ci
 COPY prisma ./prisma
-RUN npx prisma generate
+RUN DATABASE_URL="postgresql://dummy:dummy@localhost/dummy" npx prisma generate
 COPY . .
 RUN npm run build
 

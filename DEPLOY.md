@@ -19,17 +19,18 @@ uploads, nightly backups).
 
 ---
 
-## Two ways to deploy — pick one
+## Three ways to deploy — pick one
 
-This repo supports **both**, and they share the AWS setup:
+This repo supports **multiple** deployment methods:
 
-- **Option A — Docker Compose (recommended):** one command brings up Postgres +
+- **Option A — Docker Compose (recommended for VPS):** one command brings up Postgres +
   API + Caddy. Reproducible, no system Node/Postgres to manage. Do **Steps 1–2**
   (launch EC2 + system prep), then jump to **[Option A — Docker Compose](#option-a--deploy-with-docker-compose)** at the bottom and skip Steps 3–10.
 - **Option B — Native (PM2):** install Node, Postgres, and Caddy directly on the
   host. More moving parts, but nothing is containerized. Follow **Steps 1–10** in order.
+- **Option C — Railway (PaaS):** The easiest fully-managed way. Requires zero server setup. Jump to **[Option C — Deploy with Railway (PaaS)](#option-c--deploy-with-railway-paas)** at the very bottom.
 
-Both end at the same place: `https://api.yourdomain.com`. If unsure, use Option A.
+All methods end at the same place: `https://api.yourdomain.com`. If unsure, use Option C for speed or Option A for cost-control on AWS.
 
 ---
 
@@ -483,3 +484,47 @@ Sign in at the Vercel URL with the admin account from the step above. See
   EC2 instance only. More resilient, costs more.
 - **Docker Compose:** see [Option A](#option-a--deploy-with-docker-compose) above —
   it's the recommended path.
+
+---
+
+## Option C — Deploy with Railway (PaaS)
+
+Railway is a fully managed platform where you can deploy the backend without managing a server. It automatically detects the `Dockerfile` inside the `backend` folder.
+
+### C1. Create a Database
+1. Log in to [Railway](https://railway.app/).
+2. Click **New Project** → **Provision PostgreSQL**.
+3. Once provisioned, Railway will generate a `DATABASE_URL` internally.
+
+### C2. Deploy the API
+1. In the same Railway Project, click **New** → **GitHub Repo**.
+2. Select your `StayNa` repository.
+3. **Before it deploys (or if the first build fails), change the root directory:**
+   - Go to the new API service **Settings**.
+   - Under **Build**, set the **Root Directory** to `/backend`.
+4. Railway will automatically detect the `Dockerfile` in `/backend` and use it to build and run the app. The `Dockerfile` already handles applying Prisma migrations on startup.
+
+### C3. Set Environment Variables
+Go to the API service **Variables** tab and add the following:
+- `JWT_ACCESS_SECRET` = (generate a random string, e.g., using `openssl rand -hex 32`)
+- `JWT_ACCESS_TTL_SECONDS` = `900`
+- `JWT_REFRESH_TTL_DAYS` = `30`
+- `NODE_ENV` = `production`
+- `TZ` = `Asia/Manila`
+- `DATABASE_URL` = `${{ Postgres.DATABASE_URL }}` (Click "Add Reference" and select the Postgres service's `DATABASE_URL`).
+
+### C4. Persistent Uploads (Volumes)
+Railway containers have an ephemeral filesystem. If you are uploading images locally (`UPLOAD_DIR`), they will be lost when the container restarts. You must attach a Volume:
+1. Go to the API service **Volumes** tab.
+2. Click **New Volume** and mount it to `/app/uploads`.
+3. Go back to **Variables** and add:
+   - `UPLOAD_DIR` = `/app/uploads`
+
+*(Alternatively, you can use S3 by setting `UPLOAD_BUCKET` and AWS credentials instead of a Volume.)*
+
+### C5. Add a Public Domain
+1. Go to the API service **Settings**.
+2. Under **Networking**, click **Generate Domain** (or add your custom domain).
+3. Wait for the new deployment to finish. Your backend is now live at the generated HTTPS URL!
+
+> **Note:** To create the initial admin user, use the Railway CLI: `railway shell` into your API service, then run `node dist/create-admin.js admin@yourdomain.com 'a-strong-password' 'Your Name'`.

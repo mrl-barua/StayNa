@@ -74,6 +74,10 @@ import 'bubble_transition.dart';
 import 'role_shell.dart';
 import 'unknown_route_screen.dart';
 
+// Create and edit flows push onto the root navigator (`parentNavigatorKey`)
+// so they cover the shell: full-screen, no tab bar. Their paths are unchanged.
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
 // One navigator key per branch, shared between each StatefulShellBranch and the
 // SwipeableShellBody so the pager can read a branch's `canPop` (root-only swipe
 // gate). Length must equal the tab count of the matching shell.
@@ -215,6 +219,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
+    navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refresh,
     // Capture navigation breadcrumbs only when Sentry is active (non-empty DSN);
@@ -352,6 +357,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         path: 'new',
+                        parentNavigatorKey: _rootNavigatorKey,
                         pageBuilder: (context, state) => const MaterialPage(
                           fullscreenDialog: true,
                           child: NewVisitorPassScreen(),
@@ -382,6 +388,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         path: 'pay',
+                        parentNavigatorKey: _rootNavigatorKey,
                         pageBuilder: (context, state) => MaterialPage(
                           fullscreenDialog: true,
                           child: SubmitPaymentScreen(
@@ -406,6 +413,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'new',
+                    parentNavigatorKey: _rootNavigatorKey,
                     pageBuilder: (context, state) => const MaterialPage(
                       fullscreenDialog: true,
                       child: NewTicketScreen(),
@@ -466,6 +474,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'upgrade',
+                    parentNavigatorKey: _rootNavigatorKey,
                     pageBuilder: (context, state) => MaterialPage(
                       fullscreenDialog: true,
                       child: RequestUpgradeScreen(
@@ -475,6 +484,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(
                     path: 'downgrade',
+                    parentNavigatorKey: _rootNavigatorKey,
                     pageBuilder: (context, state) => MaterialPage(
                       fullscreenDialog: true,
                       child: RequestDowngradeScreen(
@@ -544,11 +554,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'new-house',
+                    parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) =>
                         HouseFormScreen(existing: state.extra as House?),
                   ),
                   GoRoute(
                     path: 'new-room',
+                    parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => RoomFormScreen(
                       houseId: state.uri.queryParameters['houseId'],
                     ),
@@ -564,6 +576,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
                         builder: (context, state) =>
                             HouseFormScreen(existing: state.extra as House?),
                       ),
@@ -578,6 +591,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         routes: [
                           GoRoute(
                             path: 'new',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: CatalogItemFormScreen(
@@ -587,6 +601,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: ':itemId/edit',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: CatalogItemFormScreen(
@@ -626,6 +641,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         routes: [
                           GoRoute(
                             path: 'new',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: BillTemplateFormScreen(
@@ -635,6 +651,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: ':templateId/edit',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: BillTemplateFormScreen(
@@ -656,6 +673,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         routes: [
                           GoRoute(
                             path: 'new',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: ExpenseFormScreen(
@@ -665,6 +683,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: ':expenseId/edit',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: ExpenseFormScreen(
@@ -688,12 +707,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
                         builder: (context, state) => RoomFormScreen(
                           existing: state.extra as RoomSummary?,
                         ),
                       ),
                       GoRoute(
                         path: 'add-tenant',
+                        parentNavigatorKey: _rootNavigatorKey,
                         builder: (context, state) => TenantFormScreen(
                           roomId: state.pathParameters['roomId']!,
                           room: state.extra as RoomSummary?,
@@ -701,6 +722,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ),
                       GoRoute(
                         path: 'tenancy/:tenancyId/edit',
+                        parentNavigatorKey: _rootNavigatorKey,
                         builder: (context, state) => TenantFormScreen(
                           roomId: state.pathParameters['roomId']!,
                           existing: state.extra as Tenancy?,
@@ -717,6 +739,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         routes: [
                           GoRoute(
                             path: 'identity',
+                            parentNavigatorKey: _rootNavigatorKey,
                             // `extra` is the fast path; a cold deep link fetches
                             // the detail by the :tenancyId param instead.
                             builder: (context, state) => TenantIdentityScreen(
@@ -726,6 +749,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: 'add-guest',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: GuestFormScreen(
@@ -736,6 +760,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: 'add-charge',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: AddChargeScreen(
@@ -745,6 +770,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: 'transfer',
+                            parentNavigatorKey: _rootNavigatorKey,
                             pageBuilder: (context, state) => MaterialPage(
                               fullscreenDialog: true,
                               child: TransferRoomScreen(
@@ -754,6 +780,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                           GoRoute(
                             path: 'guest/:guestId',
+                            parentNavigatorKey: _rootNavigatorKey,
                             builder: (context, state) => GuestFormScreen(
                               tenancyId: state.pathParameters['tenancyId']!,
                               roomId: state.pathParameters['roomId']!,

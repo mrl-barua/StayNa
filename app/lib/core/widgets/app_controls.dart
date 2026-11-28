@@ -50,8 +50,8 @@ class CircleButton extends StatelessWidget {
 }
 
 /// Back (or close) circle. Pops when there is something to pop; a screen
-/// opened cold by deep link falls back to `/`, which the router redirects to
-/// the signed-in role's home.
+/// opened cold by deep link falls back to `/splash`, which the router's auth
+/// redirect turns into the signed-in role's home (or the login screen).
 class BackCircle extends StatelessWidget {
   const BackCircle({super.key, this.close = false});
 
@@ -64,7 +64,7 @@ class BackCircle extends StatelessWidget {
     return CircleButton(
       icon: close ? Icons.close : Icons.chevron_left,
       tooltip: close ? l10n.closeButtonTooltip : l10n.backButtonTooltip,
-      onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+      onPressed: () => context.canPop() ? context.pop() : context.go('/splash'),
     );
   }
 }
@@ -302,9 +302,16 @@ class AppButton extends StatelessWidget {
           )
         : const ButtonStyle();
     final child = busy
-        ? const SizedBox.square(
-            dimension: IconSizes.md,
-            child: CircularProgressIndicator(strokeWidth: 2),
+        // The spinner takes the button's own label colour, so it shows on
+        // every fill.
+        ? Builder(
+            builder: (context) => SizedBox.square(
+              dimension: IconSizes.md,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: DefaultTextStyle.of(context).style.color,
+              ),
+            ),
           )
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -332,11 +339,7 @@ class AppButton extends StatelessWidget {
     return FilledButton(
       onPressed: onTap,
       style: fill.merge(size),
-      child: IconTheme.merge(
-        // The spinner inherits the button's foreground.
-        data: const IconThemeData(),
-        child: child,
-      ),
+      child: child,
     );
   }
 }

@@ -71,7 +71,8 @@ class SectionError extends StatelessWidget {
 /// Key-value row inside a card. Two arrangements:
 ///
 /// - default: muted label left, value right-aligned at 16/600 (short facts —
-///   amounts, dates). [tabular] aligns digits.
+///   amounts, dates). [tabular] marks a standalone amount: it is set in the
+///   display face, whose figures are tabular.
 /// - [labelWidth] set: fixed label column with a wrapping start-aligned value
 ///   (long values — notes, references).
 ///
@@ -128,10 +129,11 @@ class DetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: theme.textTheme.labelLarge!.copyWith(
-                fontFeatures:
-                    tabular ? const [FontFeature.tabularFigures()] : null,
-              ),
+              style: tabular
+                  ? theme.textTheme.titleLarge!.copyWith(
+                      fontSize: theme.textTheme.labelLarge!.fontSize,
+                    )
+                  : theme.textTheme.labelLarge,
             ),
           ),
         ],

@@ -28,10 +28,11 @@ class ShellTab {
   final bool showsUnreadBadge;
 }
 
-/// Add actions declared by the screens currently alive under the shell, keyed
-/// by each screen's own location. Branch stacks stay mounted while another
-/// tab is showing, so the shell picks the entry for the location on screen.
-final _shellActions = ValueNotifier<Map<String, _ShellAddActionState>>({});
+/// Add actions declared by the screens currently alive under the shell.
+/// Branch stacks stay mounted while another tab is showing, and screens are
+/// opened with both `go` and `push`, so the shell does not go by location: it
+/// shows the action of the screen that is on top of the active branch.
+final _shellActions = ValueNotifier<List<_ShellAddActionState>>(const []);
 
 /// Declares the screen's add action. The shell shows it as the circle beside
 /// the tab bar while this screen is the one on top — this replaces a floating
@@ -57,29 +58,33 @@ class ShellAddAction extends StatefulWidget {
 }
 
 class _ShellAddActionState extends State<ShellAddAction> {
-  String? _location;
-
-  // Registering notifies the shell, which must not be marked dirty while this
-  // subtree is building or being torn down — hence after the frame.
-  void _update(void Function(Map<String, _ShellAddActionState> map) change) {
+  // Changing the list notifies the shell, which must not be marked dirty
+  // while this subtree is building or being torn down — hence after the frame.
+  void _update(List<_ShellAddActionState> Function() next) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      final next = Map.of(_shellActions.value);
-      change(next);
-      _shellActions.value = next;
+      _shellActions.value = next();
     });
+  }
+
+  /// On top of its own navigator, and that navigator is [branch].
+  bool _isOnTopOf(GlobalKey<NavigatorState> branch) =>
+      mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      Navigator.of(context).widget.key == branch;
+
+  @override
+  void initState() {
+    super.initState();
+    _update(() => [..._shellActions.value, this]);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final location = GoRouterState.of(context).matchedLocation;
-    if (location == _location) return;
-    final previous = _location;
-    _location = location;
-    _update((map) {
-      if (previous != null && map[previous] == this) map.remove(previous);
-      map[location] = this;
-    });
+    // Depending on the route re-runs this when the screen is covered or
+    // uncovered (`isCurrent` flips), which is when the shell must re-pick.
+    ModalRoute.of(context);
+    _update(() => [..._shellActions.value]);
   }
 
   @override
@@ -87,16 +92,16 @@ class _ShellAddActionState extends State<ShellAddAction> {
     super.didUpdateWidget(oldWidget);
     // The circle appears or disappears when the action becomes (un)available.
     if ((oldWidget.onPressed == null) != (widget.onPressed == null)) {
-      _update((_) {});
+      _update(() => [..._shellActions.value]);
     }
   }
 
   @override
   void dispose() {
-    final location = _location;
-    _update((map) {
-      if (map[location] == this) map.remove(location);
-    });
+    _update(() => [
+          for (final s in _shellActions.value)
+            if (s != this) s,
+        ]);
     super.dispose();
   }
 
@@ -124,14 +129,18 @@ class RoleShell extends ConsumerWidget {
     // (tenant shell's Alerts tab only — the owner shell has no Alerts tab and
     // surfaces unread via the bell instead).
     final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
-    final location = GoRouterState.of(context).uri.path;
+    final branch = navigationShell
+        .route.branches[navigationShell.currentIndex].navigatorKey;
     return Scaffold(
       extendBody: true,
       body: navigationShell,
       bottomNavigationBar: ValueListenableBuilder(
         valueListenable: _shellActions,
         builder: (context, actions, _) {
-          final add = actions[location]?.widget;
+          final add = actions
+              .where((s) => s._isOnTopOf(branch))
+              .lastOrNull
+              ?.widget;
           final onAdd = add?.onPressed;
           return PillNavBar(
             selectedIndex: navigationShell.currentIndex,

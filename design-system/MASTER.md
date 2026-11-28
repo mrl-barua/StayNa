@@ -1,108 +1,157 @@
-# Design System — MASTER (Global Source of Truth)
+# Design system — Masigla (global source of truth)
 
-Generated following the `ui-ux-pro-max` skill ruleset (priority 1→10) for:
-**Boarding house management mobile app (Flutter), Instagram-like flat content-first minimalism.**
+Adopted 2026-11-28, replacing the Instagram-style flat system. `DESIGN.md` records the decision;
+this file is the applied ruleset for all three surfaces. Reference renders: `docs/redesign/`
+(layout targets — their demo data and copy are illustrative; existing copy, data and actions win).
 
-Hierarchical retrieval: when building a specific screen, first check
-`design-system/pages/<screen-name>.md`; if it exists its rules override this file,
-otherwise this file applies exclusively. Any deviation must also be recorded in
-`DESIGN.md` (UI/UX design rules §3).
+## Principles
 
-## Pattern & style
+- **Cards on a toned ground.** Depth is a one-step change in tone: ground → surface → sunk.
+  No gradients, glows, blur, borders on cards, divider lines between rows, or shadows. The floating
+  tab bar is the single shadow.
+- **Three shapes only.** Pill (buttons, chips, inputs), card (radius 28; 20 for a block nested in a
+  card), circle (icon buttons 48, avatars 44 or 72).
+- **One accent.** The primary action, the active tab icon, the focus edge, the unread dot. One
+  accent button per screen.
+- **Butter means money owed.** A full butter field sits behind an amount still owed, and nowhere else
+  in the app. (Admin uses it for the tile that needs action; web for one section and the footer.)
+- **Sentence case everywhere.** No all-caps labels, no letter-spaced labels.
+- **The word carries status.** Colour only backs it up.
 
-- **Style:** Flat content-first minimalism (Instagram reference). No glassmorphism,
-  neumorphism, or skeuomorphism anywhere. Elevation expressed by hairline dividers and
-  spacing, not shadows (max elevation 1 for bottom sheets/dialogs).
-- **Navigation:** Floating pill bottom bar (GNav morph, decided 2026-06-13), max 5 tabs.
-  Active tab = expanded pill: accent-tinted fill (12% light / 20% dark), filled icon +
-  label 14/500 in accent, h40, stadium. Inactive tabs: icon-only (outlined,
-  `textSecondary`, 24dp) — recorded exception to "icon + label always"; tooltips +
-  semantic labels are MANDATORY, touch targets stay ≥48dp, the pill label auto-shrinks
-  (FittedBox) rather than truncating, bar text scale clamps at 1.3×. Bar: `surface` fill,
-  0.5 `divider` hairline border (no shadow), stadium, margins 16 side / 12 bottom above
-  safe area, height 64, floats over content (`extendBody: true`); tablet ≥1024dp:
-  max-width 480, centered. Deeper screens push onto the tab's stack; back is predictable;
-  no drawers/hamburgers. Creation flows are full-screen modals; contextual actions are
-  bottom sheets (with drag handle + scrim 40–60%).
-- **Media:** Photos (rooms, proofs) render edge-to-edge in cards with fixed aspect ratio
-  (reserve space — no layout shift; `cached_network_image` with placeholder).
+## Colour tokens
 
-## Color tokens (semantic — never raw hex in widgets)
+| Token | Light | Dark | Dart (`context.colors.`) | Use |
+|---|---|---|---|---|
+| ground | `#F1F1EF` | `#0E0E10` | `background` | Screen background |
+| surface | `#FFFFFF` | `#1C1C20` | `surface` | Cards, fields, controls at rest |
+| sunk | `#E4E4E0` | `#34343A` | `sunk` | Segmented track, placeholders, empty pips |
+| ink | `#111114` | `#26262B` | `ink` / `onInk` | Hero cards, tab bar, second buttons |
+| ink-raised | `#26262B` | `#34343A` | `inkRaised` | A surface on an ink field |
+| text | `#111114` | `#F4F4F5` | `textPrimary` | Text |
+| muted | `#4A4A52` | `#A1A1AA` | `textSecondary` | Secondary text only |
+| accent | `#0762EB` | `#4C9BFF` | `accent` / `onAccent` | The one accent (runtime-themeable) |
+| butter | `#FFD84D` | `#FFD84D` | `butter` / `onButter` | Money owed; text on it is `#111114` |
+| paid | `#0B5A33` on `#D5F2E0` | `#8FE3B3` on `#12351F` | `success` / `paidBg` | Status chip |
+| partial | `#6B4200` on `#FFEDB3` | `#FFD98A` on `#3D2C00` | `warning` / `partialBg` | Status chip |
+| overdue | `#96200F` on `#FFDCD3` | `#FFB4A5` on `#4A1A12` | `danger` / `overdueBg` | Status chip, destructive buttons |
+| neutral | `#3F3F46` on `#E4E4E0` | `#D4D4D8` on `#34343A` | `neutral` / `neutralBg` | Unpaid, Full, inactive |
+| info | `#0A3F9E` on `#D6E6FF` | `#A9C8FF` on `#12284F` | `info` / `infoBg` | In progress |
+| destructive confirm | `#96200F` | `#96200F` | `dangerSolid` | Final confirm of a destructive action (white label) |
+| scrim | `rgba(17,17,20,0.55)` | same | `scrim` | Behind sheets and dialogs |
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `background` | `#FAFAFA` | `#000000` | Screen background |
-| `surface` | `#FFFFFF` | `#121212` | Cards, sheets, bars |
-| `textPrimary` | `#111111` | `#F5F5F5` | Body/headings (≥4.5:1) |
-| `textSecondary` | `#737373` | `#A8A8A8` | Meta, captions (≥4.5:1 on surface) |
-| `divider` | `#DBDBDB` | `#262626` | Hairline borders (visible both themes) |
-| `accent` | `#0095F6` | `#0095F6` | THE one accent: primary buttons, links, active tab |
-| `accentPressed` | `#1877C9` | `#3BA7F8` | Pressed state of accent |
-| `success` | `#1B873F` | `#4ADE80` | Paid, accepted, resolved |
-| `warning` | `#B45309` | `#FBBF24` | Partial, due soon, pending |
-| `danger` | `#DC2626` | `#F87171` | Overdue, rejected (also destructive actions) |
+Text on the accent is chosen by contrast (`onAccentFor`): white on `#0762EB`, ink on `#4C9BFF`.
+The active tab is a white pill with dark text in both themes.
 
-Rules applied: `color-semantic`, `color-dark-mode` (desaturated/lighter variants, not
-inversion), `color-accessible-pairs`, `color-not-only` (status always = color + icon + label).
+**Owner theming.** Presets are accents only — Default `#0762EB`, Japanese `#BC002D`,
+Forest `#2E7D52`, Sunset `#E2603F` (dark: `#4C9BFF`, `#E2474B`, `#3FA76A`, `#F0764E`). A custom
+accent overrides the preset's. Everything else is the same in every preset.
 
-## Typography (system font stack — SF Pro / Roboto, IG-style)
+Admin and web carry the same values as CSS variables / Tailwind colours (`admin/app/globals.css`,
+`web/lib/brand.ts`): `bg-background`, `bg-card`, `bg-sunk`, `bg-ink`, `bg-butter`, and
+`text-paid bg-paid-bg` style pairs.
 
-Scale: **12 / 14 / 16 / 20 / 24 / 32**. Body = 16, line-height 1.5. Weights: 400 body,
-500 labels, 600–700 headings (`weight-hierarchy`). Amounts/dates in lists use **tabular
-figures** (`number-tabular`). No decorative fonts; respect Dynamic Type / textScaleFactor
-without truncation (`dynamic-type`, prefer wrap over ellipsis).
+## Type
 
-## Spacing, layout, shape
+- **Display:** Bricolage Grotesque 700 — amounts, screen titles, card titles, names.
+- **Text:** DM Sans 400 / 500 / 600 — everything else. (DM Sans has no ₱; a bundled one-glyph
+  fallback covers it in the app, Bricolage in the CSS stack on web.)
+- Every standalone money amount (a hero, a tile, a row's trailing amount, a key-value value) uses
+  the display face with tabular figures (`AmountText`, `DetailRow(tabular: true)`). An amount inside
+  a sentence or a row subtitle ("₱3,000 monthly · Room 2") stays in the text face, whose figures
+  are proportional — DM Sans has no tabular set.
 
-- 4/8 spacing scale: **4, 8, 12, 16, 24, 32, 48**. Screen gutter 16 (24+ on tablets/landscape).
-- Touch targets ≥ **48×48dp**, ≥8dp between targets. List rows min height 56.
-- Radius tokens: 8 (buttons, inputs), 12 (cards, sheets top corners), full (avatars, chips).
-- Safe areas respected for tab bar and any bottom CTA; scrollables get bottom inset so
-  content never hides behind bars (`safe-area-awareness`, `fixed-element-offset`). The
-  nav bar floats over content (`extendBody`): scrollables under the shell must add the
-  ambient `MediaQuery` bottom padding (helper `navBarInset`) instead of consuming it
-  with a bottom `SafeArea`.
-- Tablet ≥1024dp: keep bottom nav (consistency) but constrain content width and use
-  two-pane lists where natural (`adaptive-navigation`, `readable text measure`).
+| Role | Size / line-height / tracking | Flutter `textTheme` |
+|---|---|---|
+| Hero amount | 72 / 0.85 / −4% | `displayLarge` |
+| Display | 48 and 34 / 0.95 / −3% | `displayMedium`, `displaySmall` |
+| Card headline | 28 / 1.05 / −2% | `headlineSmall` |
+| Title | 22 / 1.15 / −1% | `titleLarge` |
+| Row title | 16 / 600 | `titleMedium` |
+| Field label | 14 / 600 | `titleSmall` |
+| Body | 16 / 1.45 | `bodyLarge` |
+| Secondary body | 14 / 1.45 | `bodyMedium` |
+| Small | 13 / 1.4, muted | `bodySmall` |
+| Button, chip labels | 16, 14, 13 / 600 | `labelLarge`, `labelMedium`, `labelSmall` |
 
-## Iconography
+Fonts are bundled assets in the app (`app/assets/fonts`, no runtime fetching) and loaded with
+`next/font` in the two Next.js apps.
 
-One set: **Material Symbols, outlined**, 24dp, consistent stroke; filled variant only to
-mark the active tab. Never emojis as icons (`no-emoji-icons`). Icon-only buttons get
-tooltips/semantic labels (`aria-labels`/`voiceover-sr`).
+## Space
 
-## Component patterns
+Steps 4, 8, 12, 16, 24, 32 (`Insets.xs … xxl`, `Gaps.h4 … h32`). Screen margin 16, card padding 20
+(`Insets.card`), gap between cards 12, gap between groups 24. Sizes: main action 56
+(`Sizes.action`), control 48, tap floor 44, chip 40, avatar 44 / 72.
 
-- **List row (IG feed item):** leading 40dp avatar/thumbnail (radius full or 8) → title
-  16/600 + meta 14/`textSecondary` → trailing status badge or chevron. Divider hairline,
-  inset 16. Press feedback: ripple/opacity within 100ms, no layout shift.
-- **Status badge:** pill, 12/500 text, icon + label + tinted background (12% tint of the
-  semantic color, text in the semantic color). States: Paid/Accepted (success), Partial/
-  Pending/Due soon (warning), Overdue/Rejected (danger), Open (accent), Resolved (success).
-- **Primary button:** filled accent, white text, height 48, radius 8, one per screen
-  (`primary-action`); loading state = spinner inside button, disabled while async
-  (`loading-buttons`). Destructive = danger color, confirmation dialog first.
-- **Forms:** visible labels above fields (never placeholder-only), helper text below,
-  validate on blur, error below field in `danger` with recovery hint, semantic keyboards
-  (email/number/phone), password show/hide toggle, autofill hints, first invalid field
-  focused on submit error.
-- **Loading:** skeleton/shimmer for lists >300ms (no blocking spinners), reserve image
-  space (CLS≈0), pull-to-refresh on all lists.
-- **Empty states:** icon + one-line explanation + the action that fixes it.
-- **Bottom sheets:** drag handle, swipe-down dismiss, confirm before dismissing unsaved
-  input (`sheet-dismiss-confirm`).
+## Components (Flutter: `app/lib/core/widgets/`)
 
-## Motion
+| Component | Rule | Widget |
+|---|---|---|
+| Buttons | Filled pills. Accent for the one primary action, ink for the second, surface for the rest, overdue-tint for destructive, solid red for the final destructive confirm. | `AppButton(kind:)`; themed `FilledButton` / `OutlinedButton` / `TextButton` |
+| Pinned actions | 56-tall buttons 28 above the bottom on create/edit flows, with an optional 13px note. | `BottomActions` as `bottomNavigationBar` |
+| Field | Surface pill, label above at 14/600, optional leading icon, 2px accent edge on focus, helper at 13. Text areas use radius 28. | `LabeledTextField(icon:)`, `SearchField` |
+| Status chip | Pill, 13/600, colours from the table. | `StatusBadge(label:, color:)` |
+| List row | Title 16/600, subtitle 13 muted, optional trailing amount or chip. Starts with an avatar or with nothing — no icons in tinted squares. | `ListRow`, `AmountText`, inside an `AppCard(padding: EdgeInsets.symmetric(vertical: 8))` |
+| Key-value row | Muted label, 16/600 value, no line. | `DetailRow` |
+| Card | Radius 28, padding 20, surface. | `AppCard` (`nested:` for radius 20) |
+| Hero card | Ink field, a 16px label, one very large amount, a 13px note. | `HeroCard` |
+| Money tile | Butter field, same structure. | `HeroCard(tone: HeroTone.butter)` |
+| Stat tile | Half-width surface tile. | `HeroCard(tone: HeroTone.surface, compact: true)` |
+| Progress | Pill bar. | `PillProgress` |
+| Segmented control | Sunk pill track, 48 tall, surface pill for the active item. | `SegmentedControl` |
+| Filter chips | 40-tall pills, ink when active, surface otherwise. | `FilterPills` |
+| Bottom sheet | Ground colour, radius 28 on top, drag handle, flat scrim. | theme (`showModalBottomSheet`) |
+| Bill ticket | Butter top half with the amount and a progress bar, surface bottom half with three facts, two ground notches at the join. | `BillTicket` |
+| Tab bar | Ink pill floating 20 above the safe area, 60 tall. Active tab: white pill, accent icon, label; the rest icon-only. A separate 60 ink circle holds the screen's add action. | `PillNavBar`; screens wrap their body in `ShellAddAction` |
+| Avatar | Initials in an ink circle; butter initials for the signed-in user. | `AppAvatar(name:, self:)` |
+| Header | Root tabs: title left, one circle or pill action right. Detail: back circle, title, optional action. Create/edit: close circle. | `AppTopBar(root:/close:)`, `CircleButton`, `BackCircle` |
+| Section title | Display face at title size. | `SectionHeader` |
+| Empty / error state | A display-size title, one sentence, at most one button. | `EmptyStateView`, `ErrorRetryView` |
 
-150–300ms micro-interactions, ease-out enter / ease-in exit, exits ~70% of enter
-duration; transform/opacity only — scoped exception: the nav pill morph animates width
-inside the bottom bar (expand 250ms ease-out-cubic / collapse 175ms ease-in, label fades
-in the back half, instant under reduced motion); respect reduced-motion; never block
-input. Page transitions: platform default (Cupertino swipe-back stays functional).
+## Layout — mobile app
 
-## Anti-patterns (forbidden)
+- **Root tab screens:** title row, then content cards, then the floating tab bar.
+- **Detail screens:** back circle, title, optional right action.
+- **Create and edit flows** are full-screen (root navigator, no tab bar) with a close or back circle
+  and the primary button pinned 28 above the bottom.
+- Every scrolling screen pads its bottom with `navBarInset(context)` so the last item clears the
+  tab bar; screens with a pinned button above the tab bar need more.
+- A screen's "+" lives in the tab bar's action circle (`ShellAddAction`), never in a floating
+  button. Screens with no add action show no circle.
+- **Sign-in screens:** centred title with one line under it, fields on the plain ground with leading
+  icons, a "Show" text button on password fields. First launch opens a welcome screen with
+  "Log in" and "I have an invite code".
+- **Swipe:** edit and delete stay as swipe actions on owner rows; no per-row trash icons. Every
+  swiped action also has a visible path (tapping the row opens its edit screen, which carries the
+  delete button).
+- **Formats:** dates read "Nov 29, 2026" (`formatDate`), never ISO. Money is `formatPeso`; negative
+  money reads "−₱680.00".
+- **Accessibility:** 4.5:1 text contrast, 44px targets, a label on every icon button.
+- **Strings:** every user-facing string is in both `app_en.arb` and `app_fil.arb`.
 
-Mixing styles per screen; drawers; icon-only nav (sole exception: inactive pill-nav
-tabs, which keep tooltips + semantic labels); color-only status; raw hex in widgets;
-ad-hoc text styles; spinners where skeletons belong; >500ms animations; touch targets
-<44dp; placeholder-as-label forms; emojis as icons.
+## Layout — admin console
+
+White sidebar (logo, five nav items as pills, ink pill for the active one; theme, password and log
+out at the bottom). Content on the ground colour. A 44px display title per page. Number tiles in one
+wrapping row, butter for the tile that needs action. Tables inside a radius-28 surface card; tables
+may keep 1px row lines. Dialogs are radius-28 surface cards, 480 wide. At phone width the sidebar
+stacks above the content and tables scroll sideways inside their card.
+
+## Layout — marketing site
+
+Plain header (logo, three links, one ink pill button). Headlines in the display face, never more
+than two lines at any width. One accent button per section. Real app fragments built from the
+components above in place of phone mockups. A full-width butter section and a full-width ink section
+for the request-access form. Three pricing cards with Pro on ink. A butter footer with the wordmark
+set very large. Light theme only.
+
+## Logo
+
+A door in a room.
+
+```svg
+<svg viewBox="0 0 120 120"><rect width="120" height="120" rx="34" fill="#111114"/>
+<path d="M37 98V58a23 23 0 0 1 46 0v40z" fill="#FFD84D"/>
+<circle cx="71" cy="74" r="5.5" fill="#111114"/></svg>
+```
+
+Wordmark: "StayNa" in Bricolage Grotesque 700 at −4% tracking.

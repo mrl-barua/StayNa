@@ -127,6 +127,10 @@ async function captureApp(browser) {
   const shots = Object.entries(manifest)
     .filter(([file]) => !skip.test(file) && (!only || only.test(file)))
     .map(([file, v]) => ({ file, route: v.route }));
+  // Screens added after the manifest was written.
+  for (const extra of [{ file: "00-auth/00-welcome.png", route: "/welcome" }]) {
+    if (!only || only.test(extra.file)) shots.push(extra);
+  }
   const server = await serveApp();
   const uids = {};
   try {

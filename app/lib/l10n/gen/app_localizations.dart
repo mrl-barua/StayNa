@@ -5675,6 +5675,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Something went wrong'**
   String get commonErrorTitle;
+
+  /// No description provided for @commonShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get commonShow;
+
+  /// No description provided for @commonHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get commonHide;
+
+  /// No description provided for @welcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bahay, organisado.'**
+  String get welcomeTitle;
+
+  /// No description provided for @welcomeHaveInviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'I have an invite code'**
+  String get welcomeHaveInviteCode;
+
+  /// No description provided for @welcomeFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Owners get their login from the StayNa team. Tenants join with a code from their owner.'**
+  String get welcomeFootnote;
+
+  /// No description provided for @loginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get loginTitle;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Log in to your boarding house.'**
+  String get loginSubtitle;
+
+  /// No description provided for @loginPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password'**
+  String get loginPasswordHint;
+
+  /// No description provided for @expensesTotalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Total spent'**
+  String get expensesTotalLabel;
+
+  /// No description provided for @expensesTotalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} expenses listed'**
+  String expensesTotalNote(String count);
+
+  /// No description provided for @imageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo could not be loaded.'**
+  String get imageUnavailable;
 }
 
 class _AppLocalizationsDelegate

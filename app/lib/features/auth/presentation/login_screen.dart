@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
@@ -24,7 +25,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _showPassword = false;
   String? _error;
 
   @override
@@ -55,18 +55,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     final isLoading = ref.watch(authControllerProvider).isLoading;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
+      // Back circle only: returns to the welcome screen it was opened from.
+      appBar: const AppTopBar(title: ''),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  Insets.lg,
+                  Insets.sm,
+                  Insets.lg,
+                  Insets.xl,
+                ),
+                child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 400),
                     child: _Entrance(
@@ -77,23 +84,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const _BrandHeader(),
-                              Gaps.h48,
+                              const Center(child: AppLogo(size: 64)),
+                              Gaps.h24,
+                              Text(
+                                l10n.loginTitle,
+                                textAlign: TextAlign.center,
+                                style: text.displaySmall,
+                              ),
+                              Gaps.h8,
+                              Text(
+                                l10n.loginSubtitle,
+                                textAlign: TextAlign.center,
+                                style: text.bodyLarge,
+                              ),
+                              Gaps.h32,
                               LabeledTextField(
                                 label: l10n.fieldEmailLabel,
                                 controller: _email,
                                 hint: l10n.fieldEmailHint,
+                                icon: Icons.mail_outline,
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [AutofillHints.email],
                                 onChanged: _clearError,
                                 validator: (v) => emailValidator(l10n, v),
                               ),
-                              Gaps.h12,
-                              LabeledTextField(
+                              Gaps.h16,
+                              PasswordField(
                                 label: l10n.fieldPasswordLabel,
                                 controller: _password,
-                                obscureText: !_showPassword,
+                                hint: l10n.loginPasswordHint,
                                 textInputAction: TextInputAction.done,
                                 autofillHints: const [AutofillHints.password],
                                 onChanged: _clearError,
@@ -101,18 +121,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 validator: (v) => v == null || v.isEmpty
                                     ? l10n.loginEnterYourPassword
                                     : null,
-                                suffixIcon: IconButton(
-                                  tooltip: _showPassword
-                                      ? l10n.hidePassword
-                                      : l10n.showPassword,
-                                  icon: Icon(
-                                    _showPassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                  ),
-                                  onPressed: () => setState(
-                                      () => _showPassword = !_showPassword),
-                                ),
                               ),
                               Gaps.h4,
                               Align(
@@ -122,6 +130,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ? null
                                       : () =>
                                           context.push('/forgot-password'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        context.colors.textPrimary,
+                                    textStyle: text.labelMedium,
+                                  ),
                                   child: Text(l10n.loginForgotPassword),
                                 ),
                               ),
@@ -130,20 +143,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ErrorBanner(message: _error!),
                               ],
                               Gaps.h16,
-                              FilledButton(
-                                onPressed: isLoading ? null : _submit,
-                                child: isLoading
-                                    ? SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary,
-                                        ),
-                                      )
-                                    : Text(l10n.loginButton),
+                              AppButton(
+                                label: l10n.loginButton,
+                                large: true,
+                                busy: isLoading,
+                                onPressed: _submit,
                               ),
                             ],
                           ),
@@ -162,36 +166,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
-/// IG-style centered brand block: flat accent-tinted app mark + wordmark.
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      children: [
-        const AppLogo(size: 88),
-        Gaps.h24,
-        Text(
-          context.l10n.appTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall,
-        ),
-        Gaps.h4,
-        Text(
-          context.l10n.brandTagline,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: colors.textSecondary,
-              ),
-        ),
-      ],
-    );
-  }
-}
-
-/// IG-style pinned footer: hairline divider + "Have an invite code? Register".
+/// Footer line: "Have an invite code? Register".
 class _RegisterBar extends StatelessWidget {
   const _RegisterBar({required this.enabled});
 
@@ -201,36 +176,31 @@ class _RegisterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final body = Theme.of(context).textTheme.bodyMedium!;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Divider(height: 1, thickness: 0.5, color: colors.divider),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: enabled ? () => context.go('/register') : null,
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-              shape: const RoundedRectangleBorder(),
-            ),
-            child: Text.rich(
+    return SizedBox(
+      width: double.infinity,
+      child: TextButton(
+        onPressed: enabled ? () => context.push('/register') : null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size.fromHeight(Sizes.action),
+          shape: const RoundedRectangleBorder(),
+        ),
+        child: Text.rich(
+          TextSpan(
+            text: context.l10n.loginHaveInviteCode,
+            style: body.copyWith(color: colors.textPrimary),
+            children: [
               TextSpan(
-                text: context.l10n.loginHaveInviteCode,
-                style: body.copyWith(color: colors.textSecondary),
-                children: [
-                  TextSpan(
-                    text: context.l10n.loginRegisterLink,
-                    style: body.copyWith(
-                      color: colors.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                text: context.l10n.loginRegisterLink,
+                style: body.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                ),
               ),
-            ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

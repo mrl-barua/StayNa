@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../l10n/l10n.dart';
@@ -32,8 +35,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _codeSent = false;
-  bool _showPassword = false;
-  bool _showConfirm = false;
   bool _submitting = false;
   String? _error;
 
@@ -112,40 +113,39 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     }
   }
 
-  Widget _visibilityToggle(bool shown, VoidCallback onPressed) => IconButton(
-        tooltip: shown ? context.l10n.hidePassword : context.l10n.showPassword,
-        icon: Icon(
-          shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-        ),
-        onPressed: onPressed,
-      );
+  /// Logo, centred display title and the current step's one line of copy.
+  List<Widget> _heading(BuildContext context, String line) {
+    final text = Theme.of(context).textTheme;
+    return [
+      const Center(child: AppLogo(size: 64)),
+      Gaps.h24,
+      Text(
+        context.l10n.forgotPasswordTitle,
+        textAlign: TextAlign.center,
+        style: text.displaySmall,
+      ),
+      Gaps.h8,
+      Text(line, textAlign: TextAlign.center, style: text.bodyLarge),
+      Gaps.h32,
+    ];
+  }
 
-  Widget _submitButton(String label, VoidCallback onPressed) => FilledButton(
-        onPressed: _submitting ? null : onPressed,
-        child: _submitting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Text(label),
+  Widget _link(String label, VoidCallback? onPressed) => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: context.colors.textPrimary,
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+        child: Text(label),
       );
 
   List<Widget> _stepOne(BuildContext context) => [
-        Text(
-          context.l10n.forgotIntro,
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: context.colors.textSecondary,
-              ),
-        ),
-        const SizedBox(height: 24),
+        ..._heading(context, context.l10n.forgotIntro),
         LabeledTextField(
           label: context.l10n.fieldEmailLabel,
           controller: _email,
           hint: context.l10n.fieldEmailHint,
+          icon: Icons.mail_outline,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.email],
@@ -154,25 +154,25 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           validator: (v) => emailValidator(context.l10n, v),
         ),
         if (_error != null) ...[
-          const SizedBox(height: 16),
+          Gaps.h16,
           ErrorBanner(message: _error!),
         ],
-        const SizedBox(height: 24),
-        _submitButton(context.l10n.forgotSendCode, _sendCode),
+        Gaps.h24,
+        AppButton(
+          label: context.l10n.forgotSendCode,
+          large: true,
+          busy: _submitting,
+          onPressed: _sendCode,
+        ),
       ];
 
   List<Widget> _stepTwo(BuildContext context) => [
-        Text(
-          context.l10n.authCodeSentTo(_email.text.trim()),
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: context.colors.textSecondary,
-              ),
-        ),
-        const SizedBox(height: 24),
+        ..._heading(context, context.l10n.authCodeSentTo(_email.text.trim())),
         LabeledTextField(
           label: context.l10n.authCodeLabel,
           controller: _code,
           hint: context.l10n.authCodeHint,
+          icon: Icons.pin_outlined,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.oneTimeCode],
@@ -182,26 +182,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   ? context.l10n.authCodeValidator
                   : null,
         ),
-        const SizedBox(height: 16),
-        LabeledTextField(
+        Gaps.h16,
+        PasswordField(
           label: context.l10n.authNewPasswordLabel,
           controller: _password,
           helper: context.l10n.authPasswordHelper,
-          obscureText: !_showPassword,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.newPassword],
           onChanged: _clearError,
           validator: (v) => newPasswordValidator(context.l10n, v),
-          suffixIcon: _visibilityToggle(
-            _showPassword,
-            () => setState(() => _showPassword = !_showPassword),
-          ),
         ),
-        const SizedBox(height: 16),
-        LabeledTextField(
+        Gaps.h16,
+        PasswordField(
           label: context.l10n.authConfirmNewPasswordLabel,
           controller: _confirm,
-          obscureText: !_showConfirm,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.newPassword],
           onChanged: _clearError,
@@ -209,32 +203,39 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           validator: (v) => v != _password.text
               ? context.l10n.authPasswordsDoNotMatch
               : null,
-          suffixIcon: _visibilityToggle(
-            _showConfirm,
-            () => setState(() => _showConfirm = !_showConfirm),
-          ),
         ),
         if (_error != null) ...[
-          const SizedBox(height: 16),
+          Gaps.h16,
           ErrorBanner(message: _error!),
         ],
-        const SizedBox(height: 24),
-        _submitButton(context.l10n.forgotResetButton, _resetPassword),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _submitting ? null : () => _sendCode(resend: true),
-          child: Text(context.l10n.authResendCode),
+        Gaps.h24,
+        AppButton(
+          label: context.l10n.forgotResetButton,
+          large: true,
+          busy: _submitting,
+          onPressed: _resetPassword,
+        ),
+        Gaps.h8,
+        _link(
+          context.l10n.authResendCode,
+          _submitting ? null : () => _sendCode(resend: true),
         ),
       ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.forgotPasswordTitle)),
+      // Back circle only: returns to the login screen it was opened from.
+      appBar: const AppTopBar(title: ''),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            Insets.xl,
+          ),
+          child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Form(

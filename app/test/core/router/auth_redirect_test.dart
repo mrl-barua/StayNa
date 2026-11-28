@@ -90,6 +90,44 @@ void main() {
     });
   });
 
+  group('authRedirect: first launch (welcome not seen yet)', () {
+    test('signed out lands on /welcome instead of /login', () {
+      expect(
+        authRedirect(
+          auth: const AsyncData(null),
+          location: '/splash',
+          welcomeSeen: false,
+        ),
+        '/welcome',
+      );
+    });
+
+    test('the welcome screen and the two screens it opens stay put', () {
+      for (final location in ['/welcome', '/login', '/register']) {
+        expect(
+          authRedirect(
+            auth: const AsyncData(null),
+            location: location,
+            welcomeSeen: false,
+          ),
+          isNull,
+          reason: location,
+        );
+      }
+    });
+
+    test('a signed-in user never sees it', () {
+      expect(
+        authRedirect(
+          auth: const AsyncData(_owner),
+          location: '/welcome',
+          welcomeSeen: false,
+        ),
+        '/o/dashboard',
+      );
+    });
+  });
+
   group('authRedirect: signed in', () {
     test('successful restore/retry routes to the correct role shell', () {
       expect(_go(_ownerIn, '/splash'), '/o/dashboard');

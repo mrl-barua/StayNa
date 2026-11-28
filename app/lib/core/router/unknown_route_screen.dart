@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/app_controls.dart';
 import '../widgets/async_states.dart';
 
 /// Branded unknown-route screen for GoRouter's `errorBuilder` — shown for a
@@ -23,7 +24,8 @@ class UnknownRouteScreen extends ConsumerWidget {
     };
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle)),
+      // The only screen of its stack: wordmark, no back circle.
+      appBar: AppTopBar(title: l10n.appTitle, root: true),
       body: EmptyStateView(
         title: l10n.unknownRouteTitle,
         message: l10n.unknownRouteMessage,

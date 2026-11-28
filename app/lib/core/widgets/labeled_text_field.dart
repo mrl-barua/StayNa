@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../theme/app_spacing.dart';
 
 /// Form field: a surface pill with its label above at 14/600 (never
@@ -89,6 +90,71 @@ class LabeledTextField extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Password field with its own "Show" / "Hide" text button. The button's
+/// screen-reader label spells out what it does ("Show password").
+class PasswordField extends StatefulWidget {
+  const PasswordField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.hint,
+    this.helper,
+    this.textInputAction,
+    this.autofillHints,
+    this.validator,
+    this.onChanged,
+    this.onFieldSubmitted,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final String? hint;
+  final String? helper;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final String? Function(String?)? validator;
+  final void Function(String)? onChanged;
+  final void Function(String)? onFieldSubmitted;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _show = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return LabeledTextField(
+      label: widget.label,
+      controller: widget.controller,
+      hint: widget.hint,
+      helper: widget.helper,
+      icon: Icons.lock_outline,
+      obscureText: !_show,
+      textInputAction: widget.textInputAction,
+      autofillHints: widget.autofillHints,
+      validator: widget.validator,
+      onChanged: widget.onChanged,
+      onFieldSubmitted: widget.onFieldSubmitted,
+      suffixIcon: Semantics(
+        button: true,
+        label: _show ? l10n.hidePassword : l10n.showPassword,
+        excludeSemantics: true,
+        child: TextButton(
+          onPressed: () => setState(() => _show = !_show),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            textStyle: Theme.of(context).textTheme.labelMedium,
+          ),
+          child: Text(_show ? l10n.commonHide : l10n.commonShow),
+        ),
+      ),
     );
   }
 }

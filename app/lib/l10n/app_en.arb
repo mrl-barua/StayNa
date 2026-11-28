@@ -1151,5 +1151,20 @@
   "languageFilipino": "Filipino",
   "@languageFilipino": {"description":"Language option label (Filipino endonym)"},
 
-  "commonErrorTitle": "Something went wrong"
+  "commonErrorTitle": "Something went wrong",
+
+  "commonShow": "Show",
+  "commonHide": "Hide",
+  "welcomeTitle": "Bahay, organisado.",
+  "welcomeHaveInviteCode": "I have an invite code",
+  "welcomeFootnote": "Owners get their login from the StayNa team. Tenants join with a code from their owner.",
+  "loginTitle": "Welcome back",
+  "loginSubtitle": "Log in to your boarding house.",
+  "loginPasswordHint": "Your password",
+
+  "expensesTotalLabel": "Total spent",
+  "expensesTotalNote": "{count} expenses listed",
+  "@expensesTotalNote": {"placeholders": {"count": {"type": "String"}}},
+
+  "imageUnavailable": "This photo could not be loaded."
 }

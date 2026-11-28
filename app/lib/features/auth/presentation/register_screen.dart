@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../l10n/l10n.dart';
@@ -25,7 +26,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  bool _showPassword = false;
   String? _error;
 
   @override
@@ -73,17 +73,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     final isLoading = ref.watch(authControllerProvider).isLoading;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.registerTitle),
-        leading: BackButton(onPressed: () => context.go('/login')),
-      ),
+      // Back circle only: returns to the screen it was opened from.
+      appBar: const AppTopBar(title: ''),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            Insets.xl,
+          ),
+          child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Form(
@@ -92,11 +96,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Text(
+                      l10n.registerTitle,
+                      textAlign: TextAlign.center,
+                      style: text.displaySmall,
+                    ),
+                    Gaps.h8,
+                    Text(
+                      l10n.registerInviteCodeHelper,
+                      textAlign: TextAlign.center,
+                      style: text.bodyLarge,
+                    ),
+                    Gaps.h32,
                     LabeledTextField(
                       label: l10n.registerInviteCodeLabel,
                       controller: _inviteCode,
                       hint: l10n.registerInviteCodeHint,
-                      helper: l10n.registerInviteCodeHelper,
+                      icon: Icons.key_outlined,
                       textCapitalization: TextCapitalization.characters,
                       textInputAction: TextInputAction.next,
                       onChanged: _clearError,
@@ -104,10 +120,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ? l10n.registerInviteCodeRequired
                           : null,
                     ),
-                    const SizedBox(height: 16),
+                    Gaps.h16,
                     LabeledTextField(
                       label: l10n.registerFullNameLabel,
                       controller: _name,
+                      icon: Icons.person_outline,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
@@ -116,65 +133,48 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ? l10n.validatorNameRequired
                           : null,
                     ),
-                    const SizedBox(height: 16),
+                    Gaps.h16,
                     LabeledTextField(
                       label: l10n.fieldEmailLabel,
                       controller: _email,
+                      icon: Icons.mail_outline,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
                       onChanged: _clearError,
                       validator: (v) => emailValidator(l10n, v),
                     ),
-                    const SizedBox(height: 16),
+                    Gaps.h16,
                     LabeledTextField(
                       label: l10n.fieldPhoneOptionalLabel,
                       controller: _phone,
+                      icon: Icons.smartphone,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.telephoneNumber],
                       onChanged: _clearError,
                     ),
-                    const SizedBox(height: 16),
-                    LabeledTextField(
+                    Gaps.h16,
+                    PasswordField(
                       label: l10n.fieldPasswordLabel,
                       controller: _password,
                       helper: l10n.authPasswordHelper,
-                      obscureText: !_showPassword,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.newPassword],
                       onChanged: _clearError,
                       onFieldSubmitted: (_) => _submit(),
                       validator: (v) => newPasswordValidator(l10n, v),
-                      suffixIcon: IconButton(
-                        tooltip:
-                            _showPassword ? l10n.hidePassword : l10n.showPassword,
-                        icon: Icon(
-                          _showPassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                        ),
-                        onPressed: () =>
-                            setState(() => _showPassword = !_showPassword),
-                      ),
                     ),
                     if (_error != null) ...[
-                      const SizedBox(height: 16),
+                      Gaps.h16,
                       ErrorBanner(message: _error!),
                     ],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: isLoading ? null : _submit,
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(l10n.registerTitle),
+                    Gaps.h24,
+                    AppButton(
+                      label: l10n.registerTitle,
+                      large: true,
+                      busy: isLoading,
+                      onPressed: _submit,
                     ),
                   ],
                 ),

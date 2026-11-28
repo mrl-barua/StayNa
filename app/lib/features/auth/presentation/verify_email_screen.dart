@@ -6,8 +6,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../l10n/l10n.dart';
@@ -40,7 +43,6 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   final _newEmail = TextEditingController();
   final _password = TextEditingController();
   bool _changingEmail = false;
-  bool _showPassword = false;
   bool _submitting = false;
   int _cooldownSeconds = 0;
   Timer? _cooldownTimer;
@@ -166,32 +168,39 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     }
   }
 
-  Widget _submitButton(String label, VoidCallback onPressed) => FilledButton(
-        onPressed: _submitting ? null : onPressed,
-        child: _submitting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Text(label),
+  /// Logo, centred display title and the current step's one line of copy.
+  List<Widget> _heading(BuildContext context, String line) {
+    final text = Theme.of(context).textTheme;
+    return [
+      const Center(child: AppLogo(size: 64)),
+      Gaps.h24,
+      Text(
+        context.l10n.verifyEmailTitle,
+        textAlign: TextAlign.center,
+        style: text.displaySmall,
+      ),
+      Gaps.h8,
+      Text(line, textAlign: TextAlign.center, style: text.bodyLarge),
+      Gaps.h32,
+    ];
+  }
+
+  Widget _link(String label, VoidCallback? onPressed) => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: context.colors.textPrimary,
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+        child: Text(label),
       );
 
   List<Widget> _codeEntry(BuildContext context) => [
-        Text(
-          context.l10n.authCodeSentTo(_email),
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: context.colors.textSecondary,
-              ),
-        ),
-        const SizedBox(height: 24),
+        ..._heading(context, context.l10n.authCodeSentTo(_email)),
         LabeledTextField(
           label: context.l10n.authCodeLabel,
           controller: _code,
           hint: context.l10n.authCodeHint,
+          icon: Icons.pin_outlined,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.oneTimeCode],
@@ -202,59 +211,53 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
               : null,
         ),
         if (_error != null) ...[
-          const SizedBox(height: 16),
+          Gaps.h16,
           ErrorBanner(message: _error!),
         ],
-        const SizedBox(height: 24),
-        _submitButton(context.l10n.verifyButton, _verify),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _submitting || _cooldownSeconds > 0 ? null : _resend,
-          child: Text(
-            _cooldownSeconds > 0
-                ? context.l10n.verifyResendCooldown(_cooldownSeconds)
-                : context.l10n.authResendCode,
-          ),
+        Gaps.h24,
+        AppButton(
+          label: context.l10n.verifyButton,
+          large: true,
+          busy: _submitting,
+          onPressed: _verify,
         ),
-        TextButton(
-          onPressed: _submitting
+        Gaps.h8,
+        _link(
+          _cooldownSeconds > 0
+              ? context.l10n.verifyResendCooldown(_cooldownSeconds)
+              : context.l10n.authResendCode,
+          _submitting || _cooldownSeconds > 0 ? null : _resend,
+        ),
+        _link(
+          context.l10n.verifyWrongEmail,
+          _submitting
               ? null
               : () => setState(() {
                     _error = null;
                     _changingEmail = true;
                   }),
-          child: Text(context.l10n.verifyWrongEmail),
         ),
-        TextButton(
-          onPressed: _submitting ? null : _leave,
-          child: Text(context.l10n.verifySkipForNow),
-        ),
+        _link(context.l10n.verifySkipForNow, _submitting ? null : _leave),
       ];
 
   List<Widget> _changeEmailForm(BuildContext context) => [
-        Text(
-          context.l10n.verifyChangeEmailIntro,
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: context.colors.textSecondary,
-              ),
-        ),
-        const SizedBox(height: 24),
+        ..._heading(context, context.l10n.verifyChangeEmailIntro),
         LabeledTextField(
           label: context.l10n.verifyNewEmailLabel,
           controller: _newEmail,
           hint: context.l10n.fieldEmailHint,
+          icon: Icons.mail_outline,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.email],
           onChanged: _clearError,
           validator: (v) => emailValidator(context.l10n, v),
         ),
-        const SizedBox(height: 16),
-        LabeledTextField(
+        Gaps.h16,
+        PasswordField(
           label: context.l10n.fieldPasswordLabel,
           controller: _password,
           helper: context.l10n.verifyPasswordHelper,
-          obscureText: !_showPassword,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.password],
           onChanged: _clearError,
@@ -262,33 +265,27 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
           validator: (v) => v == null || v.isEmpty
               ? context.l10n.validatorPasswordRequired
               : null,
-          suffixIcon: IconButton(
-            tooltip: _showPassword
-                ? context.l10n.hidePassword
-                : context.l10n.showPassword,
-            icon: Icon(
-              _showPassword
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-            ),
-            onPressed: () => setState(() => _showPassword = !_showPassword),
-          ),
         ),
         if (_error != null) ...[
-          const SizedBox(height: 16),
+          Gaps.h16,
           ErrorBanner(message: _error!),
         ],
-        const SizedBox(height: 24),
-        _submitButton(context.l10n.verifyUpdateEmailButton, _changeEmail),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _submitting
+        Gaps.h24,
+        AppButton(
+          label: context.l10n.verifyUpdateEmailButton,
+          large: true,
+          busy: _submitting,
+          onPressed: _changeEmail,
+        ),
+        Gaps.h8,
+        _link(
+          context.l10n.verifyBackToCodeEntry,
+          _submitting
               ? null
               : () => setState(() {
                     _error = null;
                     _changingEmail = false;
                   }),
-          child: Text(context.l10n.verifyBackToCodeEntry),
         ),
       ];
 
@@ -297,14 +294,19 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     // Keep the "sent to …" line live when change-email updates the user.
     ref.watch(authControllerProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.verifyEmailTitle),
-        leading: BackButton(onPressed: _leave),
-      ),
+      // Back circle only. It pops when pushed from the profile row; after
+      // registration (nothing to pop) it goes to /splash, which the router
+      // redirects to the role home, the same place as "Skip for now".
+      appBar: const AppTopBar(title: ''),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            Insets.xl,
+          ),
+          child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Form(

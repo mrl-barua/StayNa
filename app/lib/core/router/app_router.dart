@@ -11,6 +11,8 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/auth/presentation/welcome_screen.dart';
+import '../../features/branding/application/branding_providers.dart';
 import '../../features/bill_templates/domain/models.dart';
 import '../../features/bill_templates/presentation/bill_template_form_screen.dart';
 import '../../features/bill_templates/presentation/owner_bill_templates_screen.dart';
@@ -142,9 +144,11 @@ const _tenantTabs = [
 String? authRedirect({
   required AsyncValue<AuthUser?> auth,
   required String location,
+  bool welcomeSeen = true,
 }) {
   // Screens reachable while signed out.
   final onAuthScreen =
+      location == '/welcome' ||
       location == '/login' ||
       location == '/register' ||
       location == '/forgot-password';
@@ -162,7 +166,11 @@ String? authRedirect({
   }
 
   final user = auth.valueOrNull;
-  if (user == null) return onAuthScreen ? null : '/login';
+  // Signed out: a first launch lands on the welcome screen, after that on
+  // the login screen.
+  if (user == null) {
+    return onAuthScreen ? null : (welcomeSeen ? '/login' : '/welcome');
+  }
 
   // Admin-issued temporary password: hold the user on the change-password
   // screen until they set their own. Runs before the shell/home routing so no
@@ -228,6 +236,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) => authRedirect(
       auth: ref.read(authControllerProvider),
       location: state.matchedLocation,
+      welcomeSeen: ref.read(sharedPrefsProvider).getBool(welcomeSeenKey) ?? false,
     ),
     // Stale/mistyped deep links land on a branded screen with a way home
     // instead of the stock error page.
@@ -236,6 +245,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => const WelcomeScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(

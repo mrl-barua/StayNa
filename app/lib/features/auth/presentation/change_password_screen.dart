@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -36,9 +38,6 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
-  bool _showCurrent = false;
-  bool _showNew = false;
-  bool _showConfirm = false;
   bool _saving = false;
   String? _error;
 
@@ -93,14 +92,6 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     }
   }
 
-  Widget _visibilityToggle(bool shown, VoidCallback onPressed) => IconButton(
-        tooltip: shown ? context.l10n.hidePassword : context.l10n.showPassword,
-        icon: Icon(
-          shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-        ),
-        onPressed: onPressed,
-      );
-
   @override
   Widget build(BuildContext context) {
     // Forced flow (admin-issued temporary password): the copy explains why
@@ -109,11 +100,32 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final forced = ref.watch(authControllerProvider
         .select((auth) => auth.valueOrNull?.mustChangePassword ?? false));
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.changePasswordTitle)),
+      appBar: AppTopBar(
+        title: l10n.changePasswordTitle,
+        close: true,
+        // Reached by redirect (forced flow, cold link): nothing to close to,
+        // so no close circle, as before.
+        root: !context.canPop(),
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.changePasswordTitle,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -124,75 +136,46 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   forced
                       ? l10n.changePasswordForcedIntro
                       : l10n.changePasswordIntro,
-                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                         color: context.colors.textSecondary,
                       ),
                 ),
-                const SizedBox(height: 24),
-                LabeledTextField(
+                Gaps.h24,
+                PasswordField(
                   label: l10n.changePasswordCurrentLabel,
                   controller: _current,
-                  obscureText: !_showCurrent,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.password],
                   onChanged: _clearError,
                   validator: (v) => v == null || v.isEmpty
                       ? l10n.changePasswordCurrentRequired
                       : null,
-                  suffixIcon: _visibilityToggle(
-                    _showCurrent,
-                    () => setState(() => _showCurrent = !_showCurrent),
-                  ),
                 ),
-                const SizedBox(height: 16),
-                LabeledTextField(
+                Gaps.h16,
+                PasswordField(
                   label: l10n.authNewPasswordLabel,
                   controller: _new,
                   helper: l10n.authPasswordHelper,
-                  obscureText: !_showNew,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.newPassword],
                   onChanged: _clearError,
                   validator: (v) => newPasswordValidator(l10n, v),
-                  suffixIcon: _visibilityToggle(
-                    _showNew,
-                    () => setState(() => _showNew = !_showNew),
-                  ),
                 ),
-                const SizedBox(height: 16),
-                LabeledTextField(
+                Gaps.h16,
+                PasswordField(
                   label: l10n.authConfirmNewPasswordLabel,
                   controller: _confirm,
-                  obscureText: !_showConfirm,
                   textInputAction: TextInputAction.done,
                   autofillHints: const [AutofillHints.newPassword],
                   onChanged: _clearError,
                   onFieldSubmitted: (_) => _save(),
                   validator: (v) =>
                       v != _new.text ? l10n.authPasswordsDoNotMatch : null,
-                  suffixIcon: _visibilityToggle(
-                    _showConfirm,
-                    () => setState(() => _showConfirm = !_showConfirm),
-                  ),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(l10n.changePasswordTitle),
-                ),
               ],
             ),
           ),

@@ -3285,4 +3285,40 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get commonErrorTitle => 'May nagkaproblema';
+
+  @override
+  String get commonShow => 'Ipakita';
+
+  @override
+  String get commonHide => 'Itago';
+
+  @override
+  String get welcomeTitle => 'Bahay, organisado.';
+
+  @override
+  String get welcomeHaveInviteCode => 'May invite code ako';
+
+  @override
+  String get welcomeFootnote =>
+      'Ang mga may-ari ay binibigyan ng login ng StayNa team. Ang mga nangungupahan ay sumasali gamit ang code mula sa may-ari.';
+
+  @override
+  String get loginTitle => 'Maligayang pagbabalik';
+
+  @override
+  String get loginSubtitle => 'Mag-log in sa iyong boarding house.';
+
+  @override
+  String get loginPasswordHint => 'Iyong password';
+
+  @override
+  String get expensesTotalLabel => 'Kabuuang gastos';
+
+  @override
+  String expensesTotalNote(String count) {
+    return '$count gastos na nakalista';
+  }
+
+  @override
+  String get imageUnavailable => 'Hindi ma-load ang larawang ito.';
 }

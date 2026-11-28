@@ -3248,4 +3248,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonErrorTitle => 'Something went wrong';
+
+  @override
+  String get commonShow => 'Show';
+
+  @override
+  String get commonHide => 'Hide';
+
+  @override
+  String get welcomeTitle => 'Bahay, organisado.';
+
+  @override
+  String get welcomeHaveInviteCode => 'I have an invite code';
+
+  @override
+  String get welcomeFootnote =>
+      'Owners get their login from the StayNa team. Tenants join with a code from their owner.';
+
+  @override
+  String get loginTitle => 'Welcome back';
+
+  @override
+  String get loginSubtitle => 'Log in to your boarding house.';
+
+  @override
+  String get loginPasswordHint => 'Your password';
+
+  @override
+  String get expensesTotalLabel => 'Total spent';
+
+  @override
+  String expensesTotalNote(String count) {
+    return '$count expenses listed';
+  }
+
+  @override
+  String get imageUnavailable => 'This photo could not be loaded.';
 }

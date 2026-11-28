@@ -927,5 +927,19 @@
   "languageEnglish": "English",
   "languageFilipino": "Filipino",
 
-  "commonErrorTitle": "May nagkaproblema"
+  "commonErrorTitle": "May nagkaproblema",
+
+  "commonShow": "Ipakita",
+  "commonHide": "Itago",
+  "welcomeTitle": "Bahay, organisado.",
+  "welcomeHaveInviteCode": "May invite code ako",
+  "welcomeFootnote": "Ang mga may-ari ay binibigyan ng login ng StayNa team. Ang mga nangungupahan ay sumasali gamit ang code mula sa may-ari.",
+  "loginTitle": "Maligayang pagbabalik",
+  "loginSubtitle": "Mag-log in sa iyong boarding house.",
+  "loginPasswordHint": "Iyong password",
+
+  "expensesTotalLabel": "Kabuuang gastos",
+  "expensesTotalNote": "{count} gastos na nakalista",
+
+  "imageUnavailable": "Hindi ma-load ang larawang ito."
 }

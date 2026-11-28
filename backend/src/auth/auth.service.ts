@@ -162,7 +162,7 @@ export class AuthService {
       userId: invite.tenancy.room.house.ownerId,
       type: NotificationType.TENANCY_JOINED,
       title: 'Tenant joined',
-      body: `${dto.name} accepted your invite for room ${invite.tenancy.room.name}.`,
+      body: `${dto.name} accepted your invite for ${invite.tenancy.room.name}.`,
       payload: { tenancyId: invite.tenancyId },
     });
 

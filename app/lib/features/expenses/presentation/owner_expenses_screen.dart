@@ -3,10 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/router/role_shell.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/swipe_actions.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../rooms/application/rooms_providers.dart';
@@ -71,80 +78,111 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
             .isArchived ??
         false;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.expensesTitle)),
-      floatingActionButton: archived
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () =>
-                  context.push('/o/rooms/house/${widget.houseId}/expenses/new'),
-              icon: const Icon(Icons.add),
-              label: Text(l10n.expensesAddButton),
-            ),
-      body: Column(
-        children: [
-          _CategoryFilterBar(
-            selected: _category,
-            onChanged: (c) => setState(() => _category = c),
+    void add() =>
+        context.push('/o/rooms/house/${widget.houseId}/expenses/new');
+
+    return ShellAddAction(
+      label: l10n.expensesAddButton,
+      onPressed: archived ? null : add,
+      child: Scaffold(
+        appBar: AppTopBar(title: l10n.expensesTitle),
+        body: expenses.when(
+          skipError: true,
+          loading: () => const SkeletonList(),
+          error: (e, _) => ErrorRetryView(
+            error: e,
+            onRetry: () => ref.invalidate(provider),
           ),
-          Expanded(
-            child: expenses.when(
-              skipError: true,
-              loading: () => const SkeletonList(),
-              error: (e, _) => ErrorRetryView(
-                error: e,
-                onRetry: () => ref.invalidate(provider),
-              ),
-              data: (state) {
-                if (state.items.isEmpty) {
-                  return RefreshableEmpty(
-                    onRefresh: () => ref.refresh(provider.future),
-                    child: EmptyStateView(
-                      title: l10n.expensesEmptyTitle,
-                      message: archived
-                          ? l10n.expensesEmptyArchivedMessage
-                          : l10n.expensesEmptyMessage,
+          data: (state) {
+            final filter = _CategoryFilterBar(
+              selected: _category,
+              onChanged: (c) => setState(() => _category = c),
+            );
+            if (state.items.isEmpty) {
+              return Column(
+                children: [
+                  filter,
+                  Expanded(
+                    child: RefreshableEmpty(
+                      onRefresh: () => ref.refresh(provider.future),
+                      child: EmptyStateView(
+                        title: l10n.expensesEmptyTitle,
+                        message: archived
+                            ? l10n.expensesEmptyArchivedMessage
+                            : l10n.expensesEmptyMessage,
+                      ),
                     ),
-                  );
-                }
-                return RefreshIndicator(
-                  onRefresh: () => ref.refresh(provider.future),
-                  child: ListView.separated(
-                    controller: _controller,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 96),
-                    itemCount: state.items.length + 1,
-                    separatorBuilder: (_, index) => index < state.items.length
-                        ? Divider(
-                            height: 0.5,
-                            indent: 16,
-                            color: context.colors.divider,
-                          )
-                        : const SizedBox.shrink(),
-                    itemBuilder: (context, index) {
-                      if (index == state.items.length) {
-                        return LoadMoreFooter(
-                          noun: l10n.expensesNounPlural,
-                          hasMore: state.hasMore,
-                          loading: state.loadingMore,
-                          failed: expenses.hasError,
-                          onLoadMore: () => ref
-                              .read(provider.notifier)
-                              .loadMore(),
-                        );
-                      }
-                      return _ExpenseTile(
-                        expense: state.items[index],
-                        houseId: widget.houseId,
-                        archived: archived,
-                      );
-                    },
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ],
+              );
+            }
+            return RefreshIndicator(
+              onRefresh: () => ref.refresh(provider.future),
+              child: SwipeActionsGroup(
+                child: ListView(
+                  controller: _controller,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.only(bottom: navBarInset(context)),
+                  children: [
+                    filter,
+                    // A total is only honest once every page is loaded.
+                    if (!state.hasMore)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Insets.lg,
+                          Insets.md,
+                          Insets.lg,
+                          0,
+                        ),
+                        child: HeroCard(
+                          label: l10n.expensesTotalLabel,
+                          amount: formatPeso(
+                            state.items.fold<double>(
+                              0,
+                              (sum, e) => sum + e.amount,
+                            ),
+                          ),
+                          note: l10n.expensesTotalNote(
+                            state.items.length.toString(),
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.lg,
+                        Insets.md,
+                        Insets.lg,
+                        0,
+                      ),
+                      child: AppCard(
+                        padding:
+                            const EdgeInsets.symmetric(vertical: Insets.sm),
+                        child: Column(
+                          children: [
+                            for (final expense in state.items)
+                              _ExpenseTile(
+                                expense: expense,
+                                houseId: widget.houseId,
+                                archived: archived,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    LoadMoreFooter(
+                      noun: l10n.expensesNounPlural,
+                      hasMore: state.hasMore,
+                      loading: state.loadingMore,
+                      failed: expenses.hasError,
+                      onLoadMore: () =>
+                          ref.read(provider.notifier).loadMore(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -160,23 +198,17 @@ class _CategoryFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ChoiceChip(
-            label: Text(l10n.expensesAllFilterChip),
-            selected: selected == null,
-            onSelected: (_) => onChanged(null),
-          ),
-          for (final c in ExpenseCategory.values)
-            ChoiceChip(
-              label: Text(c.label(l10n)),
-              selected: selected == c,
-              onSelected: (_) => onChanged(c),
-            ),
-        ],
+      padding: const EdgeInsets.fromLTRB(Insets.lg, Insets.sm, Insets.lg, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilterPills<ExpenseCategory?>(
+          options: {
+            null: l10n.expensesAllFilterChip,
+            for (final c in ExpenseCategory.values) c: c.label(l10n),
+          },
+          selected: selected,
+          onChanged: onChanged,
+        ),
       ),
     );
   }
@@ -217,11 +249,9 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: dialogContext.colors.danger,
-            ),
+            style: AppButtonStyles.dangerFilled(dialogContext),
             child: Text(l10n.commonDelete),
           ),
         ],
@@ -246,48 +276,34 @@ class _ExpenseTileState extends ConsumerState<_ExpenseTile> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colors;
     final expense = widget.expense;
     final hasNote = expense.note != null && expense.note!.isNotEmpty;
-    return ListTile(
-      title: Row(
-        children: [
-          Chip(
-            label: Text(expense.category.label(l10n)),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          const SizedBox(width: 8),
-          Text(formatPeso(expense.amount)),
-        ],
-      ),
-      subtitle: Text(
-        hasNote
-            ? '${formatDate(expense.incurredOn)} · ${expense.note}'
-            : formatDate(expense.incurredOn),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: colors.textSecondary),
-      ),
-      trailing: widget.archived
-          ? null
-          : _deleting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: l10n.commonDelete,
-                  onPressed: _confirmDelete,
-                ),
-      onTap: widget.archived
-          ? null
-          : () => context.push(
-                '/o/rooms/house/${widget.houseId}/expenses/${expense.id}/edit',
-                extra: expense,
-              ),
+    void edit() => context.push(
+          '/o/rooms/house/${widget.houseId}/expenses/${expense.id}/edit',
+          extra: expense,
+        );
+    final row = ListRow(
+      // The note names the expense; without one the category does.
+      title: hasNote ? expense.note! : expense.category.label(l10n),
+      subtitle: hasNote
+          ? '${expense.category.label(l10n)} · ${formatDate(expense.incurredOn)}'
+          : formatDate(expense.incurredOn),
+      trailing: _deleting
+          ? const SizedBox.square(
+              dimension: IconSizes.md,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : AmountText(formatPeso(expense.amount)),
+      // Tapping opens the edit screen, which also carries Delete — the
+      // non-swipe path to both actions.
+      onTap: widget.archived ? null : edit,
+    );
+    if (widget.archived) return row;
+    return SwipeActions(
+      id: expense.id,
+      onEdit: edit,
+      onDestructive: _confirmDelete,
+      child: row,
     );
   }
 }

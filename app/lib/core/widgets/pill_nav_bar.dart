@@ -36,7 +36,11 @@ class PillNavAction {
     required this.label,
     required this.onPressed,
     this.icon = Icons.add,
+    this.targetKey,
   });
+
+  /// Key placed on the circle, so an onboarding tour can point at it.
+  final Key? targetKey;
 
   /// Tooltip and screen-reader label ("Add expense").
   final String label;
@@ -140,6 +144,7 @@ class PillNavBar extends StatelessWidget {
                   if (action != null) ...[
                     Gaps.w8,
                     Semantics(
+                      key: action.targetKey,
                       container: true,
                       button: true,
                       label: action.label,

@@ -52,7 +52,9 @@ export class VisitorPassesService {
       },
     });
     if (!tenancy) {
-      throw new ConflictException('You have no active tenancy to request under');
+      throw new ConflictException(
+        'You have no active tenancy to request under',
+      );
     }
 
     // dto.visitDate is a validated plain YYYY-MM-DD, so this parses to UTC
@@ -77,7 +79,15 @@ export class VisitorPassesService {
       userId: tenancy.room.house.ownerId,
       type: NotificationType.VISITOR_PASS_REQUESTED,
       title: 'Visitor pass requested',
-      body: `${tenancy.tenantName} requested a pass for ${dto.visitorName} on ${dto.visitDate}`,
+      // visitDate is a plain YYYY-MM-DD; show it as "Nov 29, 2026", not raw ISO.
+      body: `${tenancy.tenantName} requested a pass for ${dto.visitorName} on ${new Date(
+        `${dto.visitDate}T00:00:00Z`,
+      ).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })}`,
       payload: { visitorPassId: pass.id },
     });
 

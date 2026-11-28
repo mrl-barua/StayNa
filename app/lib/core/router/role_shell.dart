@@ -45,7 +45,11 @@ class ShellAddAction extends StatefulWidget {
     required this.onPressed,
     required this.child,
     this.icon = Icons.add,
+    this.targetKey,
   });
+
+  /// Key placed on the circle, so an onboarding tour can point at it.
+  final Key? targetKey;
 
   /// Tooltip and screen-reader label, e.g. "Add expense".
   final String label;
@@ -153,6 +157,7 @@ class RoleShell extends ConsumerWidget {
                 : PillNavAction(
                     label: add.label,
                     icon: add.icon,
+                    targetKey: add.targetKey,
                     onPressed: onAdd,
                   ),
             items: [

@@ -59,11 +59,36 @@ class AuthImage extends ConsumerWidget {
             height: double.infinity,
             radius: 0,
           ),
+          // A missing or unreadable photo is an empty state, not a broken
+          // image: a sunk placeholder that says what belongs here. Small
+          // thumbnails have no room for the sentence and show the icon alone.
           error: (_, __) => ColoredBox(
-            color: context.colors.background,
-            child: Icon(
-              Icons.broken_image_outlined,
-              color: context.colors.textSecondary,
+            color: context.colors.sunk,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final roomy = box.maxWidth >= 160 && box.maxHeight >= 96;
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.photo_camera_outlined,
+                        color: context.colors.textSecondary,
+                        semanticLabel:
+                            roomy ? null : context.l10n.imageUnavailable,
+                      ),
+                      if (roomy) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          context.l10n.imageUnavailable,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
             ),
           ),
           data: (bytes) => Image.memory(

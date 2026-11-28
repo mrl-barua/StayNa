@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -93,13 +95,29 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
     final isEdit = widget.existing != null;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEdit ? l10n.roomsFormEditTitle : l10n.roomsFormNewTitle),
+      appBar: AppTopBar(
+        title: isEdit ? l10n.roomsFormEditTitle : l10n.roomsFormNewTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: isEdit ? l10n.profileSaveChanges : l10n.roomsCreateRoomButton,
+            large: true,
+            busy: _saving,
+            onPressed: _submit,
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -116,7 +134,7 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
                       ? l10n.validatorNameRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.roomsCapacityLabel,
                   controller: _capacity,
@@ -131,7 +149,7 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.roomsMonthlyRateLabel,
                   controller: _rate,
@@ -147,7 +165,7 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.roomsNotesLabel,
                   controller: _notes,
@@ -157,25 +175,9 @@ class _RoomFormScreenState extends ConsumerState<RoomFormScreen> {
                   onFieldSubmitted: (_) => _submit(),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          isEdit
-                              ? l10n.profileSaveChanges
-                              : l10n.roomsCreateRoomButton,
-                        ),
-                ),
               ],
             ),
           ),

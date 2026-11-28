@@ -4,11 +4,15 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
@@ -38,11 +42,11 @@ class PaymentReviewScreen extends ConsumerWidget {
     final async = ref.watch(paymentByIdProvider(paymentId));
     return async.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: Text(l10n.paymentsReviewTitle)),
+        appBar: AppTopBar(title: l10n.paymentsReviewTitle),
         body: const SkeletonList(),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: Text(l10n.paymentsReviewTitle)),
+        appBar: AppTopBar(title: l10n.paymentsReviewTitle),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(paymentByIdProvider(paymentId)),
@@ -50,7 +54,7 @@ class PaymentReviewScreen extends ConsumerWidget {
       ),
       data: (resolved) => resolved == null
           ? Scaffold(
-              appBar: AppBar(title: Text(l10n.paymentsGenericTitle)),
+              appBar: AppTopBar(title: l10n.paymentsGenericTitle),
               body: EmptyStateView(
                 title: l10n.paymentsNotFoundEmptyTitle,
                 message: l10n.paymentsNotFoundEmptyMessage,
@@ -178,138 +182,130 @@ class _PaymentReviewBodyState extends ConsumerState<_PaymentReviewBody> {
     final colors = context.colors;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.paymentsReviewTitle),
+      appBar: AppTopBar(
+        title: l10n.paymentsReviewTitle,
         actions: [
+          Center(child: paymentStatusBadge(context, payment.status)),
           if (payment.status == PaymentStatus.accepted)
             _sharingReceipt
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
+                ? const SizedBox.square(
+                    dimension: Sizes.control,
                     child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
+                      child: SizedBox.square(
+                        dimension: IconSizes.md,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     ),
                   )
-                : IconButton(
+                : CircleButton(
+                    icon: Icons.ios_share,
                     tooltip: l10n.paymentsShareReceiptTooltip,
-                    icon: const Icon(Icons.receipt_long_outlined),
                     onPressed: () => _shareReceipt(payment),
                   ),
         ],
       ),
       body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          Insets.lg,
+          Insets.sm,
+          Insets.lg,
+          navBarInset(context),
+        ),
         children: [
+          HeroCard(
+            label: l10n.paymentsReviewHeroLabel(payment.tenantName),
+            amount: formatPeso(payment.amount),
+            note: l10n.paymentsReviewHeroNote(
+              payment.billDescription,
+              formatPeso(payment.billAmount),
+            ),
+          ),
+          Gaps.h12,
           // Settlement rows (deposit/advance applied at move-out) carry no
-          // proof photo — show a labeled placeholder instead of a broken image.
+          // proof photo — say so in the photo's place.
           if (payment.isDepositSettlement)
-            AspectRatio(
-              aspectRatio: 4 / 3,
-              child: ColoredBox(
-                color: colors.background,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.savings_outlined,
-                        size: 48, color: colors.textSecondary),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.paymentsDepositSettlementSubtitle,
-                      style: theme.textTheme.bodyMedium!
-                          .copyWith(color: colors.textSecondary),
-                    ),
-                  ],
-                ),
+            AppCard(
+              color: colors.sunk,
+              child: Text(
+                l10n.paymentsDepositSettlementSubtitle,
+                style: theme.textTheme.bodyMedium,
               ),
             )
           else
-            GestureDetector(
-              onTap: () => showAuthImageViewer(context, payment.proofPath),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: AuthImage(path: payment.proofPath),
+            ClipRRect(
+              borderRadius: AppRadius.cardAll,
+              child: GestureDetector(
+                onTap: () => showAuthImageViewer(context, payment.proofPath),
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: AuthImage(path: payment.proofPath),
+                ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
+          Gaps.h12,
+          AppCard(
+            padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(formatPeso(payment.amount),
-                    style: theme.textTheme.headlineMedium),
-                const SizedBox(width: 12),
-                paymentStatusBadge(context, payment.status),
+                DetailRow(
+                  label: l10n.paymentsFieldRoom,
+                  value: '${payment.roomName}, ${payment.houseName}',
+                ),
+                DetailRow(
+                  label: l10n.paymentsFieldBillDue,
+                  value: formatDate(payment.billDueDate),
+                ),
+                DetailRow(
+                  label: l10n.paymentsFieldSubmitted,
+                  value: formatDate(payment.createdAt),
+                ),
+                if (payment.decidedAt != null)
+                  DetailRow(
+                    label: l10n.paymentsFieldDecided,
+                    value: formatDate(payment.decidedAt!),
+                  ),
+                if (payment.status == PaymentStatus.rejected &&
+                    payment.rejectReason != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Insets.cardPad,
+                      Insets.xs,
+                      Insets.cardPad,
+                      Insets.md,
+                    ),
+                    child: AppCard(
+                      nested: true,
+                      color: colors.overdueBg,
+                      padding: const EdgeInsets.all(Insets.md),
+                      child: Text(
+                        payment.rejectReason!,
+                        style: theme.textTheme.bodySmall!
+                            .copyWith(color: colors.danger),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (payment.status == PaymentStatus.rejected &&
-              payment.rejectReason != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                payment.rejectReason!,
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: colors.danger),
-              ),
-            ),
-          SectionHeader(title: l10n.billsDetailsSectionTitle),
-          DetailRow(labelWidth: 96,
-              label: l10n.paymentsFieldTenant, value: payment.tenantName),
-          DetailRow(labelWidth: 96,
-              label: l10n.paymentsFieldRoom,
-              value: '${payment.roomName}, ${payment.houseName}'),
-          DetailRow(labelWidth: 96,
-            label: l10n.paymentsFieldBill,
-            value: '${payment.billDescription} '
-                '(${formatPeso(payment.billAmount)})',
-          ),
-          DetailRow(labelWidth: 96,
-              label: l10n.paymentsFieldBillDue,
-              value: formatDate(payment.billDueDate)),
-          DetailRow(labelWidth: 96,
-              label: l10n.paymentsFieldSubmitted,
-              value: formatDate(payment.createdAt)),
-          if (payment.decidedAt != null)
-            DetailRow(labelWidth: 96,
-                label: l10n.paymentsFieldDecided,
-                value: formatDate(payment.decidedAt!)),
-          const SizedBox(height: 24),
         ],
       ),
       bottomNavigationBar: payment.isPending
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed:
-                            _busy ? null : () => _openRejectSheet(payment),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colors.danger,
-                        ),
-                        child: Text(l10n.paymentsRejectButton),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _busy ? null : () => _accept(payment),
-                        child: _busy
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
-                              )
-                            : Text(l10n.paymentsAcceptButton),
-                      ),
-                    ),
-                  ],
+          ? BottomActions(
+              children: [
+                AppButton(
+                  kind: AppButtonKind.danger,
+                  large: true,
+                  label: l10n.paymentsRejectButton,
+                  onPressed: _busy ? null : () => _openRejectSheet(payment),
                 ),
-              ),
+                AppButton(
+                  large: true,
+                  busy: _busy,
+                  label: l10n.paymentsAcceptButton,
+                  onPressed: () => _accept(payment),
+                ),
+              ],
             )
           : null,
     );
@@ -349,10 +345,10 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
     final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        left: Insets.lg,
+        right: Insets.lg,
+        top: Insets.lg,
+        bottom: MediaQuery.of(context).viewInsets.bottom + Insets.lg,
       ),
       child: SafeArea(
         child: Column(
@@ -368,13 +364,11 @@ class _RejectReasonSheetState extends State<_RejectReasonSheet> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _confirm(),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
+            Gaps.h16,
+            AppButton(
+              kind: AppButtonKind.dangerConfirm,
+              label: l10n.paymentsRejectPaymentButton,
               onPressed: _confirm,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.danger,
-              ),
-              child: Text(l10n.paymentsRejectPaymentButton),
             ),
           ],
         ),

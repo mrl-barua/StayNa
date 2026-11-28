@@ -3,10 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../bill_templates/application/bill_templates_providers.dart';
+import '../../bill_templates/domain/models.dart';
 import '../../bills/application/bills_providers.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../../l10n/l10n.dart';
@@ -24,21 +31,28 @@ class OwnerOrdersScreen extends ConsumerWidget {
     final orders = ref.watch(ownerOrdersProvider(houseId));
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.orderOwnerListTitle),
+      appBar: AppTopBar(
+        title: l10n.orderOwnerListTitle,
         bottom: orders.maybeWhen(
           data: (list) {
             final pending =
                 list.where((o) => o.status == OrderStatus.pending).length;
             if (pending == 0) return null;
             return PreferredSize(
-              preferredSize: const Size.fromHeight(28),
+              preferredSize: const Size.fromHeight(Insets.xxl),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 0, 8),
-                  child: Text(l10n.orderPendingBanner(pending),
-                      style: TextStyle(color: context.colors.warning)),
+                  padding: const EdgeInsets.fromLTRB(
+                    Insets.cardPad,
+                    0,
+                    Insets.lg,
+                    Insets.sm,
+                  ),
+                  child: Text(
+                    l10n.orderPendingBanner(pending),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                 ),
               ),
             );
@@ -64,8 +78,15 @@ class OwnerOrdersScreen extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(ownerOrdersProvider(houseId).future),
                 child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    Insets.sm,
+                    Insets.lg,
+                    navBarInset(context),
+                  ),
                   itemCount: list.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  separatorBuilder: (_, __) => Gaps.h12,
                   itemBuilder: (_, i) =>
                       _OwnerOrderCard(houseId: houseId, order: list[i]),
                 ),
@@ -123,15 +144,15 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.l10n.commonCancel)),
-          TextButton(
+          AppButton(
+            label: ctx.l10n.commonCancel,
+            kind: AppButtonKind.plain,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          AppButton(
+            label: action,
+            kind: danger ? AppButtonKind.dangerConfirm : AppButtonKind.primary,
             onPressed: () => Navigator.pop(ctx, true),
-            style: danger
-                ? TextButton.styleFrom(foregroundColor: ctx.colors.danger)
-                : null,
-            child: Text(action),
           ),
         ],
       ),
@@ -146,19 +167,30 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.orderDeclineTitle),
-        content: TextField(
-          controller: _declineController,
-          maxLength: 280,
-          decoration: InputDecoration(labelText: l10n.orderDeclineReasonLabel),
+        // A raw TextField: LabeledTextField has no maxLength.
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.orderDeclineReasonLabel,
+              style: Theme.of(ctx).textTheme.titleSmall,
+            ),
+            Gaps.h8,
+            TextField(controller: _declineController, maxLength: 280),
+          ],
         ),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(l10n.commonCancel)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, _declineController.text.trim()),
-            style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: Text(l10n.orderDeclineAction),
+          AppButton(
+            label: l10n.commonCancel,
+            kind: AppButtonKind.plain,
+            onPressed: () => Navigator.pop(ctx),
+          ),
+          AppButton(
+            label: l10n.orderDeclineAction,
+            kind: AppButtonKind.dangerConfirm,
+            onPressed: () =>
+                Navigator.pop(ctx, _declineController.text.trim()),
           ),
         ],
       ),
@@ -208,66 +240,95 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
+    final muted = text.bodyMedium!.copyWith(color: context.colors.textSecondary);
     final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.all(16),
+    // An order only carries its tenancy id. Only ACTIVE tenancies are
+    // fetchable, so an order from an ended tenancy shows no name.
+    final tenant = (ref
+                .watch(houseActiveTenanciesProvider(widget.houseId))
+                .valueOrNull ??
+            const <HouseTenancyOption>[])
+        .where((t) => t.id == o.tenancyId)
+        .firstOrNull;
+    final placed = formatRelativeDate(l10n, o.createdAt);
+    final actions = _actions(o);
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              if (tenant != null) ...[
+                AppAvatar(name: tenant.tenantName),
+                Gaps.w12,
+              ],
+              Expanded(
+                child: tenant == null
+                    ? Text(placed, style: text.bodySmall)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tenant.label, style: text.titleMedium),
+                          Text(placed, style: text.bodySmall),
+                        ],
+                      ),
+              ),
+              Gaps.w12,
               orderStatusBadge(context, o.status),
-              Text(formatRelativeDate(context.l10n, o.createdAt),
-                  style: theme.textTheme.bodySmall),
             ],
           ),
-          const SizedBox(height: 8),
+          Gaps.h12,
           for (final l in o.lines)
-            Text('${l.quantity}× ${l.nameSnapshot}'
-                '  ·  ${formatPeso(l.lineTotal)}'),
+            Text(
+              '${l.quantity}× ${l.nameSnapshot} · ${formatPeso(l.lineTotal)}',
+              style: text.bodyLarge,
+            ),
           if (o.note != null && o.note!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(l10n.orderNoteLabel(o.note!),
-                style: theme.textTheme.bodyMedium!.copyWith(
-                    color: context.colors.textSecondary,
-                    fontStyle: FontStyle.italic)),
+            Gaps.h4,
+            Text(l10n.orderNoteLabel(o.note!), style: muted),
           ],
           if (o.requestedSlot != null) ...[
-            const SizedBox(height: 4),
+            Gaps.h4,
             Text(
-                l10n.orderRequestedLabel(
-                    orderSlotLabel(context, o.requestedSlot!)),
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: context.colors.textSecondary)),
+              l10n.orderRequestedLabel(
+                orderSlotLabel(context, o.requestedSlot!),
+              ),
+              style: muted,
+            ),
           ],
-          const SizedBox(height: 8),
-          Text(l10n.orderTotalLabel(formatPeso(o.total)),
-              style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          _actions(o),
+          Gaps.h12,
+          Row(
+            children: [
+              Expanded(child: Text(l10n.orderTotalWord, style: muted)),
+              AmountText(formatPeso(o.total)),
+            ],
+          ),
+          if (actions != null) ...[Gaps.h12, actions],
         ],
       ),
     );
   }
 
-  Widget _actions(Order o) {
+  Widget? _actions(Order o) {
     final l10n = context.l10n;
     if (_busy) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: SizedBox(
-            height: 18,
-            width: 18,
-            child: CircularProgressIndicator(strokeWidth: 2)),
+        padding: EdgeInsets.symmetric(vertical: Insets.sm),
+        child: SizedBox.square(
+          dimension: IconSizes.md,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
       );
     }
-    return Wrap(
-      spacing: 8,
-      children: switch (o.status) {
-        OrderStatus.pending => [
-            FilledButton(
+    switch (o.status) {
+      case OrderStatus.pending:
+        return Wrap(
+          spacing: Insets.sm,
+          runSpacing: Insets.sm,
+          children: [
+            AppButton(
+              label: l10n.orderConfirmAction,
               onPressed: () async {
                 final ok = await _confirmDialog(
                     l10n.orderConfirmTitle,
@@ -276,16 +337,27 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 if (!mounted) return;
                 if (ok) await _run((r) => r.confirm(o.id));
               },
-              child: Text(l10n.orderConfirmAction),
             ),
-            OutlinedButton(
-                onPressed: _decline, child: Text(l10n.orderDeclineAction)),
+            AppButton(
+              label: l10n.orderDeclineAction,
+              kind: AppButtonKind.danger,
+              onPressed: _decline,
+            ),
           ],
-        OrderStatus.confirmed => [
-            FilledButton(
-                onPressed: () => _run((r) => r.fulfill(o.id)),
-                child: Text(l10n.orderMarkDeliveredAction)),
-            OutlinedButton(
+        );
+      case OrderStatus.confirmed:
+        return Wrap(
+          spacing: Insets.sm,
+          runSpacing: Insets.sm,
+          children: [
+            AppButton(
+              label: l10n.orderMarkDeliveredAction,
+              kind: AppButtonKind.ink,
+              onPressed: () => _run((r) => r.fulfill(o.id)),
+            ),
+            AppButton(
+              label: l10n.orderCancelAction,
+              kind: AppButtonKind.danger,
               onPressed: () async {
                 final ok = await _confirmDialog(
                     l10n.orderCancelTitle,
@@ -295,22 +367,23 @@ class _OwnerOrderCardState extends ConsumerState<_OwnerOrderCard> {
                 if (!mounted) return;
                 if (ok) await _run((r) => r.cancel(o.id));
               },
-              child: Text(l10n.orderCancelAction),
             ),
-            OutlinedButton(
+            AppButton(
+              label: l10n.orderRefundAction,
+              kind: AppButtonKind.danger,
               onPressed: () => _refund(o),
-              child: Text(l10n.orderRefundAction),
             ),
           ],
-        _ => [
-            if (o.declineReason != null)
-              Text(l10n.orderDeclineReasonDisplay(o.declineReason!),
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium!
-                      .copyWith(color: context.colors.textSecondary)),
-          ],
-      },
-    );
+        );
+      default:
+        if (o.declineReason == null) return null;
+        return Text(
+          l10n.orderDeclineReasonDisplay(o.declineReason!),
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium!
+              .copyWith(color: context.colors.textSecondary),
+        );
+    }
   }
 }

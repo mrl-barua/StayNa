@@ -2,7 +2,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/formats.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/dashboard_summary.dart';
 
@@ -57,18 +59,13 @@ class RevenueChart extends StatelessWidget {
     // Headroom so the peak isn't clipped; guard the all-zero case.
     final top = maxY <= 0 ? 1.0 : maxY * 1.2;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 16, 12),
-        child: Column(
+    return AppCard(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 16),
-              child: Text(l10n.dashboardRevenueChartTitle,
-                  style: theme.textTheme.titleSmall),
-            ),
+            Text(l10n.dashboardRevenueChartTitle,
+                style: theme.textTheme.titleMedium),
+            Gaps.h16,
             SizedBox(
               height: 160,
               child: LineChart(
@@ -76,11 +73,11 @@ class RevenueChart extends StatelessWidget {
                   minY: 0,
                   maxY: top,
                   // Tooltip = month + exact peso amount (label, not color
-                  // alone), themed to match the app's dark snackbar surface.
+                  // alone), on the ink field.
                   lineTouchData: LineTouchData(
                     enabled: true,
                     touchTooltipData: LineTouchTooltipData(
-                      getTooltipColor: (_) => colors.textPrimary,
+                      getTooltipColor: (_) => colors.ink,
                       getTooltipItems: (spots) => [
                         for (final spot in spots)
                           LineTooltipItem(
@@ -90,7 +87,7 @@ class RevenueChart extends StatelessWidget {
                                 : '${_monthLabel(l10n, series[spot.x.toInt()].month)}'
                                     '\n${formatPeso(spot.y)}',
                             theme.textTheme.labelSmall!
-                                .copyWith(color: colors.surface),
+                                .copyWith(color: colors.onInk),
                           ),
                       ],
                     ),
@@ -100,7 +97,7 @@ class RevenueChart extends StatelessWidget {
                     drawVerticalLine: false,
                     horizontalInterval: top / 2,
                     getDrawingHorizontalLine: (_) =>
-                        FlLine(color: colors.divider, strokeWidth: 1),
+                        FlLine(color: colors.sunk, strokeWidth: 1),
                   ),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
@@ -118,12 +115,11 @@ class RevenueChart extends StatelessWidget {
                         getTitlesWidget: (value, _) {
                           if (value <= 0) return const SizedBox.shrink();
                           return Padding(
-                            padding: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.only(right: Insets.sm),
                             child: Text(
                               _compactPeso(value),
                               textAlign: TextAlign.right,
-                              style: theme.textTheme.labelSmall!
-                                  .copyWith(color: colors.textSecondary),
+                              style: theme.textTheme.bodySmall,
                             ),
                           );
                         },
@@ -133,17 +129,22 @@ class RevenueChart extends StatelessWidget {
                       sideTitles: SideTitles(
                         showTitles: true,
                         interval: 1,
+                        reservedSize: 28,
                         getTitlesWidget: (value, _) {
                           final i = value.toInt();
-                          if (i < 0 || i >= series.length) {
+                          // Past six months, every other label (ending on
+                          // the latest month) so they never collide.
+                          if (i < 0 ||
+                              i >= series.length ||
+                              (series.length > 6 &&
+                                  (series.length - 1 - i).isOdd)) {
                             return const SizedBox.shrink();
                           }
                           return Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: const EdgeInsets.only(top: Insets.sm),
                             child: Text(
                               _monthLabel(l10n, series[i].month),
-                              style: theme.textTheme.labelSmall!
-                                  .copyWith(color: colors.textSecondary),
+                              style: theme.textTheme.bodySmall,
                             ),
                           );
                         },
@@ -160,17 +161,12 @@ class RevenueChart extends StatelessWidget {
                       color: colors.accent,
                       barWidth: 3,
                       dotData: const FlDotData(show: false),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: colors.accent.withValues(alpha: 0.12),
-                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ],
-        ),
       ),
     );
   }

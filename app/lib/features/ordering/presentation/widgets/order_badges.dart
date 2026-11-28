@@ -5,14 +5,14 @@ import '../../../../core/widgets/status_badge.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/models.dart';
 
-/// Color + icon + label per MASTER.md — never color alone.
+/// The word carries the status; the colour pair only backs it up.
 StatusBadge orderStatusBadge(BuildContext context, OrderStatus status) {
   final colors = context.colors;
   return StatusBadge(
     label: orderStatusLabel(context, status),
     color: switch (status) {
       OrderStatus.pending => colors.warning,
-      OrderStatus.confirmed => colors.accent,
+      OrderStatus.confirmed => colors.info,
       OrderStatus.fulfilled => colors.success,
       OrderStatus.declined => colors.danger,
       OrderStatus.cancelled => colors.textSecondary,

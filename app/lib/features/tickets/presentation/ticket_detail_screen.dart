@@ -3,9 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
@@ -102,9 +108,16 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
     final ticket = ref.watch(ticketDetailProvider(widget.ticketId));
     final isOwner = ref.watch(authControllerProvider).valueOrNull?.role ==
         UserRole.owner;
+    final loaded = ticket.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.ticketsDetailTitle)),
+      appBar: AppTopBar(
+        title: context.l10n.ticketsDetailTitle,
+        actions: [
+          if (loaded != null)
+            Center(child: ticketStatusBadge(context, loaded.status)),
+        ],
+      ),
       body: ticket.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -120,18 +133,17 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           child: _TicketBody(
             ticket: ticket,
             isOwner: isOwner,
+            busy: _busy,
+            onSetStatus: _setStatus,
             scrollController: _scroll,
           ),
         ),
       ),
-      bottomNavigationBar: ticket.valueOrNull == null
+      bottomNavigationBar: loaded == null
           ? null
-          : _BottomActions(
-              ticket: ticket.value!,
-              isOwner: isOwner,
+          : _Composer(
               busy: _busy,
               comment: _comment,
-              onSetStatus: _setStatus,
               onSendComment: _sendComment,
             ),
     );
@@ -142,152 +154,130 @@ class _TicketBody extends StatelessWidget {
   const _TicketBody({
     required this.ticket,
     required this.isOwner,
+    required this.busy,
+    required this.onSetStatus,
     required this.scrollController,
   });
 
   final Ticket ticket;
   final bool isOwner;
+  final bool busy;
+  final void Function(TicketStatus) onSetStatus;
   final ScrollController scrollController;
+
+  /// Photo tile edge.
+  static const double _photo = 96;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.colors;
+    final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
     return ListView(
       controller: scrollController,
       // Short threads don't fill the viewport; keep the pull gesture working.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(top: Insets.sm, bottom: navBarInset(context)),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(ticket.title, style: theme.textTheme.titleLarge),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: ticketStatusBadge(context, ticket.status),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Icon(ticketCategoryIcon(ticket.category),
-                  size: 16, color: colors.textSecondary),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
+          padding: Insets.screenH,
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
                   '${ticketCategoryLabel(context, ticket.category)} · '
                   '${l10n.ticketsFiledOn(formatDate(ticket.createdAt))}',
-                  style: theme.textTheme.bodySmall!
-                      .copyWith(color: colors.textSecondary),
+                  style: text.bodySmall,
                 ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: TicketStatusStepper(status: ticket.status),
-        ),
-        if (isOwner && ticket.tenantName != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.divider, width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.person_outline,
-                      size: 20, color: colors.textSecondary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(ticket.tenantName!,
-                            style: theme.textTheme.labelMedium),
-                        Text(
-                          '${ticket.roomName}, ${ticket.houseName}',
-                          style: theme.textTheme.bodySmall!
-                              .copyWith(color: colors.textSecondary),
-                        ),
-                      ],
+                Gaps.h8,
+                Text(ticket.title, style: text.headlineSmall),
+                Gaps.h12,
+                Text(ticket.description, style: text.bodyLarge),
+                Gaps.h16,
+                TicketStatusStepper(status: ticket.status),
+                // The owner moves the status one step at a time. The send
+                // button is this screen's accent, so these are ink and plain;
+                // stacked full-width so the Filipino labels fit.
+                if (isOwner) ...[
+                  Gaps.h16,
+                  if (ticket.status == TicketStatus.open) ...[
+                    AppButton(
+                      kind: AppButtonKind.plain,
+                      label: l10n.ticketsStartProgressButton,
+                      onPressed: busy
+                          ? null
+                          : () => onSetStatus(TicketStatus.inProgress),
                     ),
-                  ),
+                    Gaps.h8,
+                  ],
+                  if (ticket.isResolved)
+                    AppButton(
+                      kind: AppButtonKind.plain,
+                      label: l10n.ticketsReopenButton,
+                      onPressed:
+                          busy ? null : () => onSetStatus(TicketStatus.open),
+                    )
+                  else
+                    AppButton(
+                      kind: AppButtonKind.ink,
+                      label: l10n.ticketsMarkResolvedButton,
+                      onPressed: busy
+                          ? null
+                          : () => onSetStatus(TicketStatus.resolved),
+                    ),
                 ],
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(ticket.description, style: theme.textTheme.bodyLarge),
-        ),
-        if (ticket.photoPaths.isNotEmpty)
-          SizedBox(
-            height: 96,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                for (final path in ticket.photoPaths)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () => showAuthImageViewer(context, path),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 96,
-                          height: 96,
-                          child: AuthImage(path: path, cacheWidth: 96),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
+        ),
+        if (isOwner && ticket.tenantName != null) ...[
+          Gaps.h12,
+          Padding(
+            padding: Insets.screenH,
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+              child: ListRow(
+                leading: AppAvatar(name: ticket.tenantName!),
+                title: ticket.tenantName!,
+                subtitle: '${ticket.roomName}, ${ticket.houseName}',
+              ),
+            ),
+          ),
+        ],
+        if (ticket.photoPaths.isNotEmpty) ...[
+          Gaps.h12,
+          SizedBox(
+            height: _photo,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: Insets.screenH,
+              itemCount: ticket.photoPaths.length,
+              separatorBuilder: (_, _) => Gaps.w8,
+              itemBuilder: (context, i) => GestureDetector(
+                onTap: () => showAuthImageViewer(context, ticket.photoPaths[i]),
+                child: ClipRRect(
+                  borderRadius: AppRadius.controlAll,
+                  child: SizedBox.square(
+                    dimension: _photo,
+                    child: AuthImage(
+                      path: ticket.photoPaths[i],
+                      cacheWidth: _photo.toInt(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         SectionHeader(
           title: l10n.ticketsCommentsHeader,
           trailing: ticket.comments.isEmpty
               ? null
-              : Text(
-                  '${ticket.comments.length}',
-                  style: theme.textTheme.labelSmall!
-                      .copyWith(color: colors.textSecondary),
-                ),
+              : Text('${ticket.comments.length}', style: text.bodySmall),
         ),
         if (ticket.comments.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Column(
-              children: [
-                Icon(Icons.chat_bubble_outline,
-                    size: 32, color: colors.textSecondary),
-                const SizedBox(height: 8),
-                Text(
-                  isOwner
-                      ? l10n.ticketsNoCommentsOwner
-                      : l10n.ticketsNoCommentsTenant,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall!
-                      .copyWith(color: colors.textSecondary),
-                ),
-              ],
-            ),
+          SectionHint(
+            isOwner ? l10n.ticketsNoCommentsOwner : l10n.ticketsNoCommentsTenant,
           ),
         for (final comment in ticket.comments)
           _CommentBubble(
@@ -299,89 +289,60 @@ class _TicketBody extends StatelessWidget {
   }
 }
 
-/// Chat-style bubble: the viewer's own comments sit right in an accent tint,
-/// the other party's sit left on a bordered surface with author + avatar.
+/// One comment in the thread: the viewer's own sit right on an ink card, the
+/// other party's sit left on a surface card with their avatar and name.
 class _CommentBubble extends StatelessWidget {
   const _CommentBubble({required this.comment, required this.mine});
 
   final TicketComment comment;
   final bool mine;
 
-  String get _initials {
-    final parts = comment.authorName.trim().split(RegExp(r'\s+'));
-    final letters = [
-      for (final part in parts.take(2))
-        if (part.isNotEmpty) part[0].toUpperCase(),
-    ];
-    return letters.join();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     final colors = context.colors;
-    final bubble = Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: mine ? colors.accent.withValues(alpha: 0.10) : colors.surface,
-        border: mine ? null : Border.all(color: colors.divider, width: 0.5),
-        borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(12),
-          topRight: const Radius.circular(12),
-          bottomLeft: Radius.circular(mine ? 12 : 4),
-          bottomRight: Radius.circular(mine ? 4 : 12),
-        ),
-      ),
+    // Every line on the ink card is set in onInk; the muted small style
+    // would not hold contrast there.
+    final onCard = mine ? colors.onInk : colors.textPrimary;
+    final bubble = AppCard(
+      color: mine ? colors.ink : colors.surface,
+      padding: const EdgeInsets.all(Insets.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!mine)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
-                comment.isOwner
-                    ? context.l10n.ticketsAuthorOwnerSuffix(comment.authorName)
-                    : comment.authorName,
-                style: theme.textTheme.labelSmall!.copyWith(
-                  color: comment.isOwner ? colors.accent : colors.textSecondary,
-                ),
-              ),
+          if (!mine) ...[
+            Text(
+              comment.isOwner
+                  ? context.l10n.ticketsAuthorOwnerSuffix(comment.authorName)
+                  : comment.authorName,
+              style: text.labelSmall,
             ),
-          Text(comment.body, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 2),
+            Gaps.h4,
+          ],
+          Text(comment.body, style: text.bodyLarge!.copyWith(color: onCard)),
+          Gaps.h4,
           Text(
             formatRelativeDate(context.l10n, comment.createdAt),
-            style: theme.textTheme.bodySmall!
-                .copyWith(color: colors.textSecondary),
+            style: mine
+                ? text.bodySmall!.copyWith(color: onCard)
+                : text.bodySmall,
           ),
         ],
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        0,
+        Insets.lg,
+        Insets.sm,
+      ),
       child: Row(
         mainAxisAlignment:
             mine ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!mine) ...[
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.background,
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.divider, width: 0.5),
-              ),
-              child: Text(
-                _initials,
-                style: theme.textTheme.labelSmall!
-                    .copyWith(color: colors.textSecondary),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
+          if (!mine) ...[AppAvatar(name: comment.authorName), Gaps.w8],
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -396,111 +357,59 @@ class _CommentBubble extends StatelessWidget {
   }
 }
 
-class _BottomActions extends StatelessWidget {
-  const _BottomActions({
-    required this.ticket,
-    required this.isOwner,
+/// The comment field and its send button, pinned above the tab bar and above
+/// the keyboard.
+class _Composer extends StatelessWidget {
+  const _Composer({
     required this.busy,
     required this.comment,
-    required this.onSetStatus,
     required this.onSendComment,
   });
 
-  final Ticket ticket;
-  final bool isOwner;
   final bool busy;
   final TextEditingController comment;
-  final void Function(TicketStatus) onSetStatus;
   final VoidCallback onSendComment;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final l10n = context.l10n;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.divider, width: 0.5)),
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 8,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 8,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isOwner) ...[
-                Row(
-                  children: [
-                    if (ticket.status == TicketStatus.open) ...[
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () => onSetStatus(TicketStatus.inProgress),
-                          icon: const Icon(Icons.timelapse, size: 18),
-                          label: Text(l10n.ticketsStartProgressButton),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    if (!ticket.isResolved)
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () => onSetStatus(TicketStatus.resolved),
-                          icon: const Icon(Icons.check, size: 18),
-                          label: Text(l10n.ticketsMarkResolvedButton),
-                        ),
-                      ),
-                    if (ticket.isResolved)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () => onSetStatus(TicketStatus.open),
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: Text(l10n.ticketsReopenButton),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: comment,
-                      enabled: !busy,
-                      minLines: 1,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: l10n.ticketsCommentHint,
-                        hintStyle: Theme.of(context)
-                            .textTheme
-                            .bodyLarge!
-                            .copyWith(color: colors.textSecondary),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: l10n.ticketsSendTooltip,
-                    onPressed: busy ? null : onSendComment,
-                    icon: const Icon(Icons.arrow_upward),
-                  ),
-                ],
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: Insets.lg,
+          right: Insets.lg,
+          top: Insets.sm,
+          bottom: MediaQuery.of(context).viewInsets.bottom + Insets.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: comment,
+                enabled: !busy,
+                minLines: 1,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(hintText: l10n.ticketsCommentHint),
               ),
-            ],
-          ),
+            ),
+            Gaps.w8,
+            IconButton(
+              tooltip: l10n.ticketsSendTooltip,
+              onPressed: busy ? null : onSendComment,
+              icon: const Icon(Icons.arrow_upward),
+              style: IconButton.styleFrom(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.onAccent,
+                disabledBackgroundColor: colors.sunk,
+                disabledForegroundColor: colors.textSecondary,
+                fixedSize: const Size.square(Sizes.action),
+                shape: const CircleBorder(),
+              ),
+            ),
+          ],
         ),
       ),
     );

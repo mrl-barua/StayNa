@@ -4,9 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/search_field.dart';
@@ -104,12 +108,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(dialogContext.l10n.commonCancel),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: dialogContext.colors.danger,
-            ),
+          AppButton(
+            kind: AppButtonKind.dangerConfirm,
+            label: dialogContext.l10n.notificationsDismiss,
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(dialogContext.l10n.notificationsDismiss),
           ),
         ],
       ),
@@ -154,13 +156,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         notifications.valueOrNull?.items.any((n) => n.isUnread) ?? false;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.notificationsTitle),
+      appBar: AppTopBar(
+        title: l10n.notificationsTitle,
+        // The tenant's Alerts tab is a root; the owner pushes /notifications
+        // from the bell and needs the way back.
+        root: GoRouterState.of(context).matchedLocation == '/t/alerts',
         actions: [
           if (hasUnread)
-            TextButton(
-              onPressed: _markAllRead,
-              child: Text(l10n.notificationsMarkAllRead),
+            Center(
+              child: AppButton(
+                kind: AppButtonKind.plain,
+                label: l10n.notificationsMarkAllRead,
+                onPressed: _markAllRead,
+              ),
             ),
         ],
       ),
@@ -204,39 +212,53 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     : RefreshIndicator(
                         onRefresh: _refresh,
                         child: SwipeActionsGroup(
-                          child: ListView.builder(
+                          child: ListView(
                             controller: _controller,
-                            padding: EdgeInsets.only(
-                                bottom: navBarInset(context) + 24),
-                            itemCount: filtered.length + 1,
-                            itemBuilder: (context, i) {
-                              if (i == filtered.length) {
-                                return LoadMoreFooter(
-                                  noun: context.l10n.nounNotifications,
-                                  hasMore: state.hasMore,
-                                  loading: state.loadingMore,
-                                  failed: notifications.hasError,
-                                  onLoadMore: () => ref
-                                      .read(notificationsProvider.notifier)
-                                      .loadMore(),
-                                );
-                              }
-                              final n = filtered[i];
-                              return SwipeActions(
-                                id: n.id,
-                                editLabel: l10n.notificationsMarkRead,
-                                editIcon: Icons.done_all,
-                                onEdit:
-                                    n.isUnread ? () => _markRead(n.id) : null,
-                                destructiveLabel: l10n.notificationsDismiss,
-                                destructiveIcon: Icons.clear,
-                                onDestructive: () => _dismiss(context, n.id),
-                                child: _NotificationRow(
-                                  notification: n,
-                                  onTap: () => _open(context, n),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              Insets.lg,
+                              Insets.md,
+                              Insets.lg,
+                              navBarInset(context),
+                            ),
+                            children: [
+                              AppCard(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: Insets.sm,
                                 ),
-                              );
-                            },
+                                child: Column(
+                                  children: [
+                                    for (final n in filtered)
+                                      SwipeActions(
+                                        id: n.id,
+                                        editLabel: l10n.notificationsMarkRead,
+                                        editIcon: Icons.done_all,
+                                        onEdit: n.isUnread
+                                            ? () => _markRead(n.id)
+                                            : null,
+                                        destructiveLabel:
+                                            l10n.notificationsDismiss,
+                                        destructiveIcon: Icons.clear,
+                                        onDestructive: () =>
+                                            _dismiss(context, n.id),
+                                        child: _NotificationRow(
+                                          notification: n,
+                                          onTap: () => _open(context, n),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              LoadMoreFooter(
+                                noun: l10n.nounNotifications,
+                                hasMore: state.hasMore,
+                                loading: state.loadingMore,
+                                failed: notifications.hasError,
+                                onLoadMore: () => ref
+                                    .read(notificationsProvider.notifier)
+                                    .loadMore(),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -257,59 +279,25 @@ class _NotificationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-    final unread = notification.isUnread;
-    return Column(
-      children: [
-        Material(
-          // Unread rows get a faint accent wash; read rows sit on the surface.
-          color: unread
-              ? colors.accent.withValues(alpha: 0.06)
-              : Colors.transparent,
-          child: ListTile(
-            onTap: onTap,
-            minVerticalPadding: 12,
-            leading: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: colors.background,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colors.divider, width: 0.5),
+    return ListRow(
+      onTap: onTap,
+      title: notification.title,
+      subtitle: '${notification.body}\n'
+          '${formatRelativeDate(context.l10n, notification.createdAt)}',
+      // The unread dot; its label puts the state in the row's semantics.
+      trailing: notification.isUnread
+          ? Semantics(
+              label: context.l10n.notificationsUnread,
+              child: Container(
+                width: Insets.sm,
+                height: Insets.sm,
+                decoration: ShapeDecoration(
+                  color: context.colors.accent,
+                  shape: const CircleBorder(),
+                ),
               ),
-              child: Icon(notification.kind.icon, color: colors.textSecondary),
-            ),
-            title: Text(
-              notification.title,
-              style: theme.textTheme.titleMedium!.copyWith(
-                fontWeight: unread ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                '${notification.body}\n'
-                '${formatRelativeDate(context.l10n, notification.createdAt)}',
-                style: theme.textTheme.bodySmall!
-                    .copyWith(color: colors.textSecondary),
-              ),
-            ),
-            isThreeLine: true,
-            trailing: unread
-                ? Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: colors.accent,
-                      shape: BoxShape.circle,
-                    ),
-                  )
-                : null,
-          ),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+            )
+          : null,
     );
   }
 }

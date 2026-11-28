@@ -2324,7 +2324,7 @@ class AppLocalizationsFil extends AppLocalizations {
       'Walang limitasyong boarding house at kwarto';
 
   @override
-  String get subscriptionCurrentPlanLabel => 'KASALUKUYANG PLAN';
+  String get subscriptionCurrentPlanLabel => 'Kasalukuyang plan';
 
   @override
   String get subscriptionTopTierBadge => 'Top tier';
@@ -3321,4 +3321,163 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get imageUnavailable => 'Hindi ma-load ang larawang ito.';
+
+  @override
+  String get catalogIntro => 'Mao-order ng mga tenant ang mga naka-on.';
+
+  @override
+  String get catalogSwipeHint =>
+      'I-swipe pakanan para i-edit, pakaliwa para i-archive.';
+
+  @override
+  String get catalogItemNotFoundTitle => 'Hindi nahanap ang item';
+
+  @override
+  String get catalogItemNotFoundMessage =>
+      'Maaaring na-archive na ito. Buksan ito mula sa catalog.';
+
+  @override
+  String get houseRulesSwipeHint =>
+      'I-swipe pakanan para i-edit, pakaliwa para burahin.';
+
+  @override
+  String get billTemplatesNotFoundTitle =>
+      'Hindi nahanap ang paulit-ulit na singil';
+
+  @override
+  String get billTemplatesNotFoundMessage =>
+      'Buksan ito mula sa listahan ng paulit-ulit na singil.';
+
+  @override
+  String get expensesNotFoundTitle => 'Hindi nahanap ang gastos';
+
+  @override
+  String get expensesNotFoundMessage =>
+      'Maaaring nabura na ito. Buksan ito mula sa listahan ng gastos.';
+
+  @override
+  String get orderTotalWord => 'Kabuuan';
+
+  @override
+  String get dashboardCollectedThisMonthLabel => 'Nakolekta ngayong buwan';
+
+  @override
+  String dashboardPaymentsToReviewCount(String count) {
+    return 'Bayad na dapat i-review: $count';
+  }
+
+  @override
+  String get dashboardReviewAction => 'I-review';
+
+  @override
+  String dashboardOccupiedOfCapacity(String occupied, String capacity) {
+    return '$occupied sa $capacity';
+  }
+
+  @override
+  String get arrearsTotalOverdueLabel => 'Kabuuang overdue';
+
+  @override
+  String arrearsBucketDays(String range) {
+    return '$range araw';
+  }
+
+  @override
+  String get billsTicketLeftToPay => 'Natitirang babayaran';
+
+  @override
+  String billsTicketPaidCaption(String amount) {
+    return '$amount bayad na';
+  }
+
+  @override
+  String billsTicketOfTotal(String amount) {
+    return 'sa $amount';
+  }
+
+  @override
+  String get billsTicketDueLabel => 'Due';
+
+  @override
+  String get billsTicketBilledLabel => 'Siningil';
+
+  @override
+  String billsTicketPaymentsCount(String count) {
+    return 'Mga bayad: $count';
+  }
+
+  @override
+  String tenancyRentHeroNote(String dueDay, String date) {
+    return 'buwanan, due $dueDay · lumipat noong $date';
+  }
+
+  @override
+  String get tenancyStatementButton => 'Statement';
+
+  @override
+  String roomsHeroNote(String occupancy) {
+    return 'buwanan · $occupancy';
+  }
+
+  @override
+  String get profileReplayTour => 'Ulitin ang app tour';
+
+  @override
+  String get profileReplayTourSubtitle =>
+      'Ipakita muli ang mga gabay sa bawat screen';
+
+  @override
+  String get profileTourReset =>
+      'Na-reset ang tour. Lalabas itong muli sa bawat screen na babalikan mo.';
+
+  @override
+  String get appearanceBrightness => 'Liwanag';
+
+  @override
+  String get appearanceLight => 'Maliwanag';
+
+  @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceDark => 'Madilim';
+
+  @override
+  String get appearanceTheme => 'Tema';
+
+  @override
+  String get appearanceAccent => 'Kulay ng accent';
+
+  @override
+  String appearanceAccentSwatch(String number) {
+    return 'Kulay ng accent $number';
+  }
+
+  @override
+  String get appearanceUseThemeAccent => 'Gamitin ang kulay ng tema';
+
+  @override
+  String get appearanceTenantsNote =>
+      'Nalalapat din ang tema mo sa mga tenant mo.';
+
+  @override
+  String get appearanceSetByLandlord => 'Itinakda ng iyong landlord';
+
+  @override
+  String statementsBalanceLabel(String amount) {
+    return 'Balanse $amount';
+  }
+
+  @override
+  String paymentsReviewHeroLabel(String tenant) {
+    return 'Nagbayad si $tenant';
+  }
+
+  @override
+  String paymentsReviewHeroNote(String bill, String amount) {
+    return 'para sa $bill na $amount';
+  }
+
+  @override
+  String get notificationsUnread => 'Hindi pa nababasa';
 }

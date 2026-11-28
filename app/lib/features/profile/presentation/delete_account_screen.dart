@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 
@@ -32,7 +36,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _formKey = GlobalKey<FormState>();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  bool _showPassword = false;
   bool _submitting = false;
   String? _error;
 
@@ -76,148 +79,114 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
+    final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
+    final consequence = text.bodyLarge!.copyWith(color: colors.danger);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Form(
-                key: _formKey,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Icon(Icons.warning_amber_rounded,
-                        size: 40, color: colors.danger),
-                    const SizedBox(height: 12),
-                    Text(
-                      l10n.deleteAccountHeadline,
-                      textAlign: TextAlign.center,
-                      style: textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 16),
-                    _Consequence(
-                      icon: Icons.block_outlined,
-                      text: l10n.deleteAccountConsequenceSignIn,
-                    ),
-                    _Consequence(
-                      icon: Icons.person_off_outlined,
-                      text: l10n.deleteAccountConsequencePersonal,
-                    ),
-                    _Consequence(
-                      icon: Icons.receipt_long_outlined,
-                      text: l10n.deleteAccountConsequenceRecords,
-                    ),
-                    const SizedBox(height: 24),
-                    LabeledTextField(
-                      label: l10n.fieldPasswordLabel,
-                      controller: _password,
-                      helper: l10n.deleteAccountPasswordHelper,
-                      obscureText: !_showPassword,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.password],
-                      onChanged: _clearError,
-                      validator: (v) => v == null || v.isEmpty
-                          ? l10n.validatorPasswordRequired
-                          : null,
-                      suffixIcon: IconButton(
-                        tooltip:
-                            _showPassword ? l10n.hidePassword : l10n.showPassword,
-                        icon: Icon(
-                          _showPassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                        ),
-                        onPressed: () =>
-                            setState(() => _showPassword = !_showPassword),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    LabeledTextField(
-                      label: l10n.deleteAccountTypeToConfirm(_confirmWord),
-                      controller: _confirm,
-                      hint: _confirmWord,
-                      textCapitalization: TextCapitalization.characters,
-                      textInputAction: TextInputAction.done,
-                      onChanged: _clearError,
-                      onFieldSubmitted: (_) => _submit(),
-                      validator: (v) => v?.trim() != _confirmWord
-                          ? l10n.deleteAccountTypeToConfirmError(_confirmWord)
-                          : null,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      ErrorBanner(message: _error!),
-                    ],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colors.danger,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: _submitting ? null : _submit,
-                      child: _submitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(l10n.deleteAccountSubmit),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _submitting
-                          ? null
-                          : () => Navigator.of(context).maybePop(),
-                      child: Text(l10n.commonCancel),
-                    ),
-                  ],
-                ),
+      appBar: AppTopBar(title: l10n.deleteAccountTitle, close: true),
+      bottomNavigationBar: BottomActions(
+        children: [
+          // Stacked: the two labels do not fit side by side.
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppButton(
+                kind: AppButtonKind.dangerConfirm,
+                label: l10n.deleteAccountSubmit,
+                large: true,
+                busy: _submitting,
+                onPressed: _submit,
               ),
+              Gaps.h12,
+              AppButton(
+                kind: AppButtonKind.plain,
+                label: l10n.commonCancel,
+                large: true,
+                onPressed: _submitting
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
+          child: Form(
+            key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCard(
+                  color: colors.overdueBg,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.deleteAccountHeadline,
+                        style: text.titleLarge!.copyWith(color: colors.danger),
+                      ),
+                      Gaps.h12,
+                      Text(
+                        l10n.deleteAccountConsequenceSignIn,
+                        style: consequence,
+                      ),
+                      Gaps.h8,
+                      Text(
+                        l10n.deleteAccountConsequencePersonal,
+                        style: consequence,
+                      ),
+                      Gaps.h8,
+                      Text(
+                        l10n.deleteAccountConsequenceRecords,
+                        style: consequence,
+                      ),
+                    ],
+                  ),
+                ),
+                Gaps.h24,
+                PasswordField(
+                  label: l10n.fieldPasswordLabel,
+                  controller: _password,
+                  helper: l10n.deleteAccountPasswordHelper,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.password],
+                  onChanged: _clearError,
+                  validator: (v) => v == null || v.isEmpty
+                      ? l10n.validatorPasswordRequired
+                      : null,
+                ),
+                Gaps.h16,
+                LabeledTextField(
+                  label: l10n.deleteAccountTypeToConfirm(_confirmWord),
+                  controller: _confirm,
+                  hint: _confirmWord,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.done,
+                  onChanged: _clearError,
+                  onFieldSubmitted: (_) => _submit(),
+                  validator: (v) => v?.trim() != _confirmWord
+                      ? l10n.deleteAccountTypeToConfirmError(_confirmWord)
+                      : null,
+                ),
+                if (_error != null) ...[
+                  Gaps.h16,
+                  ErrorBanner(message: _error!),
+                ],
+              ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Consequence extends StatelessWidget {
-  const _Consequence({required this.icon, required this.text});
-
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: colors.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium!
-                  .copyWith(color: colors.textSecondary),
-            ),
-          ),
-        ],
       ),
     );
   }

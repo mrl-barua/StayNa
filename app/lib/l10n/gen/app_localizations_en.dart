@@ -2298,7 +2298,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionAllowancePro => 'Unlimited houses and rooms';
 
   @override
-  String get subscriptionCurrentPlanLabel => 'CURRENT PLAN';
+  String get subscriptionCurrentPlanLabel => 'Current plan';
 
   @override
   String get subscriptionTopTierBadge => 'Top tier';
@@ -3284,4 +3284,161 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get imageUnavailable => 'This photo could not be loaded.';
+
+  @override
+  String get catalogIntro => 'Tenants can order what is switched on.';
+
+  @override
+  String get catalogSwipeHint =>
+      'Swipe a row right to edit it, left to archive it.';
+
+  @override
+  String get catalogItemNotFoundTitle => 'Item not found';
+
+  @override
+  String get catalogItemNotFoundMessage =>
+      'It may have been archived. Open it from the catalog.';
+
+  @override
+  String get houseRulesSwipeHint =>
+      'Swipe a rule right to edit it, left to delete it.';
+
+  @override
+  String get billTemplatesNotFoundTitle => 'Recurring charge not found';
+
+  @override
+  String get billTemplatesNotFoundMessage =>
+      'Open it from the recurring charges list.';
+
+  @override
+  String get expensesNotFoundTitle => 'Expense not found';
+
+  @override
+  String get expensesNotFoundMessage =>
+      'It may have been deleted. Open it from the expenses list.';
+
+  @override
+  String get orderTotalWord => 'Total';
+
+  @override
+  String get dashboardCollectedThisMonthLabel => 'Collected this month';
+
+  @override
+  String dashboardPaymentsToReviewCount(String count) {
+    return 'Payments to review: $count';
+  }
+
+  @override
+  String get dashboardReviewAction => 'Review';
+
+  @override
+  String dashboardOccupiedOfCapacity(String occupied, String capacity) {
+    return '$occupied of $capacity';
+  }
+
+  @override
+  String get arrearsTotalOverdueLabel => 'Total overdue';
+
+  @override
+  String arrearsBucketDays(String range) {
+    return '$range days';
+  }
+
+  @override
+  String get billsTicketLeftToPay => 'Left to pay';
+
+  @override
+  String billsTicketPaidCaption(String amount) {
+    return '$amount paid';
+  }
+
+  @override
+  String billsTicketOfTotal(String amount) {
+    return 'of $amount';
+  }
+
+  @override
+  String get billsTicketDueLabel => 'Due';
+
+  @override
+  String get billsTicketBilledLabel => 'Billed';
+
+  @override
+  String billsTicketPaymentsCount(String count) {
+    return 'Payments: $count';
+  }
+
+  @override
+  String tenancyRentHeroNote(String dueDay, String date) {
+    return 'monthly, due $dueDay · moved in $date';
+  }
+
+  @override
+  String get tenancyStatementButton => 'Statement';
+
+  @override
+  String roomsHeroNote(String occupancy) {
+    return 'monthly · $occupancy';
+  }
+
+  @override
+  String get profileReplayTour => 'Replay app tour';
+
+  @override
+  String get profileReplayTourSubtitle =>
+      'Show the guided tips again on each screen';
+
+  @override
+  String get profileTourReset =>
+      'Tour reset. It will show again as you revisit each screen.';
+
+  @override
+  String get appearanceBrightness => 'Brightness';
+
+  @override
+  String get appearanceLight => 'Light';
+
+  @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceDark => 'Dark';
+
+  @override
+  String get appearanceTheme => 'Theme';
+
+  @override
+  String get appearanceAccent => 'Accent colour';
+
+  @override
+  String appearanceAccentSwatch(String number) {
+    return 'Accent colour $number';
+  }
+
+  @override
+  String get appearanceUseThemeAccent => 'Use the theme\'s accent';
+
+  @override
+  String get appearanceTenantsNote => 'Your theme applies to your tenants too.';
+
+  @override
+  String get appearanceSetByLandlord => 'Set by your landlord';
+
+  @override
+  String statementsBalanceLabel(String amount) {
+    return 'Balance $amount';
+  }
+
+  @override
+  String paymentsReviewHeroLabel(String tenant) {
+    return '$tenant paid';
+  }
+
+  @override
+  String paymentsReviewHeroNote(String bill, String amount) {
+    return 'toward $bill of $amount';
+  }
+
+  @override
+  String get notificationsUnread => 'Unread';
 }

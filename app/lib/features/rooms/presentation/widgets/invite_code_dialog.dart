@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/formats.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_controls.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/models.dart';
 
@@ -23,48 +26,54 @@ Future<void> showInviteCodeDialog(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              decoration: BoxDecoration(
-                color: dialogContext.colors.background,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: dialogContext.colors.divider, width: 0.5),
-              ),
-              child: Text(
-                invite.code,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall!.copyWith(
-                  letterSpacing: 4,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+            AppCard(
+              nested: true,
+              color: dialogContext.colors.sunk,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  invite.code,
+                  maxLines: 1,
+                  style: theme.textTheme.displaySmall,
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            Gaps.h12,
             Text(
               l10n.inviteShareText(formatDate(invite.expiresAt)),
               style: theme.textTheme.bodySmall,
             ),
+            Gaps.h16,
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    kind: AppButtonKind.ink,
+                    label: l10n.inviteDoneAction,
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                ),
+                Gaps.w12,
+                Expanded(
+                  child: AppButton(
+                    icon: Icons.copy,
+                    label: l10n.inviteCopyCodeButton,
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: invite.code),
+                      );
+                      if (dialogContext.mounted) {
+                        ScaffoldMessenger.of(dialogContext).showSnackBar(
+                          SnackBar(content: Text(l10n.inviteCodeCopied)),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.inviteDoneAction),
-          ),
-          FilledButton.icon(
-            icon: const Icon(Icons.copy, size: 18),
-            label: Text(l10n.inviteCopyCodeButton),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: invite.code));
-              if (dialogContext.mounted) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(content: Text(l10n.inviteCodeCopied)),
-                );
-              }
-            },
-          ),
-        ],
       );
     },
   );

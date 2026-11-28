@@ -7,16 +7,23 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/image_picking.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
+
+/// Photo circle: the large avatar plus one spacing step.
+const double _photoSize = Sizes.avatarLg + Insets.xl;
 
 /// Add a guest to a tenancy (name + optional photo + optional fee), or edit
 /// an existing guest (name + fee; photo can't be changed after add).
@@ -65,20 +72,30 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(l10n.profileTakePhoto),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Insets.lg,
+            0,
+            Insets.lg,
+            Insets.md,
+          ),
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListRow(
+                  title: l10n.profileTakePhoto,
+                  onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+                ),
+                ListRow(
+                  title: l10n.profileChooseFromGallery,
+                  onTap: () =>
+                      Navigator.pop(sheetContext, ImageSource.gallery),
+                ),
+              ],
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(l10n.profileChooseFromGallery),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -137,13 +154,29 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEdit ? l10n.guestFormEditTitle : l10n.guestFormAddTitle),
+      appBar: AppTopBar(
+        title: _isEdit ? l10n.guestFormEditTitle : l10n.guestFormAddTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: _isEdit ? l10n.profileSaveChanges : l10n.guestFormAddTitle,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -157,21 +190,20 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                       onTap: _pickPhoto,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  Gaps.h24,
                 ] else if (widget.existing!.photoPath != null) ...[
                   Center(
                     child: ClipOval(
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
+                      child: SizedBox.square(
+                        dimension: _photoSize,
                         child: AuthImage(
                           path: widget.existing!.photoPath!,
-                          cacheWidth: 96,
+                          cacheWidth: _photoSize.toInt(),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  Gaps.h24,
                 ],
                 LabeledTextField(
                   label: l10n.guestNameLabel,
@@ -182,7 +214,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                       ? l10n.validatorNameRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.guestFeeLabel,
                   controller: _fee,
@@ -204,23 +236,9 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                   },
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          _isEdit ? l10n.profileSaveChanges : l10n.guestFormAddTitle,
-                        ),
-                ),
               ],
             ),
           ),
@@ -239,41 +257,26 @@ class _GuestPhotoPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    const size = 96.0;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(size),
-      child: Stack(
-        children: [
-          ClipOval(
-            child: SizedBox(
-              width: size,
-              height: size,
-              child: photo != null
-                  ? Image.file(File(photo!.path), fit: BoxFit.cover)
-                  : ColoredBox(
-                      color: colors.background,
-                      child: Icon(
-                        Icons.add_a_photo_outlined,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-            ),
+    return Semantics(
+      button: true,
+      label: context.l10n.profileTakePhoto,
+      child: Material(
+        color: colors.sunk,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: _photoSize,
+            child: photo != null
+                ? Image.file(File(photo!.path), fit: BoxFit.cover)
+                : Icon(
+                    Icons.add_a_photo_outlined,
+                    size: IconSizes.lg,
+                    color: colors.textPrimary,
+                  ),
           ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: colors.accent,
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.surface, width: 2),
-              ),
-              child: const Icon(Icons.edit, size: 14, color: Colors.white),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

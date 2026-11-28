@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/onboarding/screen_tour.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
-import '../../../core/widgets/auth_image.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
@@ -54,8 +58,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tabPayments),
+      appBar: AppTopBar(
+        title: l10n.tabPayments,
+        root: true,
         actions: [NotificationBell(key: _bellKey)],
       ),
       body: ScreenTour(
@@ -80,20 +85,20 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: SegmentedButton<_Filter>(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.lg,
+                Insets.sm,
+                Insets.lg,
+                Insets.xs,
+              ),
+              child: SegmentedControl<_Filter>(
                 key: _segmentKey,
-                segments: [
-                  ButtonSegment(
-                      value: _Filter.pending,
-                      label: Text(l10n.paymentsStatusPending)),
-                  ButtonSegment(
-                      value: _Filter.history,
-                      label: Text(l10n.paymentsFilterHistory)),
-                ],
-                selected: {_filter},
-                onSelectionChanged: (selection) =>
-                    setState(() => _filter = selection.first),
+                segments: {
+                  _Filter.pending: l10n.paymentsStatusPending,
+                  _Filter.history: l10n.paymentsFilterHistory,
+                },
+                selected: _filter,
+                onChanged: (filter) => setState(() => _filter = filter),
               ),
             ),
             Expanded(
@@ -172,11 +177,14 @@ class _PendingListState extends ConsumerState<_PendingList> {
                       onRefresh: () =>
                           ref.refresh(pendingPaymentsProvider.future),
                       child: ListView(
-                        children: [
-                          for (final payment in filtered)
-                            _PaymentRow(payment: payment),
-                          const SizedBox(height: 24),
-                        ],
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          Insets.lg,
+                          Insets.md,
+                          Insets.lg,
+                          navBarInset(context),
+                        ),
+                        children: [_PaymentsCard(payments: filtered)],
                       ),
                     ),
             ),
@@ -248,21 +256,26 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
         }
         return RefreshIndicator(
           onRefresh: () => ref.refresh(paymentHistoryProvider.future),
-          child: ListView.builder(
+          child: ListView(
             controller: _controller,
-            itemCount: state.items.length + 1,
-            itemBuilder: (context, index) {
-              if (index < state.items.length) {
-                return _PaymentRow(payment: state.items[index]);
-              }
-              return _LoadMoreFooter(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              Insets.lg,
+              Insets.md,
+              Insets.lg,
+              navBarInset(context),
+            ),
+            children: [
+              _PaymentsCard(payments: state.items),
+              LoadMoreFooter(
+                noun: context.l10n.nounPayments,
                 hasMore: state.hasMore,
                 loading: state.loadingMore,
                 failed: history.hasError,
                 onLoadMore: () =>
                     ref.read(paymentHistoryProvider.notifier).loadMore(),
-              );
-            },
+              ),
+            ],
           ),
         );
       },
@@ -270,82 +283,20 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
   }
 }
 
-/// Tail of the history list: a spinner while a page is in flight, an explicit
-/// "Load more" button while pages remain (a retry treatment when the last
-/// page fetch failed), or a subtle end-of-list marker.
-class _LoadMoreFooter extends StatelessWidget {
-  const _LoadMoreFooter({
-    required this.hasMore,
-    required this.loading,
-    required this.failed,
-    required this.onLoadMore,
-  });
+/// The rows of either tab, in one card.
+class _PaymentsCard extends StatelessWidget {
+  const _PaymentsCard({required this.payments});
 
-  final bool hasMore;
-  final bool loading;
-  final bool failed;
-  final VoidCallback onLoadMore;
+  final List<PaymentReview> payments;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final l10n = context.l10n;
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-        ),
-      );
-    }
-    if (hasMore) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        child: Column(
-          children: [
-            if (failed) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 16, color: colors.danger),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      l10n.commonLoadMoreFailed(l10n.nounPayments),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall!.copyWith(color: colors.danger),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-            ],
-            Center(
-              child: TextButton.icon(
-                onPressed: onLoadMore,
-                icon: Icon(failed ? Icons.refresh : Icons.expand_more),
-                label: Text(
-                    failed ? l10n.commonRetryShort : l10n.commonLoadMore),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-      child: Center(
-        child: Text(
-          l10n.commonNoMore(l10n.nounPayments),
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall!.copyWith(color: colors.textSecondary),
-        ),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+      child: Column(
+        children: [
+          for (final payment in payments) _PaymentRow(payment: payment),
+        ],
       ),
     );
   }
@@ -358,54 +309,24 @@ class _PaymentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        ListTile(
-          onTap: () =>
-              context.push('/o/payments/review/${payment.id}', extra: payment),
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              // Settlement rows have no proof photo behind their path.
-              child: payment.isDepositSettlement
-                  ? ColoredBox(
-                      color: colors.background,
-                      child: Icon(
-                        Icons.savings_outlined,
-                        color: colors.textSecondary,
-                      ),
-                    )
-                  : AuthImage(path: payment.proofPath, cacheWidth: 44),
-            ),
-          ),
-          title: Text(
-            '${formatPeso(payment.amount)} · ${payment.tenantName}',
-            style: theme.textTheme.titleMedium,
-          ),
-          subtitle: Text(
-            '${payment.billDescription} · ${payment.roomName}, '
-            '${payment.houseName}\n'
-            '${context.l10n.paymentsSubmittedOn(formatDate(payment.createdAt))}',
-            style: theme.textTheme.bodySmall!.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
-          isThreeLine: true,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              paymentStatusBadge(context, payment.status),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, color: colors.textSecondary),
-            ],
-          ),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+    return ListRow(
+      onTap: () =>
+          context.push('/o/payments/review/${payment.id}', extra: payment),
+      leading: AppAvatar(name: payment.tenantName),
+      title: payment.tenantName,
+      subtitle: '${payment.billDescription} · ${payment.roomName}, '
+          '${payment.houseName} · '
+          '${context.l10n.paymentsSubmittedOn(formatDate(payment.createdAt))}',
+      // Amount over status, so the name keeps its width.
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          AmountText(formatPeso(payment.amount)),
+          Gaps.h4,
+          paymentStatusBadge(context, payment.status),
+        ],
+      ),
     );
   }
 }

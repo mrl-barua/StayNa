@@ -655,7 +655,7 @@
   "subscriptionAllowanceFree": "Hanggang 1 boarding house, 5 kwarto bawat boarding house",
   "subscriptionAllowanceStandard": "Hanggang 5 boarding house, walang limitasyong kwarto",
   "subscriptionAllowancePro": "Walang limitasyong boarding house at kwarto",
-  "subscriptionCurrentPlanLabel": "KASALUKUYANG PLAN",
+  "subscriptionCurrentPlanLabel": "Kasalukuyang plan",
   "subscriptionTopTierBadge": "Top tier",
   "subscriptionCancelsOnDate": "Kakanselahin sa {date} — babalik sa Free",
   "subscriptionCancelsAtNextBilling": "Kakanselahin sa susunod na billing check — babalik sa Free",
@@ -941,5 +941,53 @@
   "expensesTotalLabel": "Kabuuang gastos",
   "expensesTotalNote": "{count} gastos na nakalista",
 
-  "imageUnavailable": "Hindi ma-load ang larawang ito."
+  "imageUnavailable": "Hindi ma-load ang larawang ito.",
+
+  "catalogIntro": "Mao-order ng mga tenant ang mga naka-on.",
+  "catalogSwipeHint": "I-swipe pakanan para i-edit, pakaliwa para i-archive.",
+  "catalogItemNotFoundTitle": "Hindi nahanap ang item",
+  "catalogItemNotFoundMessage": "Maaaring na-archive na ito. Buksan ito mula sa catalog.",
+  "houseRulesSwipeHint": "I-swipe pakanan para i-edit, pakaliwa para burahin.",
+  "billTemplatesNotFoundTitle": "Hindi nahanap ang paulit-ulit na singil",
+  "billTemplatesNotFoundMessage": "Buksan ito mula sa listahan ng paulit-ulit na singil.",
+  "expensesNotFoundTitle": "Hindi nahanap ang gastos",
+  "expensesNotFoundMessage": "Maaaring nabura na ito. Buksan ito mula sa listahan ng gastos.",
+  "orderTotalWord": "Kabuuan",
+
+  "dashboardCollectedThisMonthLabel": "Nakolekta ngayong buwan",
+  "dashboardPaymentsToReviewCount": "Bayad na dapat i-review: {count}",
+  "dashboardReviewAction": "I-review",
+  "dashboardOccupiedOfCapacity": "{occupied} sa {capacity}",
+  "arrearsTotalOverdueLabel": "Kabuuang overdue",
+  "arrearsBucketDays": "{range} araw",
+  "billsTicketLeftToPay": "Natitirang babayaran",
+  "billsTicketPaidCaption": "{amount} bayad na",
+  "billsTicketOfTotal": "sa {amount}",
+  "billsTicketDueLabel": "Due",
+  "billsTicketBilledLabel": "Siningil",
+  "billsTicketPaymentsCount": "Mga bayad: {count}",
+
+  "tenancyRentHeroNote": "buwanan, due {dueDay} · lumipat noong {date}",
+  "tenancyStatementButton": "Statement",
+
+  "roomsHeroNote": "buwanan · {occupancy}",
+
+  "profileReplayTour": "Ulitin ang app tour",
+  "profileReplayTourSubtitle": "Ipakita muli ang mga gabay sa bawat screen",
+  "profileTourReset": "Na-reset ang tour. Lalabas itong muli sa bawat screen na babalikan mo.",
+  "appearanceBrightness": "Liwanag",
+  "appearanceLight": "Maliwanag",
+  "appearanceSystem": "System",
+  "appearanceDark": "Madilim",
+  "appearanceTheme": "Tema",
+  "appearanceAccent": "Kulay ng accent",
+  "appearanceAccentSwatch": "Kulay ng accent {number}",
+  "appearanceUseThemeAccent": "Gamitin ang kulay ng tema",
+  "appearanceTenantsNote": "Nalalapat din ang tema mo sa mga tenant mo.",
+  "appearanceSetByLandlord": "Itinakda ng iyong landlord",
+  "statementsBalanceLabel": "Balanse {amount}",
+
+  "paymentsReviewHeroLabel": "Nagbayad si {tenant}",
+  "paymentsReviewHeroNote": "para sa {bill} na {amount}",
+  "notificationsUnread": "Hindi pa nababasa"
 }

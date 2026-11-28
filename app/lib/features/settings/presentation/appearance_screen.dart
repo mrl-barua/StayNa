@@ -4,6 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_palettes.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_user.dart';
@@ -28,96 +34,127 @@ class AppearanceScreen extends ConsumerWidget {
     final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Appearance')),
+      appBar: AppTopBar(title: l10n.profileAppearance),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: EdgeInsets.only(bottom: navBarInset(context)),
         children: [
           // Language — personal, every user.
-          _SectionHeader(l10n.languageTitle),
+          SectionHeader(title: l10n.languageTitle),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<Locale?>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: null,
-                  label: Text(l10n.languageSystemDefault),
-                ),
-                ButtonSegment(
-                  value: const Locale('en'),
-                  label: Text(l10n.languageEnglish),
-                ),
-                ButtonSegment(
-                  value: const Locale('fil'),
-                  label: Text(l10n.languageFilipino),
-                ),
-              ],
-              selected: {appLocale},
-              onSelectionChanged: (selection) =>
-                  ref.read(appLocaleProvider.notifier).set(selection.first),
+            padding: Insets.screenH,
+            child: SegmentedControl<Locale?>(
+              segments: {
+                null: l10n.languageSystemDefault,
+                const Locale('en'): l10n.languageEnglish,
+                const Locale('fil'): l10n.languageFilipino,
+              },
+              selected: appLocale,
+              onChanged: (locale) =>
+                  ref.read(appLocaleProvider.notifier).set(locale),
             ),
           ),
 
           // Brightness — personal, every user.
-          const _SectionHeader('Brightness'),
+          SectionHeader(title: l10n.appearanceBrightness),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: ThemeMode.light,
-                  icon: Icon(Icons.light_mode_outlined),
-                  label: Text('Light'),
-                ),
-                ButtonSegment(
-                  value: ThemeMode.system,
-                  icon: Icon(Icons.brightness_auto_outlined),
-                  label: Text('System'),
-                ),
-                ButtonSegment(
-                  value: ThemeMode.dark,
-                  icon: Icon(Icons.dark_mode_outlined),
-                  label: Text('Dark'),
-                ),
-              ],
-              selected: {themeMode},
-              onSelectionChanged: (selection) =>
-                  ref.read(themeModeProvider.notifier).set(selection.first),
+            padding: Insets.screenH,
+            child: SegmentedControl<ThemeMode>(
+              segments: {
+                ThemeMode.light: l10n.appearanceLight,
+                ThemeMode.system: l10n.appearanceSystem,
+                ThemeMode.dark: l10n.appearanceDark,
+              },
+              selected: themeMode,
+              onChanged: (mode) =>
+                  ref.read(themeModeProvider.notifier).set(mode),
             ),
           ),
 
+          SectionHeader(title: l10n.appearanceTheme),
           if (isOwner) ...[
-            const _SectionHeader('Theme'),
-            for (final preset in BrandPreset.values)
-              _PresetTile(
-                preset: preset,
-                selected: brand.preset == preset,
-                onTap: () => _save(context, ref, brand.copyWith(preset: preset)),
+            Padding(
+              padding: Insets.screenH,
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+                child: Column(
+                  children: [
+                    for (final preset in BrandPreset.values)
+                      Semantics(
+                        inMutuallyExclusiveGroup: true,
+                        checked: brand.preset == preset,
+                        child: ListRow(
+                          leading: Icon(
+                            brand.preset == preset
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_unchecked,
+                            color: brand.preset == preset
+                                ? context.colors.accent
+                                : context.colors.textPrimary,
+                          ),
+                          title: preset.label,
+                          trailing: _PresetDot(preset),
+                          onTap: () => _save(
+                            context,
+                            ref,
+                            brand.copyWith(preset: preset),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            const _SectionHeader('Accent color'),
-            _AccentGrid(
-              selected: brand.accent,
-              onSelect: (color) =>
-                  _save(context, ref, brand.copyWith(accent: color)),
-              onUsePreset: () =>
-                  _save(context, ref, brand.copyWith(clearAccent: true)),
+            ),
+            SectionHeader(title: l10n.appearanceAccent),
+            Padding(
+              padding: Insets.screenH,
+              child: Wrap(
+                spacing: Insets.md,
+                runSpacing: Insets.md,
+                children: [
+                  // "Use the preset's accent" (clears the custom override).
+                  _AccentDot(
+                    color: context.colors.surface,
+                    selected: brand.accent == null,
+                    label: l10n.appearanceUseThemeAccent,
+                    icon: Icons.format_color_reset_outlined,
+                    onTap: () =>
+                        _save(context, ref, brand.copyWith(clearAccent: true)),
+                  ),
+                  for (final (index, color) in kCustomAccentSwatches.indexed)
+                    _AccentDot(
+                      color: color,
+                      selected: brand.accent == color,
+                      label: l10n.appearanceAccentSwatch('${index + 1}'),
+                      onTap: () =>
+                          _save(context, ref, brand.copyWith(accent: color)),
+                    ),
+                ],
+              ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: const EdgeInsets.fromLTRB(
+                Insets.cardPad,
+                Insets.md,
+                Insets.lg,
+                0,
+              ),
               child: Text(
-                'Your theme applies to your tenants too.',
+                l10n.appearanceTenantsNote,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          ] else ...[
-            const _SectionHeader('Theme'),
-            ListTile(
-              leading: _PalettePreview(kBrandPalettes[brand.preset]!),
-              title: Text(brand.preset.label),
-              subtitle: const Text('Set by your landlord'),
+          ] else
+            Padding(
+              padding: Insets.screenH,
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+                child: ListRow(
+                  title: brand.preset.label,
+                  subtitle: l10n.appearanceSetByLandlord,
+                  trailing: _PresetDot(brand.preset),
+                ),
+              ),
             ),
-          ],
         ],
       ),
     );
@@ -136,115 +173,22 @@ class AppearanceScreen extends ConsumerWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Text(
-        title.toUpperCase(),
-        style: Theme.of(context).textTheme.labelMedium!.copyWith(
-              color: context.colors.textSecondary,
-              letterSpacing: 0.5,
-            ),
-      ),
-    );
-  }
-}
-
-/// Three dots (background, surface, accent) previewing a palette's light variant.
-class _PalettePreview extends StatelessWidget {
-  const _PalettePreview(this.palette);
-
-  final BrandPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = palette.light;
-    Widget dot(Color color) => Container(
-          width: 18,
-          height: 18,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: context.colors.divider),
-          ),
-        );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        dot(c.background),
-        const SizedBox(width: 4),
-        dot(c.surface),
-        const SizedBox(width: 4),
-        dot(c.accent),
-      ],
-    );
-  }
-}
-
-class _PresetTile extends StatelessWidget {
-  const _PresetTile({
-    required this.preset,
-    required this.selected,
-    required this.onTap,
-  });
+/// A preset is an accent: one dot in that accent for the current brightness.
+class _PresetDot extends StatelessWidget {
+  const _PresetDot(this.preset);
 
   final BrandPreset preset;
-  final bool selected;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      leading: _PalettePreview(kBrandPalettes[preset]!),
-      title: Text(preset.label),
-      trailing: selected
-          ? Icon(Icons.check_circle, color: context.colors.accent)
-          : null,
-    );
-  }
-}
-
-class _AccentGrid extends StatelessWidget {
-  const _AccentGrid({
-    required this.selected,
-    required this.onSelect,
-    required this.onUsePreset,
-  });
-
-  /// The custom accent, or null when the preset's own accent is in use.
-  final Color? selected;
-  final ValueChanged<Color> onSelect;
-  final VoidCallback onUsePreset;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          // "Use the preset's accent" (clears the custom override).
-          _AccentDot(
-            color: context.colors.surface,
-            selected: selected == null,
-            icon: Icons.format_color_reset_outlined,
-            onTap: onUsePreset,
-          ),
-          for (final color in kCustomAccentSwatches)
-            _AccentDot(
-              color: color,
-              selected: selected == color,
-              onTap: () => onSelect(color),
-            ),
-        ],
+    final palette = kBrandPalettes[preset]!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: IconSizes.lg,
+      height: IconSizes.lg,
+      decoration: ShapeDecoration(
+        color: dark ? palette.dark.accent : palette.light.accent,
+        shape: const CircleBorder(),
       ),
     );
   }
@@ -254,37 +198,54 @@ class _AccentDot extends StatelessWidget {
   const _AccentDot({
     required this.color,
     required this.selected,
+    required this.label,
     required this.onTap,
     this.icon,
   });
 
   final Color color;
   final bool selected;
+
+  /// Tooltip and screen-reader label.
+  final String label;
   final VoidCallback onTap;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? colors.textPrimary : colors.divider,
-            width: selected ? 3 : 1,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: Sizes.control,
+            height: Sizes.control,
+            decoration: ShapeDecoration(
+              color: color,
+              shape: CircleBorder(
+                side: selected
+                    ? BorderSide(color: colors.textPrimary, width: 3)
+                    : BorderSide.none,
+              ),
+            ),
+            child: icon != null
+                ? Icon(icon, size: IconSizes.md, color: colors.textPrimary)
+                : selected
+                    ? Icon(
+                        Icons.check,
+                        size: IconSizes.md,
+                        color: onAccentFor(color),
+                      )
+                    : null,
           ),
         ),
-        child: icon != null
-            ? Icon(icon, size: 18, color: colors.textSecondary)
-            : selected
-                ? Icon(Icons.check, size: 18, color: onAccentFor(color))
-                : null,
       ),
     );
   }

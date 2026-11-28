@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -13,6 +14,7 @@ import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
+import 'widgets/date_pill_row.dart';
 import 'widgets/invite_code_dialog.dart';
 
 /// Add a tenant to a room (issues an invite code) or edit an existing tenancy.
@@ -196,13 +198,30 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
     final isEdit = widget.existing != null;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEdit ? l10n.tenancyFormEditTitle : l10n.tenancyFormAddTitle),
+      appBar: AppTopBar(
+        title: isEdit ? l10n.tenancyFormEditTitle : l10n.tenancyFormAddTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        note: isEdit ? null : l10n.tenancyInviteCodeNotice,
+        children: [
+          AppButton(
+            label: isEdit ? l10n.profileSaveChanges : l10n.tenancyFormAddTitle,
+            large: true,
+            busy: _saving,
+            onPressed: _submit,
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -218,7 +237,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                       ? l10n.validatorNameRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyRentFieldLabel,
                   controller: _rent,
@@ -227,7 +246,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   textInputAction: TextInputAction.next,
                   validator: (v) => _validateAmount(v, allowEmpty: false),
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyDueDayLabel,
                   controller: _dueDay,
@@ -243,25 +262,14 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   },
                 ),
                 if (!isEdit) ...[
-                  const SizedBox(height: 16),
-                  Text(l10n.tenancyMoveInDateLabel,
-                      style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      alignment: Alignment.centerLeft,
-                      side: BorderSide(color: context.colors.divider),
-                      foregroundColor: context.colors.textPrimary,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                    ),
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(formatDate(_moveIn)),
-                    onPressed: _pickMoveIn,
+                  Gaps.h16,
+                  DatePillRow(
+                    label: l10n.tenancyMoveInDateLabel,
+                    value: formatDate(_moveIn),
+                    onTap: _pickMoveIn,
                   ),
                 ],
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyGracePeriodFieldLabel,
                   controller: _graceDays,
@@ -270,7 +278,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   helper: l10n.tenancyGracePeriodHelper,
                   validator: _validateGraceDays,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyAcceptedMethodsLabel,
                   controller: _acceptedMethods,
@@ -278,7 +286,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   hint: l10n.tenancyAcceptedMethodsHint,
                   validator: _validateAcceptedMethods,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyLateRulesFieldLabel,
                   controller: _lateRules,
@@ -287,7 +295,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   hint: l10n.tenancyLateRulesHint,
                   validator: _validateLateRules,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyDepositLabel,
                   controller: _deposit,
@@ -297,7 +305,7 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   helper: l10n.tenancyLeaveZeroHelper,
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyAdvanceLabel,
                   controller: _advance,
@@ -309,32 +317,8 @@ class _TenantFormScreenState extends ConsumerState<TenantFormScreen> {
                   validator: (v) => _validateAmount(v, allowEmpty: true),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          isEdit
-                              ? l10n.profileSaveChanges
-                              : l10n.tenancyFormAddTitle,
-                        ),
-                ),
-                if (!isEdit) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.tenancyInviteCodeNotice,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
                 ],
               ],
             ),

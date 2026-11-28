@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
@@ -40,11 +42,11 @@ class TenantIdentityScreen extends ConsumerWidget {
     final async = ref.watch(tenancyDetailProvider(tenancyId));
     return async.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
+        appBar: AppTopBar(title: l10n.tenancyAddressIdTitle, close: true),
         body: const SkeletonList(rows: 3),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
+        appBar: AppTopBar(title: l10n.tenancyAddressIdTitle, close: true),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(tenancyDetailProvider(tenancyId)),
@@ -118,11 +120,29 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
     final colors = context.colors;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tenancyAddressIdTitle)),
+      appBar: AppTopBar(
+        title: l10n.tenancyAddressIdTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.profileSaveChanges,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -133,10 +153,10 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                   l10n.tenancyIdentityIntro,
                   style: Theme.of(context)
                       .textTheme
-                      .bodyMedium!
+                      .bodyLarge!
                       .copyWith(color: colors.textSecondary),
                 ),
-                const SizedBox(height: 24),
+                Gaps.h24,
                 LabeledTextField(
                   label: l10n.tenancyPermanentAddressLabel,
                   controller: _address,
@@ -145,7 +165,7 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyIdTypeLabel,
                   controller: _idType,
@@ -153,7 +173,7 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.tenancyIdNumberLabel,
                   controller: _idNumber,
@@ -162,21 +182,9 @@ class _IdentityFormState extends ConsumerState<_IdentityForm> {
                   onFieldSubmitted: (_) => _save(),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(l10n.profileSaveChanges),
-                ),
               ],
             ),
           ),

@@ -1,91 +1,66 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/dashboard_summary.dart';
 
-/// Donut showing the share of room slots currently filled, with the rate and
-/// occupied/capacity in the centre.
+/// Occupancy stat tile: "4 of 11", the rate, and one pip per room slot (ink
+/// for filled, sunk for empty). Past [_maxPips] slots the pips give way to a
+/// single bar so the row never overflows.
 class OccupancyDonut extends StatelessWidget {
   const OccupancyDonut({super.key, required this.occupancy});
 
   final Occupancy occupancy;
 
+  static const _maxPips = 12;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final l10n = context.l10n;
     final colors = context.colors;
     final hasData = occupancy.capacity > 0;
-    final filled = occupancy.rate.clamp(0.0, 1.0);
-    final pct = (occupancy.rate * 100).round();
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(context.l10n.dashboardOccupancyLabel,
-                style: theme.textTheme.titleSmall),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 120,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  PieChart(
-                    PieChartData(
-                      startDegreeOffset: -90,
-                      sectionsSpace: 0,
-                      centerSpaceRadius: 38,
-                      sections: hasData
-                          ? [
-                              PieChartSectionData(
-                                value: filled,
-                                color: colors.accent,
-                                radius: 14,
-                                showTitle: false,
-                              ),
-                              PieChartSectionData(
-                                value: 1 - filled,
-                                color: colors.divider,
-                                radius: 14,
-                                showTitle: false,
-                              ),
-                            ]
-                          : [
-                              PieChartSectionData(
-                                value: 1,
-                                color: colors.divider,
-                                radius: 14,
-                                showTitle: false,
-                              ),
-                            ],
-                    ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
+    final label = l10n.dashboardOccupancyLabel;
+    return HeroCard(
+      tone: HeroTone.surface,
+      compact: true,
+      label: label,
+      amount: l10n.dashboardOccupiedOfCapacity(
+        '${occupancy.occupied}',
+        '${occupancy.capacity}',
+      ),
+      note: hasData
+          ? l10n.revenueOccupiedPercent((occupancy.rate * 100).round())
+          : null,
+      footer: !hasData
+          ? null
+          : occupancy.capacity > _maxPips
+              ? PillProgress(
+                  value: occupancy.rate,
+                  color: colors.textPrimary,
+                  semanticLabel: label,
+                )
+              : ExcludeSemantics(
+                  child: Row(
                     children: [
-                      Text(
-                        hasData ? '$pct%' : '—',
-                        style: theme.textTheme.titleLarge!
-                            .copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${occupancy.occupied}/${occupancy.capacity}',
-                        style: theme.textTheme.labelSmall!
-                            .copyWith(color: colors.textSecondary),
-                      ),
+                      for (var i = 0; i < occupancy.capacity; i++) ...[
+                        if (i > 0) const SizedBox(width: Insets.xs),
+                        Expanded(
+                          child: Container(
+                            height: Insets.lg,
+                            decoration: ShapeDecoration(
+                              color: i < occupancy.occupied
+                                  ? colors.textPrimary
+                                  : colors.sunk,
+                              shape: const StadiumBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+                ),
     );
   }
 }

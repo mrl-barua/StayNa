@@ -3,19 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../application/bill_templates_providers.dart';
 import '../data/bill_templates_repository.dart';
 import '../domain/models.dart';
+import 'owner_bill_templates_screen.dart';
 
 /// Create/edit a recurring charge template. Scope (whole house vs a single
 /// tenancy) can only be chosen at creation — the update endpoint has no
 /// tenancyId field, so an existing template's scope is shown read-only.
-class BillTemplateFormScreen extends ConsumerStatefulWidget {
+class BillTemplateFormScreen extends ConsumerWidget {
   const BillTemplateFormScreen({
     required this.houseId,
     this.existing,
@@ -26,12 +32,57 @@ class BillTemplateFormScreen extends ConsumerStatefulWidget {
   final BillTemplate? existing; // null = create
 
   @override
-  ConsumerState<BillTemplateFormScreen> createState() =>
-      _BillTemplateFormScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (existing != null) {
+      return _BillTemplateForm(houseId: houseId, existing: existing);
+    }
+    // The edit route opened by URL carries no template (the router only
+    // passes `extra`), so resolve it from the id — otherwise it would
+    // silently turn into a create form and save a duplicate.
+    final id = GoRouterState.of(context).pathParameters['templateId'];
+    if (id == null) return _BillTemplateForm(houseId: houseId);
+    final l10n = context.l10n;
+    Widget shell(Widget body) => Scaffold(
+      appBar: AppTopBar(title: l10n.billTemplatesEditTitle, close: true),
+      body: body,
+    );
+    return ref
+        .watch(houseBillTemplatesProvider(houseId))
+        .when(
+          loading: () => shell(const SkeletonList(rows: 4)),
+          error: (e, _) => shell(
+            ErrorRetryView(
+              error: e,
+              onRetry: () =>
+                  ref.invalidate(houseBillTemplatesProvider(houseId)),
+            ),
+          ),
+          data: (items) {
+            final template = items.where((t) => t.id == id).firstOrNull;
+            return template == null
+                ? shell(
+                    EmptyStateView(
+                      title: l10n.billTemplatesNotFoundTitle,
+                      message: l10n.billTemplatesNotFoundMessage,
+                    ),
+                  )
+                : _BillTemplateForm(houseId: houseId, existing: template);
+          },
+        );
+  }
 }
 
-class _BillTemplateFormScreenState
-    extends ConsumerState<BillTemplateFormScreen> {
+class _BillTemplateForm extends ConsumerStatefulWidget {
+  const _BillTemplateForm({required this.houseId, this.existing});
+
+  final String houseId;
+  final BillTemplate? existing;
+
+  @override
+  ConsumerState<_BillTemplateForm> createState() => _BillTemplateFormState();
+}
+
+class _BillTemplateFormState extends ConsumerState<_BillTemplateForm> {
   final _formKey = GlobalKey<FormState>();
   late final _description = TextEditingController(
     text: widget.existing?.description ?? '',
@@ -115,18 +166,58 @@ class _BillTemplateFormScreenState
     }
   }
 
+  Future<void> _toggleActive() async {
+    final done = await toggleBillTemplateActive(
+      context,
+      ref,
+      widget.houseId,
+      widget.existing!,
+    );
+    if (done && mounted) context.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _editing ? l10n.billTemplatesEditTitle : l10n.billTemplatesNewTitle,
-        ),
+      appBar: AppTopBar(
+        title:
+            _editing ? l10n.billTemplatesEditTitle : l10n.billTemplatesNewTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          if (_editing)
+            AppButton(
+              label: widget.existing!.active
+                  ? l10n.billTemplatesDeactivateAction
+                  : l10n.billTemplatesReactivateAction,
+              kind: widget.existing!.active
+                  ? AppButtonKind.danger
+                  : AppButtonKind.plain,
+              large: true,
+              onPressed: _saving ? null : _toggleActive,
+            ),
+          AppButton(
+            label: _editing
+                ? l10n.billTemplatesSaveChanges
+                : l10n.billTemplatesAddAction,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: Insets.card,
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -179,15 +270,16 @@ class _BillTemplateFormScreenState
                   },
                 ),
                 Gaps.h24,
-                Text(l10n.billTemplatesScopeLabel,
-                    style: Theme.of(context).textTheme.labelMedium),
-                Gaps.h8,
+                _FieldLabel(l10n.billTemplatesScopeLabel),
                 if (_editing)
-                  Text(
-                    widget.existing!.isHouseWide
-                        ? l10n.billTemplatesWholeHouseDesc
-                        : l10n.billTemplatesSingleTenantFixedDesc,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  Padding(
+                    padding: const EdgeInsets.only(left: Insets.xs),
+                    child: Text(
+                      widget.existing!.isHouseWide
+                          ? l10n.billTemplatesWholeHouseDesc
+                          : l10n.billTemplatesSingleTenantFixedDesc,
+                      style: text.bodyMedium,
+                    ),
                   )
                 else
                   _ScopePicker(
@@ -205,27 +297,26 @@ class _BillTemplateFormScreenState
                   Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                Gaps.h24,
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(_editing
-                          ? l10n.billTemplatesSaveChanges
-                          : l10n.billTemplatesAddAction),
-                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Field label matching LabeledTextField's: 14/600, above the control.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: Insets.xs, bottom: Insets.sm),
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
     );
   }
 }
@@ -248,50 +339,63 @@ class _ScopePicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RadioGroup<bool>(
-          groupValue: houseWide,
-          onChanged: (v) => onHouseWideChanged(v ?? true),
-          child: Column(
-            children: [
-              RadioListTile<bool>(
-                contentPadding: EdgeInsets.zero,
-                value: true,
-                title: Text(l10n.billTemplatesWholeHouse),
-                subtitle: Text(l10n.billTemplatesWholeHouseHint),
-              ),
-              RadioListTile<bool>(
-                contentPadding: EdgeInsets.zero,
-                value: false,
-                title: Text(l10n.billTemplatesSingleTenant),
-                subtitle: Text(l10n.billTemplatesSingleTenantHint),
-              ),
-            ],
+        SegmentedControl<bool>(
+          segments: {
+            true: l10n.billTemplatesWholeHouse,
+            false: l10n.billTemplatesSingleTenant,
+          },
+          selected: houseWide,
+          onChanged: onHouseWideChanged,
+        ),
+        Gaps.h8,
+        Padding(
+          padding: const EdgeInsets.only(left: Insets.xs),
+          child: Text(
+            houseWide
+                ? l10n.billTemplatesWholeHouseHint
+                : l10n.billTemplatesSingleTenantHint,
+            style: text.bodySmall,
           ),
         ),
         if (!houseWide) ...[
-          Gaps.h8,
+          Gaps.h16,
           ref
               .watch(houseActiveTenanciesProvider(houseId))
               .when(
                 loading: () => const LinearProgressIndicator(),
                 error: (e, _) => Text(
                   apiErrorMessage(e),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: text.bodyMedium!.copyWith(
+                    color: context.colors.danger,
+                  ),
                 ),
                 data: (tenancies) => tenancies.isEmpty
-                    ? Text(l10n.billTemplatesNoActiveTenants)
-                    : DropdownButtonFormField<String>(
-                        initialValue: selectedTenancyId,
-                        decoration: InputDecoration(
-                            labelText: l10n.billTemplatesTenantLabel),
-                        items: [
-                          for (final t in tenancies)
-                            DropdownMenuItem(value: t.id, child: Text(t.label)),
+                    ? Text(
+                        l10n.billTemplatesNoActiveTenants,
+                        style: text.bodyMedium,
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _FieldLabel(l10n.billTemplatesTenantLabel),
+                          DropdownButtonFormField<String>(
+                            initialValue: selectedTenancyId,
+                            isExpanded: true,
+                            borderRadius: AppRadius.controlAll,
+                            items: [
+                              for (final t in tenancies)
+                                DropdownMenuItem(
+                                  value: t.id,
+                                  child: Text(t.label),
+                                ),
+                            ],
+                            onChanged: onTenancyChanged,
+                          ),
                         ],
-                        onChanged: onTenancyChanged,
                       ),
               ),
         ],

@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../dashboard/domain/dashboard_summary.dart';
@@ -125,17 +128,15 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.table_chart_outlined),
-              title: Text(l10n.reportsExportAsCsv),
+            ListRow(
+              title: l10n.reportsExportAsCsv,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.csv);
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.grid_on_outlined),
-              title: Text(l10n.reportsExportAsXlsx),
+            ListRow(
+              title: l10n.reportsExportAsXlsx,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.xlsx);
@@ -159,25 +160,17 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
     final canExport = report.hasValue;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.reportsRevenueReportTitle),
+      appBar: AppTopBar(
+        title: l10n.reportsRevenueReportTitle,
         actions: [
-          _exporting
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              : IconButton(
-                  icon: const Icon(Icons.ios_share),
-                  tooltip: l10n.reportsExportTooltip,
-                  onPressed: canExport ? _showExportSheet : null,
-                ),
+          Center(
+            child: AppButton(
+              kind: AppButtonKind.plain,
+              label: l10n.reportsExportTooltip,
+              busy: _exporting,
+              onPressed: canExport ? _showExportSheet : null,
+            ),
+          ),
         ],
       ),
       body: Column(
@@ -206,13 +199,13 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                   : RefreshIndicator(
                       onRefresh: () => ref.refresh(provider.future),
                       child: ListView(
-                        padding: const EdgeInsets.only(bottom: 32),
+                        padding:
+                            EdgeInsets.only(bottom: navBarInset(context)),
                         children: [
                           _TotalsHeader(report: r),
-                          const _EmailSubscriptionToggle(),
+                          Gaps.h12,
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 16),
+                            padding: Insets.screenH,
                             child: RevenueChart(
                               series: [
                                 for (final m in r.months)
@@ -223,7 +216,7 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                               ],
                             ),
                           ),
-                          Gaps.h16,
+                          const _EmailSubscriptionToggle(),
                           SectionHeader(
                               title: l10n.reportsSectionMonthlyBreakdown),
                           _MonthlyTable(months: r.months),
@@ -268,27 +261,39 @@ class _FiltersBar extends ConsumerWidget {
     final l10n = context.l10n;
     final houses = ref.watch(roomsOverviewProvider).valueOrNull ?? const [];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        Insets.sm,
+        Insets.lg,
+        Insets.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in _RangePreset.values)
-                ChoiceChip(
-                  label: Text(_presetLabel(l10n, p)),
-                  selected: preset == p,
-                  onSelected: (_) => onPresetChanged(p),
-                ),
-            ],
+          FilterPills<_RangePreset>(
+            options: {
+              for (final p in _RangePreset.values) p: _presetLabel(l10n, p),
+            },
+            selected: preset,
+            onChanged: onPresetChanged,
           ),
           if (houses.isNotEmpty) ...[
-            Gaps.h8,
+            Gaps.h12,
+            Padding(
+              padding: const EdgeInsets.only(
+                left: Insets.xs,
+                bottom: Insets.sm,
+              ),
+              child: Text(
+                l10n.reportsHouseFilterLabel,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
             DropdownButtonFormField<String?>(
               initialValue: houseId,
-              decoration: InputDecoration(labelText: l10n.reportsHouseFilterLabel),
+              isExpanded: true,
+              borderRadius: AppRadius.controlAll,
+              icon: const Icon(Icons.expand_more),
               items: [
                 DropdownMenuItem(
                     value: null, child: Text(l10n.reportsAllHousesOption)),
@@ -301,7 +306,6 @@ class _FiltersBar extends ConsumerWidget {
               onChanged: onHouseChanged,
             ),
           ],
-          Gaps.h8,
         ],
       ),
     );
@@ -321,25 +325,27 @@ class _TotalsHeader extends StatelessWidget {
         : report.months.map((m) => m.occupancyRate).reduce((a, b) => a + b) /
             report.months.length;
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Expanded(
-            child: KpiCard(
-              label: l10n.revenueKpiTotalRevenue,
-              value: formatPeso(report.totalRevenue),
-              icon: Icons.trending_up,
+      padding: Insets.screenH,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: HeroCard(
+                compact: true,
+                label: l10n.revenueKpiTotalRevenue,
+                amount: formatPeso(report.totalRevenue),
+              ),
             ),
-          ),
-          Gaps.w12,
-          Expanded(
-            child: KpiCard(
-              label: l10n.revenueKpiAvgOccupancy,
-              value: '${(avgOccupancy * 100).round()}%',
-              icon: Icons.meeting_room_outlined,
+            Gaps.w12,
+            Expanded(
+              child: KpiCard(
+                label: l10n.revenueKpiAvgOccupancy,
+                value: '${(avgOccupancy * 100).round()}%',
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -391,22 +397,31 @@ class _EmailSubscriptionToggleState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colors;
     final subscription = ref.watch(emailSubscriptionProvider);
     return subscription.when(
       loading: () => const SizedBox.shrink(),
       error: (_, __) => const SizedBox.shrink(),
       data: (state) {
         final value = _overrideValue ?? state.enabled;
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          child: SwitchListTile(
-            value: value,
-            onChanged: _busy ? null : _toggle,
-            title: Text(l10n.revenueEmailMonthlyToggleTitle),
-            subtitle: Text(
-              l10n.revenueEmailMonthlyToggleSubtitle,
-              style: TextStyle(color: colors.textSecondary),
+        final text = Theme.of(context).textTheme;
+        return Padding(
+          padding:
+              const EdgeInsets.fromLTRB(Insets.lg, Insets.md, Insets.lg, 0),
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+            child: SwitchListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: Insets.cardPad),
+              value: value,
+              onChanged: _busy ? null : _toggle,
+              title: Text(
+                l10n.revenueEmailMonthlyToggleTitle,
+                style: text.titleMedium,
+              ),
+              subtitle: Text(
+                l10n.revenueEmailMonthlyToggleSubtitle,
+                style: text.bodySmall,
+              ),
             ),
           ),
         );
@@ -446,33 +461,18 @@ class _MonthlyTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
+      padding: Insets.screenH,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.sm),
         child: Column(
           children: [
             for (final m in months)
-              ListTile(
-                title: Text(_monthLabel(l10n, m.month)),
-                trailing: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      formatPeso(m.revenue),
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    Text(
-                      l10n.revenueOccupiedPercent(
-                          (m.occupancyRate * 100).round()),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall!
-                          .copyWith(color: colors.textSecondary),
-                    ),
-                  ],
-                ),
+              ListRow(
+                title: _monthLabel(l10n, m.month),
+                subtitle: l10n.revenueOccupiedPercent(
+                    (m.occupancyRate * 100).round()),
+                trailing: AmountText(formatPeso(m.revenue)),
               ),
           ],
         ),
@@ -489,20 +489,31 @@ class _HouseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return ExpansionTile(
-      title: Text(
-        house.houseName,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      subtitle: Text(l10n.revenueHouseTotal(formatPeso(house.total))),
-      children: [
-        for (final m in house.months)
-          ListTile(
-            contentPadding: const EdgeInsets.only(left: 32, right: 16),
-            title: Text(_MonthlyTable._monthLabel(l10n, m.month)),
-            trailing: Text(formatPeso(m.revenue)),
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, Insets.md),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+        child: ExpansionTile(
+          // No divider lines when open.
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: Insets.cardPad),
+          title: Text(house.houseName, style: text.titleMedium),
+          subtitle: Text(
+            l10n.revenueHouseTotal(formatPeso(house.total)),
+            style: text.bodySmall,
           ),
-      ],
+          children: [
+            for (final m in house.months)
+              ListRow(
+                title: _MonthlyTable._monthLabel(l10n, m.month),
+                trailing: AmountText(formatPeso(m.revenue)),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -141,10 +141,9 @@ class RoleShell extends ConsumerWidget {
       bottomNavigationBar: ValueListenableBuilder(
         valueListenable: _shellActions,
         builder: (context, actions, _) {
-          final add = actions
-              .where((s) => s._isOnTopOf(branch))
-              .lastOrNull
-              ?.widget;
+          final top =
+              actions.where((s) => s._isOnTopOf(branch)).lastOrNull;
+          final add = top?.widget;
           final onAdd = add?.onPressed;
           return PillNavBar(
             selectedIndex: navigationShell.currentIndex,
@@ -158,7 +157,9 @@ class RoleShell extends ConsumerWidget {
                     label: add.label,
                     icon: add.icon,
                     targetKey: add.targetKey,
-                    onPressed: onAdd,
+                    // Read at tap time: the bar only rebuilds when the set of
+                    // actions changes, so a captured closure would go stale.
+                    onPressed: () => top?.widget.onPressed?.call(),
                   ),
             items: [
               for (final tab in tabs)

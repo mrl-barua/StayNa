@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../application/bills_providers.dart';
@@ -89,11 +93,28 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.billsAddChargeAction)),
+      appBar: AppTopBar(title: l10n.billsAddChargeAction, close: true),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.billsAddChargeAction,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
+      ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -110,7 +131,7 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                       ? l10n.billsDescriptionRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.billsAmountLabel,
                   controller: _amount,
@@ -129,44 +150,45 @@ class _AddChargeScreenState extends ConsumerState<AddChargeScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.billsFieldDueDate,
-                        style: Theme.of(context).textTheme.labelMedium),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: _pickDueDate,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          suffixIcon: Icon(Icons.event_outlined),
-                        ),
-                        child: Text(
-                          formatDate(_dueDate),
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
+                Gaps.h16,
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: Insets.xs,
+                    bottom: Insets.sm,
+                  ),
+                  child: Text(l10n.billsFieldDueDate, style: text.titleSmall),
+                ),
+                // A surface pill like the fields above; opens the picker.
+                Material(
+                  color: context.colors.surface,
+                  shape: const StadiumBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _pickDueDate,
+                    child: Container(
+                      constraints:
+                          const BoxConstraints(minHeight: Sizes.action),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Insets.cardPad,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              formatDate(_dueDate),
+                              style: text.bodyLarge,
+                            ),
+                          ),
+                          const Icon(Icons.event_outlined, size: IconSizes.md),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(l10n.billsAddChargeAction),
-                ),
               ],
             ),
           ),

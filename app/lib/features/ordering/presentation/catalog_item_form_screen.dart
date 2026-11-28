@@ -5,14 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
 import '../data/ordering_repository.dart';
 import '../domain/models.dart';
+import 'owner_catalog_screen.dart';
 
-class CatalogItemFormScreen extends ConsumerStatefulWidget {
+class CatalogItemFormScreen extends ConsumerWidget {
   const CatalogItemFormScreen({
     required this.houseId,
     this.existing,
@@ -23,12 +29,54 @@ class CatalogItemFormScreen extends ConsumerStatefulWidget {
   final CatalogItem? existing; // null = create
 
   @override
-  ConsumerState<CatalogItemFormScreen> createState() =>
-      _CatalogItemFormScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (existing != null) {
+      return _CatalogItemForm(houseId: houseId, existing: existing);
+    }
+    // The edit route opened by URL carries no item (the router only passes
+    // `extra`), so resolve it from the id — otherwise it would silently turn
+    // into a create form and save a duplicate.
+    final itemId = GoRouterState.of(context).pathParameters['itemId'];
+    if (itemId == null) return _CatalogItemForm(houseId: houseId);
+    final l10n = context.l10n;
+    Widget shell(Widget body) => Scaffold(
+          appBar: AppTopBar(title: l10n.catalogEditItemTitle, close: true),
+          body: body,
+        );
+    return ref.watch(ownerCatalogProvider(houseId)).when(
+          loading: () => shell(const SkeletonList(rows: 4)),
+          error: (e, _) => shell(
+            ErrorRetryView(
+              error: e,
+              onRetry: () => ref.invalidate(ownerCatalogProvider(houseId)),
+            ),
+          ),
+          data: (items) {
+            final item = items.where((i) => i.id == itemId).firstOrNull;
+            return item == null
+                ? shell(
+                    EmptyStateView(
+                      title: l10n.catalogItemNotFoundTitle,
+                      message: l10n.catalogItemNotFoundMessage,
+                    ),
+                  )
+                : _CatalogItemForm(houseId: houseId, existing: item);
+          },
+        );
+  }
 }
 
-class _CatalogItemFormScreenState
-    extends ConsumerState<CatalogItemFormScreen> {
+class _CatalogItemForm extends ConsumerStatefulWidget {
+  const _CatalogItemForm({required this.houseId, this.existing});
+
+  final String houseId;
+  final CatalogItem? existing;
+
+  @override
+  ConsumerState<_CatalogItemForm> createState() => _CatalogItemFormState();
+}
+
+class _CatalogItemFormState extends ConsumerState<_CatalogItemForm> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name =
       TextEditingController(text: widget.existing?.name ?? '');
@@ -176,18 +224,85 @@ class _CatalogItemFormScreenState
     }
   }
 
+  Future<void> _archive() async {
+    if (await archiveCatalogItem(context, ref, widget.existing!) && mounted) {
+      context.pop();
+    }
+  }
+
+  // A raw TextFormField: LabeledTextField exposes neither inputFormatters nor
+  // a prefix.
+  Widget _priceField({
+    required String label,
+    required TextEditingController controller,
+    required String? Function(String?) validator,
+    String? helper,
+    TextInputAction action = TextInputAction.next,
+    ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmitted,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _FieldLabel(label),
+        TextFormField(
+          controller: controller,
+          decoration: InputDecoration(
+            prefixText: '₱ ',
+            helperText: helper,
+            helperMaxLines: 3,
+            errorMaxLines: 3,
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: action,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          style: Theme.of(context).textTheme.bodyLarge,
+          validator: validator,
+          onChanged: onChanged,
+          onFieldSubmitted: onSubmitted,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-          title: Text(editing ? l10n.catalogEditItemTitle : l10n.catalogAddItem)),
+      appBar: AppTopBar(
+        title: editing ? l10n.catalogEditItemTitle : l10n.catalogAddItem,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          if (editing)
+            AppButton(
+              label: l10n.catalogArchiveAction,
+              kind: AppButtonKind.danger,
+              large: true,
+              onPressed: _busy ? null : _archive,
+            ),
+          AppButton(
+            label: editing ? l10n.catalogSaveChanges : l10n.catalogAddItem,
+            large: true,
+            busy: _busy,
+            onPressed: _save,
+          ),
+        ],
+      ),
       body: Form(
         key: _form,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           children: [
             LabeledTextField(
               label: l10n.fieldNameLabel,
@@ -199,40 +314,20 @@ class _CatalogItemFormScreenState
                   ? l10n.catalogFieldRequired
                   : null,
             ),
-            const SizedBox(height: 16),
-            // Price field uses TextFormField directly to support inputFormatters
-            // and prefixText, which LabeledTextField does not expose.
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.catalogPriceLabel,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _price,
-                  decoration: const InputDecoration(prefixText: '₱ '),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  textInputAction: TextInputAction.next,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  validator: (v) {
-                    final s = (v ?? '').trim();
-                    if (!_priceRe.hasMatch(s)) return l10n.catalogInvalidPriceError;
-                    if (double.parse(s) <= 0) {
-                      return l10n.catalogPriceMustBePositive;
-                    }
-                    return null;
-                  },
-                ),
-              ],
+            Gaps.h16,
+            _priceField(
+              label: l10n.catalogPriceLabel,
+              controller: _price,
+              validator: (v) {
+                final s = (v ?? '').trim();
+                if (!_priceRe.hasMatch(s)) return l10n.catalogInvalidPriceError;
+                if (double.parse(s) <= 0) {
+                  return l10n.catalogPriceMustBePositive;
+                }
+                return null;
+              },
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             LabeledTextField(
               label: l10n.catalogCategoryLabel,
               controller: _category,
@@ -240,7 +335,7 @@ class _CatalogItemFormScreenState
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             LabeledTextField(
               label: l10n.catalogStockCountLabel,
               controller: _stockCount,
@@ -250,53 +345,29 @@ class _CatalogItemFormScreenState
               textInputAction: TextInputAction.done,
               validator: _validateStockCount,
             ),
-            const SizedBox(height: 16),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.catalogPromoPriceLabel,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _promoPrice,
-                  decoration: InputDecoration(
-                    prefixText: '₱ ',
-                    helperText: l10n.catalogPromoPriceHelper,
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  validator: _validatePromoPrice,
-                  onChanged: (_) => _form.currentState?.validate(),
-                  onFieldSubmitted: (_) => _save(),
-                ),
-              ],
+            Gaps.h16,
+            _priceField(
+              label: l10n.catalogPromoPriceLabel,
+              controller: _promoPrice,
+              helper: l10n.catalogPromoPriceHelper,
+              action: TextInputAction.done,
+              validator: _validatePromoPrice,
+              onChanged: (_) => _form.currentState?.validate(),
+              onSubmitted: (_) => _save(),
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             _PromoDateField(
               label: l10n.catalogPromoStartsLabel,
               date: _promoStartsAt,
               onPick: _pickPromoStartsAt,
               onClear: () => setState(() => _promoStartsAt = null),
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             _PromoDateField(
               label: l10n.catalogPromoEndsLabel,
               date: _promoEndsAt,
               onPick: _pickPromoEndsAt,
               onClear: () => setState(() => _promoEndsAt = null),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _busy ? null : _save,
-              child: Text(editing ? l10n.catalogSaveChanges : l10n.catalogAddItem),
             ),
           ],
         ),
@@ -305,9 +376,23 @@ class _CatalogItemFormScreenState
   }
 }
 
-/// A tappable date row (open-ended when [date] is null) with a clear button
-/// once a date is picked. Mirrors the `showDatePicker` + `InkWell` +
-/// `InputDecorator` pattern used elsewhere for due/visit dates.
+/// Field label matching LabeledTextField's: 14/600, above the pill.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: Insets.xs, bottom: Insets.sm),
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    );
+  }
+}
+
+/// A tappable date pill (open-ended when [date] is null) with a clear button
+/// once a date is picked.
 class _PromoDateField extends StatelessWidget {
   const _PromoDateField({
     required this.label,
@@ -327,17 +412,16 @@ class _PromoDateField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(height: 8),
+        _FieldLabel(label),
         InkWell(
           onTap: onPick,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppRadius.pill,
           child: InputDecorator(
             decoration: InputDecoration(
               suffixIcon: date == null
-                  ? const Icon(Icons.event_outlined)
+                  ? const Icon(Icons.event_outlined, size: IconSizes.md)
                   : IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close, size: IconSizes.md),
                       tooltip: l10n.catalogClearDate,
                       onPressed: onClear,
                     ),

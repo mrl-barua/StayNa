@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
@@ -43,7 +46,7 @@ class RequestDowngradeScreen extends ConsumerWidget {
         body: SafeArea(child: SkeletonList()),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: Text(context.l10n.subscriptionRequestDowngradeTitle)),
+        appBar: AppTopBar(title: context.l10n.subscriptionRequestDowngradeTitle, close: true),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(subscriptionProvider),
@@ -124,62 +127,71 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
+    final text = Theme.of(context).textTheme;
     if (widget.options.isEmpty) {
-      // Already on Free — the lowest tier, so there's nothing to downgrade to.
+      // Nothing to request on this side of the current tier.
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.subscriptionRequestDowngradeTitle)),
+        appBar: AppTopBar(title: l10n.subscriptionRequestDowngradeTitle, close: true),
+        bottomNavigationBar: BottomActions(
+          children: [
+            AppButton(
+              kind: AppButtonKind.ink,
+              label: l10n.commonClose,
+              large: true,
+              onPressed: () => context.pop(),
+            ),
+          ],
+        ),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.subscriptionAlreadyLowestBody(
-                      widget.currentTier.label(l10n)),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyLarge!
-                      .copyWith(color: colors.textSecondary),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: () => context.pop(),
-                  child: Text(l10n.commonClose),
-                ),
-              ],
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(Insets.xl),
+              child: Text(
+                l10n.subscriptionAlreadyLowestBody(widget.currentTier.label(l10n)),
+                textAlign: TextAlign.center,
+                style: text.bodyLarge!.copyWith(color: colors.textSecondary),
+              ),
             ),
           ),
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.subscriptionRequestDowngradeTitle)),
+      appBar: AppTopBar(title: l10n.subscriptionRequestDowngradeTitle, close: true),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.subscriptionRequestTierButton(_selected!.label(l10n)),
+            large: true,
+            busy: _submitting,
+            onPressed: _submit,
+          ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                l10n.subscriptionPickLowerTierBody(
-                    widget.currentTier.label(l10n)),
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium!
-                    .copyWith(color: colors.textSecondary),
+                l10n.subscriptionPickLowerTierBody(widget.currentTier.label(l10n)),
+                style: text.bodyLarge!.copyWith(color: colors.textSecondary),
               ),
-              const SizedBox(height: 24),
+              Gaps.h16,
               for (final tier in widget.options)
                 _TierOption(
                   tier: tier,
                   selected: _selected == tier,
                   onTap: () => setState(() => _selected = tier),
                 ),
-              const SizedBox(height: 24),
+              Gaps.h12,
               LabeledTextField(
                 label: l10n.subscriptionNoteLabel,
                 controller: _note,
@@ -188,22 +200,9 @@ class _RequestDowngradeFormState extends ConsumerState<_RequestDowngradeForm> {
                 textCapitalization: TextCapitalization.sentences,
               ),
               if (_error != null) ...[
-                const SizedBox(height: 16),
+                Gaps.h16,
                 ErrorBanner(message: _error!),
               ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _submitting ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : Text(l10n.subscriptionRequestTierButton(
-                        _selected!.label(l10n))),
-              ),
             ],
           ),
         ),
@@ -227,59 +226,41 @@ class _TierOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
+    final text = Theme.of(context).textTheme;
+    // The selected option is the ink card; the word and the fill both say so.
+    final fg = selected ? colors.onInk : colors.textPrimary;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? colors.accent : colors.divider,
-              width: selected ? 2 : 1,
-            ),
-          ),
+      padding: const EdgeInsets.only(bottom: Insets.md),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: AppCard(
+          color: selected ? colors.ink : null,
+          onTap: onTap,
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          tier.label(l10n),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          tier.priceLabel(l10n),
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium!
-                              .copyWith(color: colors.textSecondary),
-                        ),
-                      ],
+                    Text(
+                      tier.label(l10n),
+                      style: text.titleLarge!.copyWith(color: fg),
                     ),
-                    const SizedBox(height: 4),
+                    Gaps.h4,
                     Text(
                       tier.allowanceLabel(l10n),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium!
-                          .copyWith(color: colors.textSecondary),
+                      style: text.bodySmall!.copyWith(
+                        color: selected ? colors.onInk : null,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: selected ? colors.accent : colors.textSecondary,
+              Gaps.w12,
+              Text(
+                tier.priceLabel(l10n),
+                style: text.labelMedium!.copyWith(color: fg),
               ),
             ],
           ),

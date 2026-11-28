@@ -279,7 +279,11 @@ class BillTicket extends StatelessWidget {
                     children: [
                       for (final fact in facts)
                         Expanded(
-                          child: Column(
+                          // A gutter, so a long value shrinks instead of
+                          // running into the next fact.
+                          child: Padding(
+                           padding: const EdgeInsets.only(right: Insets.sm),
+                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(fact.label, style: text.bodySmall),
@@ -298,6 +302,7 @@ class BillTicket extends StatelessWidget {
                                 Text(fact.note!, style: text.bodySmall),
                               ],
                             ],
+                           ),
                           ),
                         ),
                     ],

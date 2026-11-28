@@ -4,23 +4,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/router/role_shell.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/swipe_actions.dart';
 import '../../../l10n/l10n.dart';
-import '../../bills/application/bills_providers.dart';
-import '../../dashboard/application/dashboard_providers.dart';
-import '../../subscription/application/subscription_providers.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
 import 'widgets/invite_code_dialog.dart';
+import 'widgets/menu_circle.dart';
 import 'widgets/room_actions.dart';
+import 'widgets/tenancy_move_out.dart';
 
 class RoomDetailScreen extends ConsumerWidget {
   const RoomDetailScreen({super.key, required this.roomId});
@@ -31,179 +37,171 @@ class RoomDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(roomDetailProvider(roomId));
     final l10n = context.l10n;
+    final room = detail.valueOrNull?.room;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(detail.valueOrNull?.room.name ?? l10n.roomsDefaultTitle),
-        actions: [
-          if (detail.valueOrNull != null) ...[
-            IconButton(
-              tooltip: l10n.roomsEditTooltip,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => context.push(
-                '/o/rooms/room/$roomId/edit',
-                extra: detail.value!.room,
+    return ShellAddAction(
+      label: l10n.tenancyFormAddTitle,
+      // A full room takes no more tenants, so the circle disappears.
+      onPressed: room == null || room.isFull
+          ? null
+          // Read at tap time: the shell keeps the first closure it was
+          // given, and the room's rate may have been edited since.
+          : () => context.push(
+                '/o/rooms/room/$roomId/add-tenant',
+                extra: ref.read(roomDetailProvider(roomId)).valueOrNull?.room,
               ),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'archive') {
-                  confirmArchiveRoom(
-                    context,
-                    ref,
-                    roomId,
-                    onArchived: () {
-                      if (context.mounted) context.pop();
-                    },
-                  );
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'archive',
-                  child: Text(l10n.roomsArchiveRoomMenuItem),
+      child: Scaffold(
+        appBar: AppTopBar(
+          title: room?.name ?? l10n.roomsDefaultTitle,
+          actions: [
+            if (room != null) ...[
+              CircleButton(
+                icon: Icons.edit_outlined,
+                tooltip: l10n.roomsEditTooltip,
+                onPressed: () =>
+                    context.push('/o/rooms/room/$roomId/edit', extra: room),
+              ),
+              MenuCircle(
+                items: {'archive': l10n.roomsArchiveRoomMenuItem},
+                onSelected: (_) => confirmArchiveRoom(
+                  context,
+                  ref,
+                  roomId,
+                  onArchived: () {
+                    if (context.mounted) context.pop();
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ],
-        ],
-      ),
-      body: detail.when(
-        loading: () => const SkeletonList(),
-        error: (error, _) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(roomDetailProvider(roomId)),
         ),
-        data: (data) => RefreshIndicator(
-          onRefresh: () => ref.refresh(roomDetailProvider(roomId).future),
-          child: SwipeActionsGroup(
-            child: ListView(
-              children: [
-                _RoomInfoCard(detail: data),
-                SectionHeader(
-                  title: l10n.tenancySectionTitle(
-                    data.room.occupied,
-                    data.room.capacity,
-                  ),
-                  trailing: data.room.isFull
-                      ? null
-                      : TextButton(
-                          onPressed: () => context.push(
-                            '/o/rooms/room/$roomId/add-tenant',
-                            extra: data.room,
-                          ),
-                          child: Text(l10n.roomsAddButton),
-                        ),
+        body: detail.when(
+          loading: () => const SkeletonList(),
+          error: (error, _) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(roomDetailProvider(roomId)),
+          ),
+          data: (data) => RefreshIndicator(
+            onRefresh: () => ref.refresh(roomDetailProvider(roomId).future),
+            child: SwipeActionsGroup(
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(
+                  top: Insets.sm,
+                  bottom: navBarInset(context),
                 ),
-                if (data.tenancies.isEmpty)
-                  _SectionEmptyText(l10n.tenancyNoneYet),
-                for (final tenancy in data.tenancies)
-                  _TenancyRow(roomId: roomId, tenancy: tenancy),
-                SectionHeader(
-                  title: l10n.roomsInventorySectionTitle,
-                  trailing: TextButton(
-                    onPressed: () => _showItemSheet(context, ref),
-                    child: Text(l10n.roomsAddButton),
+                children: [
+                  Padding(
+                    padding: Insets.screenH,
+                    child: _RoomHero(detail: data),
                   ),
-                ),
-                if (data.items.isEmpty)
-                  _SectionEmptyText(l10n.roomsInventoryEmpty),
-                for (final item in data.items)
-                  _ItemRow(roomId: roomId, item: item),
-                const SizedBox(height: 32),
-              ],
+                  SectionHeader(
+                    title: l10n.tenancySectionTitle(
+                      data.room.occupied,
+                      data.room.capacity,
+                    ),
+                  ),
+                  _Group(
+                    children: [
+                      if (data.tenancies.isEmpty)
+                        SectionHint(l10n.tenancyNoneYet),
+                      for (final tenancy in data.tenancies)
+                        _TenancyRow(roomId: roomId, tenancy: tenancy),
+                    ],
+                  ),
+                  SectionHeader(
+                    title: l10n.roomsInventorySectionTitle,
+                    trailing: AppButton(
+                      kind: AppButtonKind.plain,
+                      label: l10n.roomsAddItemTitle,
+                      onPressed: () => _showItemSheet(context, roomId),
+                    ),
+                  ),
+                  _Group(
+                    children: [
+                      if (data.items.isEmpty)
+                        SectionHint(l10n.roomsInventoryEmpty),
+                      for (final item in data.items)
+                        _ItemRow(roomId: roomId, item: item),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
 
-  void _showItemSheet(
-    BuildContext context,
-    WidgetRef ref, {
-    RoomItem? existing,
-  }) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _ItemFormSheet(roomId: roomId, existing: existing),
+void _showItemSheet(BuildContext context, String roomId, {RoomItem? existing}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _ItemFormSheet(roomId: roomId, existing: existing),
+  );
+}
+
+/// One card of rows at the screen margin.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: Insets.screenH,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
     );
   }
 }
 
-class _RoomInfoCard extends StatelessWidget {
-  const _RoomInfoCard({required this.detail});
+/// The room's monthly rate on ink, with its house, occupancy and notes.
+class _RoomHero extends StatelessWidget {
+  const _RoomHero({required this.detail});
 
   final RoomDetail detail;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final room = detail.room;
     final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(detail.houseName, style: theme.textTheme.bodySmall),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.roomsRatePerMonth(formatPeso(room.monthlyRate)),
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
-                  room.isFull
-                      ? StatusBadge(
-                          label: l10n.roomsFullBadge,
-                          color: context.colors.textSecondary,
-                        )
-                      : StatusBadge(
-                          label: l10n.roomsFreeSlots(room.freeSlots),
-                          color: context.colors.success,
-                        ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.roomsCapacityOccupied(room.capacity, room.occupied),
-                style: theme.textTheme.bodyMedium!.copyWith(
-                  color: context.colors.textSecondary,
-                ),
-              ),
-              if (room.notes != null && room.notes!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(room.notes!, style: theme.textTheme.bodyMedium),
-              ],
-            ],
-          ),
-        ),
+    final hasNotes = room.notes != null && room.notes!.isNotEmpty;
+    return HeroCard(
+      label: detail.houseName,
+      amount: formatPeso(room.monthlyRate),
+      note: l10n.roomsHeroNote(
+        l10n.roomsCapacityOccupied(room.capacity, room.occupied),
       ),
-    );
-  }
-}
-
-class _SectionEmptyText extends StatelessWidget {
-  const _SectionEmptyText(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Text(
-        text,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium!.copyWith(color: context.colors.textSecondary),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          room.isFull
+              ? StatusBadge(label: l10n.roomsFullBadge, color: colors.neutral)
+              : StatusBadge(
+                  label: l10n.roomsFreeSlots(room.freeSlots),
+                  color: colors.success,
+                ),
+          if (hasNotes) ...[
+            Gaps.h12,
+            Text(
+              room.notes!,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium!
+                  .copyWith(color: colors.onInk),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -217,332 +215,194 @@ class _TenancyRow extends ConsumerWidget {
 
   void _showActions(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final isInvite = tenancy.status == TenancyStatus.invited;
+    final invite = tenancy.activeInvite;
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-            ListTile(
-              title: Text(
-                tenancy.tenantName,
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-              ),
-              subtitle: Text(
-                '${l10n.tenancyRentDue(
-                  formatPeso(tenancy.monthlyRent),
-                  formatDueDay(sheetContext.l10n, tenancy.dueDay),
-                )}\n'
-                '${l10n.tenancyMovedInSentence(formatDate(tenancy.moveIn))}'
-                '${tenancy.userEmail != null ? '\n${tenancy.userEmail}' : ''}',
-              ),
-              isThreeLine: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final text = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              Insets.lg,
+              0,
+              Insets.lg,
+              Insets.lg,
             ),
-            const Divider(height: 0.5),
-            ListTile(
-              leading: const Icon(Icons.badge_outlined),
-              title: Text(l10n.tenancyViewDetailsTitle),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                context.push(
-                  '/o/rooms/room/$roomId/tenancy/${tenancy.id}',
-                );
-              },
-            ),
-            if (tenancy.status == TenancyStatus.invited) ...[
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: Text(
-                  tenancy.activeInvite == null
-                      ? l10n.inviteNoActiveCode
-                      : l10n.inviteCopyCodeTitle(tenancy.activeInvite!.code),
-                ),
-                enabled: tenancy.activeInvite != null,
-                onTap: tenancy.activeInvite == null
-                    ? null
-                    : () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: tenancy.activeInvite!.code),
-                        );
-                        if (sheetContext.mounted) {
-                          Navigator.pop(sheetContext);
-                        }
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.inviteCodeCopied)),
-                          );
-                        }
-                      },
-              ),
-              ListTile(
-                leading: const Icon(Icons.refresh),
-                title: Text(l10n.inviteGenerateNewTitle),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  try {
-                    final invite = await ref
-                        .read(roomsRepositoryProvider)
-                        .regenerateInvite(tenancy.id);
-                    ref.invalidate(roomDetailProvider(roomId));
-                    if (context.mounted) {
-                      await showInviteCodeDialog(
-                        context,
-                        tenantName: tenancy.tenantName,
-                        invite: invite,
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(apiErrorMessage(e, l10n))),
-                      );
-                    }
-                  }
-                },
-              ),
-            ],
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: Text(l10n.tenancyEditDetailsTitle),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                context.push(
-                  '/o/rooms/room/$roomId/tenancy/${tenancy.id}/edit',
-                  extra: tenancy,
-                );
-              },
-            ),
-            if (tenancy.status == TenancyStatus.active)
-              ListTile(
-                leading: const Icon(Icons.swap_horiz_outlined),
-                title: Text(l10n.transferRoomTitle),
-                subtitle: Text(l10n.transferRoomSubtitle),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.push(
-                    '/o/rooms/room/$roomId/tenancy/${tenancy.id}/transfer',
-                  );
-                },
-              ),
-            ListTile(
-              leading: Icon(Icons.logout, color: context.colors.danger),
-              title: Text(
-                tenancy.status == TenancyStatus.invited
-                    ? l10n.inviteCancelAction
-                    : l10n.tenancyMoveOutAction,
-                style: TextStyle(color: context.colors.danger),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _confirmMoveOut(context, ref);
-              },
-            ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _confirmMoveOut(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final noteController = TextEditingController();
-    final isInvite = tenancy.status == TenancyStatus.invited;
-    final heldTotal = tenancy.depositHeld + tenancy.advanceHeld;
-    final canApplyHeld = !isInvite && heldTotal > 0;
-    // Captured by the checkbox inside the dialog; read after it confirms.
-    var applyHeld = false;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(
-            isInvite
-                ? l10n.inviteCancelConfirmTitle(tenancy.tenantName)
-                : l10n.tenancyMoveOutConfirmTitle(tenancy.tenantName),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isInvite
-                    ? l10n.inviteCancelConfirmBody
-                    : l10n.tenancyMoveOutConfirmBody,
-              ),
-              if (canApplyHeld) ...[
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  value: applyHeld,
-                  onChanged: (value) =>
-                      setDialogState(() => applyHeld = value ?? false),
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(
-                    l10n.tenancyApplyHeldFundsTitle(formatPeso(heldTotal)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Insets.xs),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tenancy.tenantName, style: text.titleLarge),
+                      Gaps.h4,
+                      Text(
+                        '${l10n.tenancyRentDue(
+                          formatPeso(tenancy.monthlyRent),
+                          formatDueDay(l10n, tenancy.dueDay),
+                        )}\n'
+                        '${l10n.tenancyMovedInSentence(formatDate(tenancy.moveIn))}'
+                        '${tenancy.userEmail != null ? '\n${tenancy.userEmail}' : ''}',
+                        style: text.bodySmall,
+                      ),
+                    ],
                   ),
-                  subtitle: _OutstandingHint(tenancyId: tenancy.id),
+                ),
+                Gaps.h16,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+                  child: Column(
+                    children: [
+                      ListRow(
+                        title: l10n.tenancyViewDetailsTitle,
+                        chevron: true,
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          context.push(
+                            '/o/rooms/room/$roomId/tenancy/${tenancy.id}',
+                          );
+                        },
+                      ),
+                      if (isInvite) ...[
+                        ListRow(
+                          title: invite == null
+                              ? l10n.inviteNoActiveCode
+                              : l10n.inviteCopyCodeTitle(invite.code),
+                          onTap: invite == null
+                              ? null
+                              : () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: invite.code),
+                                  );
+                                  if (sheetContext.mounted) {
+                                    Navigator.pop(sheetContext);
+                                  }
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(l10n.inviteCodeCopied),
+                                      ),
+                                    );
+                                  }
+                                },
+                        ),
+                        ListRow(
+                          title: l10n.inviteGenerateNewTitle,
+                          onTap: () async {
+                            Navigator.pop(sheetContext);
+                            try {
+                              final invite = await ref
+                                  .read(roomsRepositoryProvider)
+                                  .regenerateInvite(tenancy.id);
+                              ref.invalidate(roomDetailProvider(roomId));
+                              if (context.mounted) {
+                                await showInviteCodeDialog(
+                                  context,
+                                  tenantName: tenancy.tenantName,
+                                  invite: invite,
+                                );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(apiErrorMessage(e, l10n)),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ],
+                      ListRow(
+                        title: l10n.tenancyEditDetailsTitle,
+                        chevron: true,
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          context.push(
+                            '/o/rooms/room/$roomId/tenancy/${tenancy.id}/edit',
+                            extra: tenancy,
+                          );
+                        },
+                      ),
+                      if (tenancy.status == TenancyStatus.active)
+                        ListRow(
+                          title: l10n.transferRoomTitle,
+                          subtitle: l10n.transferRoomSubtitle,
+                          chevron: true,
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            context.push(
+                              '/o/rooms/room/$roomId/tenancy/${tenancy.id}'
+                              '/transfer',
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                Gaps.h12,
+                AppButton(
+                  kind: AppButtonKind.danger,
+                  label: isInvite
+                      ? l10n.inviteCancelAction
+                      : l10n.tenancyMoveOutAction,
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    confirmMoveOut(
+                      context,
+                      ref,
+                      roomId: roomId,
+                      tenancy: tenancy,
+                    );
+                  },
                 ),
               ],
-              const SizedBox(height: 8),
-              LabeledTextField(
-                label: l10n.tenancyMoveOutNoteLabel,
-                controller: noteController,
-                hint: isInvite ? null : l10n.tenancyMoveOutNoteHint,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-            ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(l10n.tenancyKeepAction),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: dialogContext.colors.danger,
-              ),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(
-                isInvite ? l10n.inviteCancelAction : l10n.tenancyMoveOutAction,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true) {
-      noteController.dispose();
-      return;
-    }
-    try {
-      final settlement = await ref.read(roomsRepositoryProvider).archiveTenancy(
-            tenancy.id,
-            moveOutNote: noteController.text.trim(),
-            applyHeldFunds: applyHeld,
-          );
-      ref.invalidate(roomDetailProvider(roomId));
-      ref.invalidate(roomsOverviewProvider);
-      // Freeing a slot moves the occupancy KPI and the plan's tenant count.
-      ref.invalidate(dashboardSummaryProvider);
-      ref.invalidate(subscriptionProvider);
-      // Ghost bills are voided and settlement payments may have landed.
-      ref.invalidate(tenancyBillsProvider(tenancy.id));
-      if (context.mounted) {
-        final message = isInvite
-            ? l10n.inviteCancelledSnack
-            : settlement == null
-                ? l10n.tenancyMovedOutSnack(tenancy.tenantName)
-                : l10n.tenancyMovedOutWithSettlementSnack(
-                      tenancy.tenantName,
-                      formatPeso(settlement.appliedTotal),
-                    ) +
-                    (settlement.refundDue > 0
-                        ? l10n.tenancyRefundDueSuffix(
-                            formatPeso(settlement.refundDue),
-                          )
-                        : '');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
         );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, l10n))));
-      }
-    } finally {
-      noteController.dispose();
-    }
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final l10n = context.l10n;
-    final initials = tenancy.tenantName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .take(2)
-        .map((word) => word[0].toUpperCase())
-        .join();
     final isInvite = tenancy.status == TenancyStatus.invited;
-    return Column(
-      children: [
-        SwipeActions(
-          id: tenancy.id,
-          onEdit: () => context.push(
-            '/o/rooms/room/$roomId/tenancy/${tenancy.id}/edit',
-            extra: tenancy,
-          ),
-          onDestructive: () => _confirmMoveOut(context, ref),
-          destructiveLabel:
-              isInvite ? l10n.commonCancel : l10n.tenancyMoveOutAction,
-          destructiveIcon: Icons.logout,
-          child: ListTile(
-            onTap: () => _showActions(context, ref),
-            leading: CircleAvatar(
-              backgroundColor: colors.background,
-              foregroundColor: colors.textSecondary,
-              child: Text(
-                initials,
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-            ),
-            title: Text(tenancy.tenantName),
-            subtitle: Text(
-              l10n.tenancyRentDueDay(
-                formatPeso(tenancy.monthlyRent),
-                tenancy.dueDay,
-              ),
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
-            ),
-            trailing: isInvite
-                ? StatusBadge(
-                    label: l10n.tenancyInvitedBadge,
-                    color: colors.warning,
-                  )
-                : StatusBadge(
-                    label: l10n.tenancyActiveBadge,
-                    color: colors.success,
-                  ),
-          ),
+    return SwipeActions(
+      id: tenancy.id,
+      onEdit: () => context.push(
+        '/o/rooms/room/$roomId/tenancy/${tenancy.id}/edit',
+        extra: tenancy,
+      ),
+      onDestructive: () =>
+          confirmMoveOut(context, ref, roomId: roomId, tenancy: tenancy),
+      destructiveLabel:
+          isInvite ? l10n.commonCancel : l10n.tenancyMoveOutAction,
+      destructiveIcon: Icons.logout,
+      child: ListRow(
+        onTap: () => _showActions(context, ref),
+        leading: AppAvatar(name: tenancy.tenantName),
+        title: tenancy.tenantName,
+        subtitle: l10n.tenancyRentDueDay(
+          formatPeso(tenancy.monthlyRent),
+          tenancy.dueDay,
         ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
-    );
-  }
-}
-
-/// Live "Outstanding: ₱X" line under the apply-held-funds checkbox, so the
-/// owner sees what the deposit would cover before confirming. Non-blocking:
-/// while loading or on error the choice is still available.
-class _OutstandingHint extends ConsumerWidget {
-  const _OutstandingHint({required this.tenancyId});
-
-  final String tenancyId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bills = ref.watch(tenancyBillsProvider(tenancyId));
-    final l10n = context.l10n;
-    return Text(
-      bills.when(
-        loading: () => l10n.tenancyCheckingOutstanding,
-        error: (_, __) => l10n.tenancyAppliedOldestFirst,
-        data: (list) {
-          final outstanding = list.fold<double>(
-            0,
-            (sum, bill) => sum + bill.remaining,
-          );
-          return outstanding > 0
-              ? l10n.tenancyOutstandingAmount(formatPeso(outstanding))
-              : l10n.tenancyNoOutstanding;
-        },
+        trailing: isInvite
+            ? StatusBadge(
+                label: l10n.tenancyInvitedBadge,
+                color: colors.warning,
+              )
+            : StatusBadge(
+                label: l10n.tenancyActiveBadge,
+                color: colors.success,
+              ),
       ),
     );
   }
@@ -553,14 +413,6 @@ class _ItemRow extends ConsumerWidget {
 
   final String roomId;
   final RoomItem item;
-
-  void _openEditSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _ItemFormSheet(roomId: roomId, existing: item),
-    );
-  }
 
   Future<void> _removeItem(BuildContext context, WidgetRef ref) async {
     if (!await confirmRemoveItemDialog(context, item.name)) return;
@@ -578,34 +430,22 @@ class _ItemRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
     final l10n = context.l10n;
-    return Column(
-      children: [
-        SwipeActions(
-          id: item.id,
-          onEdit: () => _openEditSheet(context),
-          onDestructive: () => _removeItem(context, ref),
-          child: ListTile(
-            onTap: () => _openEditSheet(context),
-            leading: Icon(
-              Icons.inventory_2_outlined,
-              color: colors.textSecondary,
-            ),
-            title: Text(l10n.roomsItemNameQuantity(item.name, item.quantity)),
-            subtitle: item.conditionNote == null || item.conditionNote!.isEmpty
-                ? null
-                : Text(
-                    item.conditionNote!,
-                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-            trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
-          ),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+    final hasNote =
+        item.conditionNote != null && item.conditionNote!.isNotEmpty;
+    void edit() => _showItemSheet(context, roomId, existing: item);
+    return SwipeActions(
+      id: item.id,
+      onEdit: edit,
+      onDestructive: () => _removeItem(context, ref),
+      // Tapping opens the edit sheet, which also carries Remove — the
+      // non-swipe path to both actions.
+      child: ListRow(
+        onTap: edit,
+        title: l10n.roomsItemNameQuantity(item.name, item.quantity),
+        subtitle: hasNote ? item.conditionNote : null,
+        chevron: true,
+      ),
     );
   }
 }
@@ -687,12 +527,11 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     final l10n = context.l10n;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 8,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        left: Insets.lg,
+        right: Insets.lg,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + Insets.xl,
       ),
       child: Form(
         key: _formKey,
@@ -703,9 +542,9 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
           children: [
             Text(
               isEdit ? l10n.roomsEditItemTitle : l10n.roomsAddItemTitle,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             LabeledTextField(
               label: l10n.roomsItemFieldLabel,
               controller: _name,
@@ -716,7 +555,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
                   ? l10n.roomsItemNameRequired
                   : null,
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             LabeledTextField(
               label: l10n.roomsQuantityLabel,
               controller: _quantity,
@@ -727,7 +566,7 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
                 return n == null || n < 1 ? l10n.roomsQuantityValidator : null;
               },
             ),
-            const SizedBox(height: 16),
+            Gaps.h16,
             LabeledTextField(
               label: l10n.roomsConditionNoteLabel,
               controller: _condition,
@@ -737,19 +576,21 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
               onFieldSubmitted: (_) => _submit(),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 12),
+              Gaps.h12,
               ErrorBanner(message: _error!),
             ],
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _submit,
-              child: Text(isEdit ? l10n.profileSaveChanges : l10n.roomsAddItemTitle),
+            Gaps.h24,
+            AppButton(
+              large: true,
+              busy: _saving,
+              label: isEdit ? l10n.profileSaveChanges : l10n.roomsAddItemTitle,
+              onPressed: _submit,
             ),
-            if (isEdit)
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: context.colors.danger,
-                ),
+            if (isEdit) ...[
+              Gaps.h12,
+              AppButton(
+                kind: AppButtonKind.danger,
+                label: l10n.roomsRemoveItemButton,
                 onPressed: _saving
                     ? null
                     : () async {
@@ -766,8 +607,8 @@ class _ItemFormSheetState extends ConsumerState<_ItemFormSheet> {
                               .removeItem(widget.existing!.id),
                         );
                       },
-                child: Text(l10n.roomsRemoveItemButton),
               ),
+            ],
           ],
         ),
       ),

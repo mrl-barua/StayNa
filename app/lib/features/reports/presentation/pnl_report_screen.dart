@@ -6,7 +6,11 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../dashboard/presentation/widgets/kpi_card.dart';
@@ -118,17 +122,15 @@ class _PnlReportScreenState extends ConsumerState<PnlReportScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.table_chart_outlined),
-              title: Text(l10n.reportsExportAsCsv),
+            ListRow(
+              title: l10n.reportsExportAsCsv,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.csv);
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.grid_on_outlined),
-              title: Text(l10n.reportsExportAsXlsx),
+            ListRow(
+              title: l10n.reportsExportAsXlsx,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(_ExportFormat.xlsx);
@@ -152,25 +154,17 @@ class _PnlReportScreenState extends ConsumerState<PnlReportScreen> {
     final canExport = report.hasValue;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.reportsPnlTitle),
+      appBar: AppTopBar(
+        title: l10n.reportsPnlTitle,
         actions: [
-          _exporting
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              : IconButton(
-                  icon: const Icon(Icons.ios_share),
-                  tooltip: l10n.reportsExportTooltip,
-                  onPressed: canExport ? _showExportSheet : null,
-                ),
+          Center(
+            child: AppButton(
+              kind: AppButtonKind.plain,
+              label: l10n.reportsExportTooltip,
+              busy: _exporting,
+              onPressed: canExport ? _showExportSheet : null,
+            ),
+          ),
         ],
       ),
       body: Column(
@@ -199,10 +193,10 @@ class _PnlReportScreenState extends ConsumerState<PnlReportScreen> {
                   : RefreshIndicator(
                       onRefresh: () => ref.refresh(provider.future),
                       child: ListView(
-                        padding: const EdgeInsets.only(bottom: 32),
+                        padding:
+                            EdgeInsets.only(bottom: navBarInset(context)),
                         children: [
                           _TotalsHeader(report: r),
-                          Gaps.h16,
                           SectionHeader(
                               title: l10n.reportsSectionMonthlyBreakdown),
                           _MonthlyTable(months: r.months),
@@ -247,27 +241,39 @@ class _FiltersBar extends ConsumerWidget {
     final l10n = context.l10n;
     final houses = ref.watch(roomsOverviewProvider).valueOrNull ?? const [];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        Insets.sm,
+        Insets.lg,
+        Insets.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in _RangePreset.values)
-                ChoiceChip(
-                  label: Text(_presetLabel(l10n, p)),
-                  selected: preset == p,
-                  onSelected: (_) => onPresetChanged(p),
-                ),
-            ],
+          FilterPills<_RangePreset>(
+            options: {
+              for (final p in _RangePreset.values) p: _presetLabel(l10n, p),
+            },
+            selected: preset,
+            onChanged: onPresetChanged,
           ),
           if (houses.isNotEmpty) ...[
-            Gaps.h8,
+            Gaps.h12,
+            Padding(
+              padding: const EdgeInsets.only(
+                left: Insets.xs,
+                bottom: Insets.sm,
+              ),
+              child: Text(
+                l10n.reportsHouseFilterLabel,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
             DropdownButtonFormField<String?>(
               initialValue: houseId,
-              decoration: InputDecoration(labelText: l10n.reportsHouseFilterLabel),
+              isExpanded: true,
+              borderRadius: AppRadius.controlAll,
+              icon: const Icon(Icons.expand_more),
               items: [
                 DropdownMenuItem(
                     value: null, child: Text(l10n.reportsAllHousesOption)),
@@ -280,7 +286,6 @@ class _FiltersBar extends ConsumerWidget {
               onChanged: onHouseChanged,
             ),
           ],
-          Gaps.h8,
         ],
       ),
     );
@@ -295,34 +300,36 @@ class _TotalsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
+      padding: Insets.screenH,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: KpiCard(
-              label: l10n.pnlKpiRevenue,
-              value: formatPeso(report.totalRevenue),
-              icon: Icons.trending_up,
+          HeroCard(
+            label: l10n.pnlKpiNet,
+            amount: formatPeso(report.totalNet),
+            note: l10n.pnlMonthRevenueExpenses(
+              formatPeso(report.totalRevenue),
+              formatPeso(report.totalExpenses),
             ),
           ),
-          Gaps.w12,
-          Expanded(
-            child: KpiCard(
-              label: l10n.pnlKpiExpenses,
-              value: formatPeso(report.totalExpenses),
-              icon: Icons.trending_down,
-            ),
-          ),
-          Gaps.w12,
-          Expanded(
-            child: KpiCard(
-              label: l10n.pnlKpiNet,
-              value: formatPeso(report.totalNet),
-              icon: Icons.account_balance_wallet_outlined,
-              valueColor: report.totalNet < 0 ? colors.danger : null,
-            ),
+          Gaps.h12,
+          Row(
+            children: [
+              Expanded(
+                child: KpiCard(
+                  label: l10n.pnlKpiRevenue,
+                  value: formatPeso(report.totalRevenue),
+                ),
+              ),
+              Gaps.w12,
+              Expanded(
+                child: KpiCard(
+                  label: l10n.pnlKpiExpenses,
+                  value: formatPeso(report.totalExpenses),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -360,33 +367,36 @@ class _MonthlyTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
+      padding: Insets.screenH,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.sm),
         child: Column(
-          children: [
-            for (final m in months)
-              ListTile(
-                title: Text(_monthLabel(l10n, m.month)),
-                subtitle: Text(
-                  l10n.pnlMonthRevenueExpenses(
-                      formatPeso(m.revenue), formatPeso(m.expenses)),
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall!
-                      .copyWith(color: colors.textSecondary),
-                ),
-                trailing: Text(
-                  formatPeso(m.net),
-                  style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                        color: m.net < 0 ? colors.danger : colors.success,
-                      ),
-                ),
-              ),
-          ],
+          children: [for (final m in months) _MonthRow(month: m)],
         ),
+      ),
+    );
+  }
+}
+
+class _MonthRow extends StatelessWidget {
+  const _MonthRow({required this.month});
+
+  final PnlMonth month;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return ListRow(
+      title: _MonthlyTable._monthLabel(l10n, month.month),
+      subtitle: l10n.pnlMonthRevenueExpenses(
+        formatPeso(month.revenue),
+        formatPeso(month.expenses),
+      ),
+      // A loss reads in the danger tone; the minus sign already says it.
+      trailing: AmountText(
+        formatPeso(month.net),
+        color: month.net < 0 ? context.colors.danger : null,
       ),
     );
   }
@@ -400,24 +410,25 @@ class _HouseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return ExpansionTile(
-      title: Text(
-        house.houseName,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      subtitle: Text(l10n.pnlHouseNet(formatPeso(house.totalNet))),
-      children: [
-        for (final m in house.months)
-          ListTile(
-            contentPadding: const EdgeInsets.only(left: 32, right: 16),
-            title: Text(_MonthlyTable._monthLabel(l10n, m.month)),
-            subtitle: Text(
-              l10n.pnlMonthRevenueExpenses(
-                  formatPeso(m.revenue), formatPeso(m.expenses)),
-            ),
-            trailing: Text(formatPeso(m.net)),
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, Insets.md),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+        child: ExpansionTile(
+          // No divider lines when open.
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: Insets.cardPad),
+          title: Text(house.houseName, style: text.titleMedium),
+          subtitle: Text(
+            l10n.pnlHouseNet(formatPeso(house.totalNet)),
+            style: text.bodySmall,
           ),
-      ],
+          children: [for (final m in house.months) _MonthRow(month: m)],
+        ),
+      ),
     );
   }
 }

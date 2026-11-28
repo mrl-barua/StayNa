@@ -4047,7 +4047,7 @@ abstract class AppLocalizations {
   /// No description provided for @subscriptionCurrentPlanLabel.
   ///
   /// In en, this message translates to:
-  /// **'CURRENT PLAN'**
+  /// **'Current plan'**
   String get subscriptionCurrentPlanLabel;
 
   /// No description provided for @subscriptionTopTierBadge.
@@ -5741,6 +5741,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This photo could not be loaded.'**
   String get imageUnavailable;
+
+  /// No description provided for @catalogIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Tenants can order what is switched on.'**
+  String get catalogIntro;
+
+  /// No description provided for @catalogSwipeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe a row right to edit it, left to archive it.'**
+  String get catalogSwipeHint;
+
+  /// No description provided for @catalogItemNotFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Item not found'**
+  String get catalogItemNotFoundTitle;
+
+  /// No description provided for @catalogItemNotFoundMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been archived. Open it from the catalog.'**
+  String get catalogItemNotFoundMessage;
+
+  /// No description provided for @houseRulesSwipeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe a rule right to edit it, left to delete it.'**
+  String get houseRulesSwipeHint;
+
+  /// No description provided for @billTemplatesNotFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recurring charge not found'**
+  String get billTemplatesNotFoundTitle;
+
+  /// No description provided for @billTemplatesNotFoundMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open it from the recurring charges list.'**
+  String get billTemplatesNotFoundMessage;
+
+  /// No description provided for @expensesNotFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense not found'**
+  String get expensesNotFoundTitle;
+
+  /// No description provided for @expensesNotFoundMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted. Open it from the expenses list.'**
+  String get expensesNotFoundMessage;
+
+  /// No description provided for @orderTotalWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get orderTotalWord;
+
+  /// No description provided for @dashboardCollectedThisMonthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Collected this month'**
+  String get dashboardCollectedThisMonthLabel;
+
+  /// No description provided for @dashboardPaymentsToReviewCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments to review: {count}'**
+  String dashboardPaymentsToReviewCount(String count);
+
+  /// No description provided for @dashboardReviewAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get dashboardReviewAction;
+
+  /// No description provided for @dashboardOccupiedOfCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'{occupied} of {capacity}'**
+  String dashboardOccupiedOfCapacity(String occupied, String capacity);
+
+  /// No description provided for @arrearsTotalOverdueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Total overdue'**
+  String get arrearsTotalOverdueLabel;
+
+  /// No description provided for @arrearsBucketDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{range} days'**
+  String arrearsBucketDays(String range);
+
+  /// No description provided for @billsTicketLeftToPay.
+  ///
+  /// In en, this message translates to:
+  /// **'Left to pay'**
+  String get billsTicketLeftToPay;
+
+  /// No description provided for @billsTicketPaidCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} paid'**
+  String billsTicketPaidCaption(String amount);
+
+  /// No description provided for @billsTicketOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount}'**
+  String billsTicketOfTotal(String amount);
+
+  /// No description provided for @billsTicketDueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get billsTicketDueLabel;
+
+  /// No description provided for @billsTicketBilledLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Billed'**
+  String get billsTicketBilledLabel;
+
+  /// No description provided for @billsTicketPaymentsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments: {count}'**
+  String billsTicketPaymentsCount(String count);
+
+  /// No description provided for @tenancyRentHeroNote.
+  ///
+  /// In en, this message translates to:
+  /// **'monthly, due {dueDay} · moved in {date}'**
+  String tenancyRentHeroNote(String dueDay, String date);
+
+  /// No description provided for @tenancyStatementButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Statement'**
+  String get tenancyStatementButton;
+
+  /// No description provided for @roomsHeroNote.
+  ///
+  /// In en, this message translates to:
+  /// **'monthly · {occupancy}'**
+  String roomsHeroNote(String occupancy);
+
+  /// No description provided for @profileReplayTour.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay app tour'**
+  String get profileReplayTour;
+
+  /// No description provided for @profileReplayTourSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the guided tips again on each screen'**
+  String get profileReplayTourSubtitle;
+
+  /// No description provided for @profileTourReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Tour reset. It will show again as you revisit each screen.'**
+  String get profileTourReset;
+
+  /// No description provided for @appearanceBrightness.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get appearanceBrightness;
+
+  /// No description provided for @appearanceLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// No description provided for @appearanceSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get appearanceSystem;
+
+  /// No description provided for @appearanceDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// No description provided for @appearanceTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get appearanceTheme;
+
+  /// No description provided for @appearanceAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent colour'**
+  String get appearanceAccent;
+
+  /// No description provided for @appearanceAccentSwatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent colour {number}'**
+  String appearanceAccentSwatch(String number);
+
+  /// No description provided for @appearanceUseThemeAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the theme\'s accent'**
+  String get appearanceUseThemeAccent;
+
+  /// No description provided for @appearanceTenantsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your theme applies to your tenants too.'**
+  String get appearanceTenantsNote;
+
+  /// No description provided for @appearanceSetByLandlord.
+  ///
+  /// In en, this message translates to:
+  /// **'Set by your landlord'**
+  String get appearanceSetByLandlord;
+
+  /// No description provided for @statementsBalanceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance {amount}'**
+  String statementsBalanceLabel(String amount);
+
+  /// No description provided for @paymentsReviewHeroLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{tenant} paid'**
+  String paymentsReviewHeroLabel(String tenant);
+
+  /// No description provided for @paymentsReviewHeroNote.
+  ///
+  /// In en, this message translates to:
+  /// **'toward {bill} of {amount}'**
+  String paymentsReviewHeroNote(String bill, String amount);
+
+  /// No description provided for @notificationsUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get notificationsUnread;
 }
 
 class _AppLocalizationsDelegate

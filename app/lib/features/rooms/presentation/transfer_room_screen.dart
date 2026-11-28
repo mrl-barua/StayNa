@@ -4,12 +4,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../bills/application/bills_providers.dart';
@@ -17,6 +22,7 @@ import '../../dashboard/application/dashboard_providers.dart';
 import '../application/rooms_providers.dart';
 import '../data/rooms_repository.dart';
 import '../domain/models.dart';
+import 'widgets/date_pill_row.dart';
 
 /// Owner moves a tenant to another room (IMPROVEMENTS §7). Picks the target
 /// room (full rooms disabled), the effective date and an optional new rent;
@@ -99,9 +105,9 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.commonCancel),
           ),
-          FilledButton(
+          AppButton(
+            label: l10n.transferAction,
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.transferAction),
           ),
         ],
       ),
@@ -160,8 +166,22 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
     final detail = ref.watch(tenancyDetailProvider(widget.tenancyId));
     final overview = ref.watch(roomsOverviewProvider);
     final l10n = context.l10n;
+    final loaded = detail.valueOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.transferRoomTitle)),
+      appBar: AppTopBar(title: l10n.transferRoomTitle, close: true),
+      bottomNavigationBar: loaded == null || !overview.hasValue
+          ? null
+          : BottomActions(
+              children: [
+                AppButton(
+                  label: l10n.transferRoomTitle,
+                  large: true,
+                  busy: _saving,
+                  onPressed:
+                      _selectedRoomId == null ? null : () => _submit(loaded),
+                ),
+              ],
+            ),
       body: detail.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -204,88 +224,67 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
       for (final entry in houses)
         if (!entry.house.isArchived && entry.rooms.isNotEmpty) entry,
     ];
+    final muted =
+        theme.textTheme.bodySmall!.copyWith(color: colors.textSecondary);
     return SafeArea(
+      bottom: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(
+          Insets.lg,
+          Insets.sm,
+          Insets.lg,
+          navBarInset(context),
+        ),
         child: Form(
           key: _formKey,
           autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                l10n.transferCurrentlyInLabel(
-                  detail.tenancy.tenantName,
-                  detail.roomName,
-                  detail.houseName,
-                  formatPeso(detail.tenancy.monthlyRent),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.xs),
+                child: Text(
+                  l10n.transferCurrentlyInLabel(
+                    detail.tenancy.tenantName,
+                    detail.roomName,
+                    detail.houseName,
+                    formatPeso(detail.tenancy.monthlyRent),
+                  ),
+                  style: theme.textTheme.bodyLarge,
                 ),
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: colors.textSecondary),
               ),
-              const SizedBox(height: 16),
-              Text(l10n.transferNewRoomLabel, style: theme.textTheme.labelMedium),
+              Gaps.h16,
+              Padding(
+                padding: const EdgeInsets.only(left: Insets.xs),
+                child: Text(
+                  l10n.transferNewRoomLabel,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
               for (final entry in activeHouses) ...[
-                const SizedBox(height: 8),
-                Text(
-                  entry.house.name,
-                  style: theme.textTheme.bodySmall!
-                      .copyWith(color: colors.textSecondary),
+                Gaps.h8,
+                Padding(
+                  padding: const EdgeInsets.only(left: Insets.xs),
+                  child: Text(entry.house.name, style: muted),
                 ),
-                for (final room in entry.rooms)
-                  ListTile(
-                    // The current room and full rooms can't be targets.
-                    enabled:
-                        room.id != detail.tenancy.roomId && !room.isFull,
-                    selected: _selectedRoomId == room.id,
-                    onTap: () => setState(() {
-                      _selectedRoomId = room.id;
-                      _selectedRoom = room;
-                    }),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text(
-                      l10n.transferRoomNameRate(
-                        room.name,
-                        formatPeso(room.monthlyRate),
-                      ),
-                    ),
-                    subtitle: Text(
-                      room.id == detail.tenancy.roomId
-                          ? l10n.transferCurrentRoomLabel
-                          : room.isFull
-                              ? l10n.transferRoomFullLabel(
-                                  room.occupied,
-                                  room.capacity,
-                                )
-                              : l10n.roomsOccupiedOfTotal(
-                                  room.occupied,
-                                  room.capacity,
-                                ),
-                    ),
-                    trailing: _selectedRoomId == room.id
-                        ? Icon(Icons.check_circle, color: colors.accent)
-                        : Icon(Icons.radio_button_unchecked,
-                            color: colors.divider),
+                Gaps.h8,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+                  child: Column(
+                    children: [
+                      for (final room in entry.rooms)
+                        _roomRow(context, detail, room),
+                    ],
                   ),
+                ),
               ],
-              const SizedBox(height: 16),
-              Text(l10n.transferEffectiveDateLabel, style: theme.textTheme.labelMedium),
-              const SizedBox(height: 8),
-              InkWell(
+              Gaps.h16,
+              DatePillRow(
+                label: l10n.transferEffectiveDateLabel,
+                value: formatDate(_effectiveDate),
                 onTap: _pickEffectiveDate,
-                borderRadius: BorderRadius.circular(8),
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    suffixIcon: Icon(Icons.event_outlined),
-                  ),
-                  child: Text(
-                    formatDate(_effectiveDate),
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                ),
               ),
-              const SizedBox(height: 16),
+              Gaps.h16,
               LabeledTextField(
                 label: l10n.transferNewRentLabel,
                 controller: _rent,
@@ -303,34 +302,57 @@ class _TransferRoomScreenState extends ConsumerState<TransferRoomScreen> {
                   return null;
                 },
               ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.transferProratedNote,
-                style: theme.textTheme.bodySmall!
-                    .copyWith(color: colors.textSecondary),
+              Gaps.h8,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.xs),
+                child: Text(l10n.transferProratedNote, style: muted),
               ),
               if (_error != null) ...[
-                const SizedBox(height: 16),
+                Gaps.h16,
                 ErrorBanner(message: _error!),
               ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed:
-                    _saving || _selectedRoomId == null
-                        ? null
-                        : () => _submit(detail),
-                child: _saving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : Text(l10n.transferRoomTitle),
-              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// One selectable target room. The current room and full rooms can't be
+  /// targets: they are muted and do not respond.
+  Widget _roomRow(BuildContext context, TenancyDetail detail, RoomSummary room) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final isCurrent = room.id == detail.tenancy.roomId;
+    final enabled = !isCurrent && !room.isFull;
+    final selected = _selectedRoomId == room.id;
+    return Semantics(
+      selected: selected,
+      enabled: enabled,
+      child: ListRow(
+        onTap: enabled
+            ? () => setState(() {
+                  _selectedRoomId = room.id;
+                  _selectedRoom = room;
+                })
+            : null,
+        title: l10n.transferRoomNameRate(
+          room.name,
+          formatPeso(room.monthlyRate),
+        ),
+        subtitle: isCurrent
+            ? l10n.transferCurrentRoomLabel
+            : room.isFull
+                ? l10n.transferRoomFullLabel(room.occupied, room.capacity)
+                : l10n.roomsOccupiedOfTotal(room.occupied, room.capacity),
+        // Rooms that can't be picked show no radio at all.
+        trailing: enabled
+            ? Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: IconSizes.lg,
+                color: selected ? colors.accent : colors.textSecondary,
+              )
+            : null,
       ),
     );
   }

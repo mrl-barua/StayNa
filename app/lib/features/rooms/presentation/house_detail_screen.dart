@@ -5,13 +5,19 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../application/rooms_providers.dart';
-import '../domain/models.dart';
 import 'widgets/house_actions.dart';
+import 'widgets/menu_circle.dart';
 
 class HouseDetailScreen extends ConsumerWidget {
   const HouseDetailScreen({required this.houseId, super.key});
@@ -25,11 +31,11 @@ class HouseDetailScreen extends ConsumerWidget {
 
     return overview.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
+        appBar: AppTopBar(title: l10n.houseDefaultTitle),
         body: const SkeletonList(rows: 3),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
+        appBar: AppTopBar(title: l10n.houseDefaultTitle),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(roomsOverviewProvider),
@@ -39,45 +45,36 @@ class HouseDetailScreen extends ConsumerWidget {
         final group = groups.where((g) => g.house.id == houseId).firstOrNull;
         if (group == null) {
           return Scaffold(
-            appBar: AppBar(title: Text(l10n.houseDefaultTitle)),
-            body: Center(child: Text(l10n.houseNotFound)),
+            appBar: AppTopBar(title: l10n.houseDefaultTitle),
+            body: Center(child: SectionHint(l10n.houseNotFound)),
           );
         }
         final house = group.house;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(house.name),
+          appBar: AppTopBar(
+            title: house.name,
             // Editing/archiving an archived house makes no sense (the server
             // 409s a second archive anyway), so both actions disappear.
             actions: [
               if (!house.isArchived) ...[
-                IconButton(
+                CircleButton(
+                  icon: Icons.edit_outlined,
                   tooltip: l10n.houseEditTooltip,
-                  icon: const Icon(Icons.edit_outlined),
                   onPressed: () => context.push(
                     '/o/rooms/house/${house.id}/edit',
                     extra: house,
                   ),
                 ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'archive') {
-                      confirmArchiveHouse(
-                        context,
-                        ref,
-                        house.id,
-                        onArchived: () {
-                          if (context.mounted) context.pop();
-                        },
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'archive',
-                      child: Text(l10n.houseArchiveMenuItem),
-                    ),
-                  ],
+                MenuCircle(
+                  items: {'archive': l10n.houseArchiveMenuItem},
+                  onSelected: (_) => confirmArchiveHouse(
+                    context,
+                    ref,
+                    house.id,
+                    onArchived: () {
+                      if (context.mounted) context.pop();
+                    },
+                  ),
                 ),
               ],
             ],
@@ -85,20 +82,68 @@ class HouseDetailScreen extends ConsumerWidget {
           body: RefreshIndicator(
             onRefresh: () => ref.refresh(roomsOverviewProvider.future),
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(bottom: navBarInset(context)),
               children: [
-                _DetailsSection(house: house),
+                SectionHeader(
+                  title: l10n.houseDetailsSectionTitle,
+                  trailing: house.isArchived
+                      ? StatusBadge(
+                          label: l10n.roomsArchivedBadge,
+                          color: context.colors.neutral,
+                        )
+                      : null,
+                ),
+                // The values edited via the header action, visible here.
+                _Group(
+                  children: [
+                    DetailRow(label: l10n.fieldNameLabel, value: house.name),
+                    DetailRow(
+                      label: l10n.houseAddressLabel,
+                      value: house.address,
+                    ),
+                  ],
+                ),
                 // Reachable on archived houses too — the rules screen itself
                 // goes read-only there.
-                _PoliciesSection(houseId: house.id),
+                SectionHeader(title: l10n.housePoliciesSectionTitle),
+                _Group(
+                  children: [
+                    ListRow(
+                      title: l10n.houseRulesTitle,
+                      subtitle: l10n.houseRulesOwnerSubtitle,
+                      chevron: true,
+                      onTap: () =>
+                          context.push('/o/rooms/house/$houseId/rules'),
+                    ),
+                  ],
+                ),
                 // Reachable on archived houses too — the templates screen
                 // itself goes read-only there (IMPROVEMENTS §7).
-                _BillingSection(houseId: house.id),
+                SectionHeader(title: l10n.houseBillingSectionTitle),
+                _Group(
+                  children: [
+                    ListRow(
+                      title: l10n.houseRecurringChargesTitle,
+                      subtitle: l10n.houseRecurringChargesSubtitle,
+                      chevron: true,
+                      onTap: () => context
+                          .push('/o/rooms/house/$houseId/bill-templates'),
+                    ),
+                    ListRow(
+                      title: l10n.houseExpensesTitle,
+                      subtitle: l10n.houseExpensesSubtitle,
+                      chevron: true,
+                      onTap: () =>
+                          context.push('/o/rooms/house/$houseId/expenses'),
+                    ),
+                  ],
+                ),
                 if (!house.isArchived)
                   _OrderingSection(
                     houseId: house.id,
                     enabled: house.orderingEnabled,
                   ),
-                const SizedBox(height: 32),
               ],
             ),
           ),
@@ -108,161 +153,20 @@ class HouseDetailScreen extends ConsumerWidget {
   }
 }
 
-/// Name/address card mirroring the tenant-detail info card, so the values
-/// being edited via the app-bar action are visible on the screen itself.
-class _DetailsSection extends StatelessWidget {
-  const _DetailsSection({required this.house});
+/// One card of rows at the screen margin.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
 
-  final House house;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(
-          title: l10n.houseDetailsSectionTitle,
-          trailing: house.isArchived
-              ? StatusBadge(
-                  label: l10n.roomsArchivedBadge,
-                  color: context.colors.textSecondary,
-                )
-              : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            child: Column(
-              children: [
-                _InfoTile(label: l10n.fieldNameLabel, value: house.name),
-                _InfoTile(
-                  label: l10n.houseAddressLabel,
-                  value: house.address,
-                  last: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoTile extends StatelessWidget {
-  const _InfoTile({
-    required this.label,
-    required this.value,
-    this.last = false,
-  });
-
-  final String label;
-  final String value;
-  final bool last;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 120,
-                child: Text(
-                  label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  value,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (!last) Divider(height: 0.5, indent: 16, color: colors.divider),
-      ],
-    );
-  }
-}
-
-/// Entry to the house-rules management screen (IMPROVEMENTS §7).
-class _PoliciesSection extends StatelessWidget {
-  const _PoliciesSection({required this.houseId});
-
-  final String houseId;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title: l10n.housePoliciesSectionTitle),
-        ListTile(
-          leading: const Icon(Icons.gavel_outlined),
-          title: Text(l10n.houseRulesTitle),
-          subtitle: Text(
-            l10n.houseRulesOwnerSubtitle,
-            style: TextStyle(color: colors.textSecondary),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/o/rooms/house/$houseId/rules'),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
-    );
-  }
-}
-
-/// Entry to the recurring-charges (bill templates) management screen
-/// (IMPROVEMENTS §7).
-class _BillingSection extends StatelessWidget {
-  const _BillingSection({required this.houseId});
-
-  final String houseId;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title: l10n.houseBillingSectionTitle),
-        ListTile(
-          leading: const Icon(Icons.receipt_long_outlined),
-          title: Text(l10n.houseRecurringChargesTitle),
-          subtitle: Text(
-            l10n.houseRecurringChargesSubtitle,
-            style: TextStyle(color: colors.textSecondary),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/o/rooms/house/$houseId/bill-templates'),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-        ListTile(
-          leading: const Icon(Icons.receipt_outlined),
-          title: Text(l10n.houseExpensesTitle),
-          subtitle: Text(
-            l10n.houseExpensesSubtitle,
-            style: TextStyle(color: colors.textSecondary),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/o/rooms/house/$houseId/expenses'),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+    return Padding(
+      padding: Insets.screenH,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+        child: Column(children: children),
+      ),
     );
   }
 }
@@ -304,42 +208,42 @@ class _OrderingSectionState extends ConsumerState<_OrderingSection> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(title: l10n.houseOrderingSectionTitle),
-        SwitchListTile(
-          value: widget.enabled,
-          onChanged: _busy ? null : _toggle,
-          title: Text(l10n.houseEnableOrderingTitle),
-          subtitle: Text(
-            widget.enabled
-                ? l10n.houseOrderingEnabledSubtitle
-                : l10n.houseOrderingDisabledSubtitle,
-            style: TextStyle(color: colors.textSecondary),
-          ),
+        _Group(
+          children: [
+            MergeSemantics(
+              child: ListRow(
+                title: l10n.houseEnableOrderingTitle,
+                subtitle: widget.enabled
+                    ? l10n.houseOrderingEnabledSubtitle
+                    : l10n.houseOrderingDisabledSubtitle,
+                onTap: _busy ? null : () => _toggle(!widget.enabled),
+                trailing: Switch(
+                  value: widget.enabled,
+                  onChanged: _busy ? null : _toggle,
+                ),
+              ),
+            ),
+            if (widget.enabled) ...[
+              ListRow(
+                title: l10n.houseCatalogTitle,
+                chevron: true,
+                onTap: () =>
+                    context.push('/o/rooms/house/${widget.houseId}/catalog'),
+              ),
+              ListRow(
+                title: l10n.houseOrdersTitle,
+                chevron: true,
+                onTap: () =>
+                    context.push('/o/rooms/house/${widget.houseId}/orders'),
+              ),
+            ],
+          ],
         ),
-        if (widget.enabled) ...[
-          ListTile(
-            leading: const Icon(Icons.menu_book_outlined),
-            title: Text(l10n.houseCatalogTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () =>
-                context.push('/o/rooms/house/${widget.houseId}/catalog'),
-          ),
-          Divider(height: 0.5, indent: 72, color: colors.divider),
-          // Orders route is registered in Task 6 (OwnerOrdersScreen).
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text(l10n.houseOrdersTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () =>
-                context.push('/o/rooms/house/${widget.houseId}/orders'),
-          ),
-          Divider(height: 0.5, indent: 72, color: colors.divider),
-        ],
       ],
     );
   }

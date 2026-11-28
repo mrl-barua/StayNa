@@ -3,10 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../application/visitor_passes_providers.dart';
@@ -66,29 +71,27 @@ class _OwnerVisitorPassesScreenState
     final decidedCount = loaded?.where((p) => !p.isPending).length;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.visitorPassesTitle)),
+      appBar: AppTopBar(title: l10n.visitorPassesTitle),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SegmentedButton<_Filter>(
-              segments: [
-                ButtonSegment(
-                  value: _Filter.pending,
-                  label: Text(pendingCount == null
-                      ? l10n.visitorPassFilterPending
-                      : l10n.visitorPassFilterPendingCount(pendingCount)),
-                ),
-                ButtonSegment(
-                  value: _Filter.decided,
-                  label: Text(decidedCount == null
-                      ? l10n.visitorPassFilterDecided
-                      : l10n.visitorPassFilterDecidedCount(decidedCount)),
-                ),
-              ],
-              selected: {_filter},
-              onSelectionChanged: (selection) =>
-                  setState(() => _filter = selection.first),
+            padding: const EdgeInsets.fromLTRB(
+              Insets.lg,
+              Insets.sm,
+              Insets.lg,
+              Insets.xs,
+            ),
+            child: SegmentedControl<_Filter>(
+              segments: {
+                _Filter.pending: pendingCount == null
+                    ? l10n.visitorPassFilterPending
+                    : l10n.visitorPassFilterPendingCount(pendingCount),
+                _Filter.decided: decidedCount == null
+                    ? l10n.visitorPassFilterDecided
+                    : l10n.visitorPassFilterDecidedCount(decidedCount),
+              },
+              selected: _filter,
+              onChanged: (filter) => setState(() => _filter = filter),
             ),
           ),
           Expanded(
@@ -125,8 +128,18 @@ class _OwnerVisitorPassesScreenState
                       ref.refresh(ownerVisitorPassesProvider.future),
                   child: ListView(
                     controller: _controller,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      Insets.lg,
+                      Insets.md,
+                      Insets.lg,
+                      navBarInset(context),
+                    ),
                     children: [
-                      for (final pass in rows) _OwnerPassCard(pass: pass),
+                      for (final pass in rows) ...[
+                        _OwnerPassCard(pass: pass),
+                        Gaps.h12,
+                      ],
                       LoadMoreFooter(
                         noun: l10n.visitorPassNounPlural,
                         hasMore: state.hasMore,
@@ -236,92 +249,80 @@ class _OwnerPassCardState extends ConsumerState<_OwnerPassCard> {
     final theme = Theme.of(context);
     final colors = context.colors;
     final l10n = context.l10n;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final tenant = pass.tenantName;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  visitorPassStatusBadge(context, pass.status),
-                  Text(formatRelativeDate(context.l10n, pass.createdAt),
-                      style: theme.textTheme.bodySmall),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(pass.visitorName, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text(
-                l10n.visitorPassVisitSummary(
-                  formatDate(pass.visitDate),
-                  l10n.visitorPassDurationDays(pass.durationDays),
-                ),
-                style: theme.textTheme.bodyMedium!
-                    .copyWith(color: colors.textSecondary),
-              ),
-              if (pass.tenantName != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    '${l10n.visitorPassRequestedBy(pass.tenantName!)} · '
-                    '${pass.roomName ?? ''}, ${pass.houseName ?? ''}',
-                    style: theme.textTheme.bodySmall!
-                        .copyWith(color: colors.textSecondary),
-                  ),
-                ),
-              if (pass.note != null && pass.note!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(pass.note!, style: theme.textTheme.bodyMedium),
-                ),
-              if (pass.status == VisitorPassStatus.denied &&
-                  pass.decisionNote != null &&
-                  pass.decisionNote!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.visitorPassDeniedNotePrefix(pass.decisionNote!),
-                    style: theme.textTheme.bodyMedium!
-                        .copyWith(color: colors.danger),
-                  ),
-                ),
-              if (pass.isPending) ...[
-                const SizedBox(height: 12),
-                if (_busy)
-                  const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _openDenySheet,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: colors.danger,
-                          ),
-                          child: Text(l10n.visitorPassDenyEllipsisButton),
-                        ),
+              if (tenant != null) ...[AppAvatar(name: tenant), Gaps.w12],
+              Expanded(
+                child: tenant == null
+                    ? const SizedBox.shrink()
+                    : Text(
+                        '${l10n.visitorPassRequestedBy(tenant)} · '
+                        '${pass.roomName ?? ''}, ${pass.houseName ?? ''}',
+                        style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _approve,
-                          child: Text(l10n.visitorPassApproveButton),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+              ),
+              Gaps.w12,
+              visitorPassStatusBadge(context, pass.status),
             ],
           ),
-        ),
-        Divider(height: 0.5, indent: 16, color: colors.divider),
-      ],
+          Gaps.h12,
+          Text(pass.visitorName, style: theme.textTheme.titleLarge),
+          Gaps.h4,
+          Text(
+            l10n.visitorPassVisitSummary(
+              formatDate(pass.visitDate),
+              l10n.visitorPassDurationDays(pass.durationDays),
+            ),
+            style: theme.textTheme.bodyLarge,
+          ),
+          if (pass.note != null && pass.note!.isNotEmpty) ...[
+            Gaps.h4,
+            Text(pass.note!, style: theme.textTheme.bodyMedium),
+          ],
+          if (pass.status == VisitorPassStatus.denied &&
+              pass.decisionNote != null &&
+              pass.decisionNote!.isNotEmpty) ...[
+            Gaps.h4,
+            Text(
+              l10n.visitorPassDeniedNotePrefix(pass.decisionNote!),
+              style:
+                  theme.textTheme.bodyMedium!.copyWith(color: colors.danger),
+            ),
+          ],
+          Gaps.h8,
+          Text(
+            formatRelativeDate(l10n, pass.createdAt),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (pass.isPending) ...[
+            Gaps.h16,
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    kind: AppButtonKind.danger,
+                    label: l10n.visitorPassDenyEllipsisButton,
+                    onPressed: _busy ? null : _openDenySheet,
+                  ),
+                ),
+                Gaps.w12,
+                Expanded(
+                  child: AppButton(
+                    label: l10n.visitorPassApproveButton,
+                    busy: _busy,
+                    onPressed: _approve,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -351,10 +352,10 @@ class _DenyNoteSheetState extends State<_DenyNoteSheet> {
     final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        left: Insets.lg,
+        right: Insets.lg,
+        top: Insets.lg,
+        bottom: MediaQuery.of(context).viewInsets.bottom + Insets.lg,
       ),
       child: SafeArea(
         child: Column(
@@ -369,13 +370,11 @@ class _DenyNoteSheetState extends State<_DenyNoteSheet> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _confirm(),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
+            Gaps.h16,
+            AppButton(
+              kind: AppButtonKind.dangerConfirm,
+              label: l10n.visitorPassDenyButton,
               onPressed: _confirm,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.danger,
-              ),
-              child: Text(l10n.visitorPassDenyButton),
             ),
           ],
         ),

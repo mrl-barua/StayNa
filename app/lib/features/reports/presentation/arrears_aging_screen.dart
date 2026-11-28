@@ -4,10 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../application/reports_providers.dart';
 import '../data/reports_repository.dart';
@@ -24,13 +30,16 @@ class ArrearsAgingScreen extends ConsumerWidget {
     final report = ref.watch(arrearsReportProvider);
     final canExport = report.valueOrNull?.isEmpty == false;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.reportsArrearsAgingTitle),
+      appBar: AppTopBar(
+        title: l10n.reportsArrearsAgingTitle,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.ios_share),
-            tooltip: l10n.reportsExportTooltip,
-            onPressed: canExport ? () => _showExportSheet(context, ref) : null,
+          Center(
+            child: AppButton(
+              kind: AppButtonKind.plain,
+              label: l10n.reportsExportTooltip,
+              onPressed:
+                  canExport ? () => _showExportSheet(context, ref) : null,
+            ),
           ),
         ],
       ),
@@ -51,8 +60,13 @@ class ArrearsAgingScreen extends ConsumerWidget {
             : RefreshIndicator(
                 onRefresh: () => ref.refresh(arrearsReportProvider.future),
                 child: ListView(
+                  padding: EdgeInsets.only(
+                    top: Insets.sm,
+                    bottom: navBarInset(context),
+                  ),
                   children: [
                     _TotalsHeader(byBucket: r.byBucket, total: r.total),
+                    SectionHeader(title: l10n.reportsSectionByHouse),
                     for (final h in r.houses) _HouseTile(house: h),
                   ],
                 ),
@@ -69,25 +83,22 @@ class ArrearsAgingScreen extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.picture_as_pdf_outlined),
-              title: Text(l10n.reportsExportAsPdf),
+            ListRow(
+              title: l10n.reportsExportAsPdf,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.pdf);
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.table_chart_outlined),
-              title: Text(l10n.reportsExportAsCsv),
+            ListRow(
+              title: l10n.reportsExportAsCsv,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.csv);
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.grid_on_outlined),
-              title: Text(l10n.reportsExportAsXlsx),
+            ListRow(
+              title: l10n.reportsExportAsXlsx,
               onTap: () {
                 Navigator.pop(sheetContext);
                 _export(context, ref, _ExportFormat.xlsx);
@@ -134,6 +145,7 @@ class ArrearsAgingScreen extends ConsumerWidget {
 
 enum _ExportFormat { pdf, csv, xlsx }
 
+/// The butter total (money still owed) over a 2×2 grid of age buckets.
 class _TotalsHeader extends StatelessWidget {
   const _TotalsHeader({required this.byBucket, required this.total});
   final BucketTotals byBucket;
@@ -142,8 +154,6 @@ class _TotalsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = context.colors;
     final vals = _row(byBucket);
     final bucketLabels = [
       l10n.arrearsBucket0to30,
@@ -151,36 +161,28 @@ class _TotalsHeader extends StatelessWidget {
       l10n.arrearsBucket61to90,
       l10n.arrearsBucket90plus,
     ];
+    Widget tile(int i) => Expanded(
+          child: HeroCard(
+            tone: HeroTone.surface,
+            compact: true,
+            label: l10n.arrearsBucketDays(bucketLabels[i]),
+            amount: formatPeso(vals[i]),
+          ),
+        );
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: Insets.screenH,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l10n.arrearsTotalOverdue(formatPeso(total)),
-            style: theme.textTheme.titleLarge,
+          HeroCard(
+            tone: HeroTone.butter,
+            label: l10n.arrearsTotalOverdueLabel,
+            amount: formatPeso(total),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < 4; i++)
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(bucketLabels[i], style: theme.textTheme.bodySmall),
-                      Text(
-                        formatPeso(vals[i]),
-                        style: theme.textTheme.labelMedium!.copyWith(
-                          color: i == 3 && vals[i] > 0
-                              ? colors.danger
-                              : colors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          Gaps.h12,
+          Row(children: [tile(0), Gaps.w12, tile(1)]),
+          Gaps.h12,
+          Row(children: [tile(2), Gaps.w12, tile(3)]),
         ],
       ),
     );
@@ -193,13 +195,25 @@ class _HouseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExpansionTile(
-      title: Text(
-        house.houseName,
-        style: Theme.of(context).textTheme.titleMedium,
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, Insets.md),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+        child: ExpansionTile(
+          // No divider lines when open.
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: Insets.cardPad),
+          title: Text(house.houseName, style: text.titleMedium),
+          subtitle: Text(
+            context.l10n.arrearsHouseOverdue(formatPeso(house.total)),
+            style: text.bodySmall,
+          ),
+          children: [for (final t in house.tenants) _TenantTile(tenant: t)],
+        ),
       ),
-      subtitle: Text(context.l10n.arrearsHouseOverdue(formatPeso(house.total))),
-      children: [for (final t in house.tenants) _TenantTile(tenant: t)],
     );
   }
 }
@@ -212,50 +226,40 @@ class _TenantTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
+    final text = Theme.of(context).textTheme;
     return ExpansionTile(
-      tilePadding: const EdgeInsets.only(left: 32, right: 16),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      tilePadding: const EdgeInsets.symmetric(horizontal: Insets.cardPad),
       title: Row(
         children: [
-          Expanded(
-              child: Text(tenant.tenantName ?? l10n.arrearsUnclaimedTenancy)),
-          if (tenant.movedOut)
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: colors.textSecondary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                l10n.arrearsMovedOutBadge,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall!
-                    .copyWith(color: colors.textSecondary),
-              ),
+          Flexible(
+            child: Text(
+              tenant.tenantName ?? l10n.arrearsUnclaimedTenancy,
+              style: text.titleMedium,
             ),
+          ),
+          if (tenant.movedOut) ...[
+            Gaps.w8,
+            StatusBadge(
+              label: l10n.arrearsMovedOutBadge,
+              color: colors.textSecondary,
+            ),
+          ],
         ],
       ),
-      subtitle: Text(l10n.arrearsOwesAmount(formatPeso(tenant.total))),
+      subtitle: Text(
+        l10n.arrearsOwesAmount(formatPeso(tenant.total)),
+        style: text.bodySmall,
+      ),
       children: [
         for (final b in tenant.bills)
-          ListTile(
-            contentPadding:
-                const EdgeInsets.only(left: 48, right: 16),
-            title: Text(l10n.arrearsBillDue(b.type, formatDate(b.dueDate))),
-            subtitle: Text(
-              '${l10n.daysOverdue(b.daysPastDue)}'
-              '${b.bucket == 'b90' ? l10n.arrearsBucket90Suffix : ''}',
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    color: b.bucket == 'b90'
-                        ? colors.danger
-                        : colors.textSecondary,
-                  ),
-            ),
-            trailing: Text(
-              formatPeso(b.remaining),
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
+          ListRow(
+            title: l10n.arrearsBillDue(b.type, formatDate(b.dueDate)),
+            subtitle: '${l10n.daysOverdue(b.daysPastDue)}'
+                '${b.bucket == 'b90' ? l10n.arrearsBucket90Suffix : ''}',
+            trailing: AmountText(formatPeso(b.remaining)),
+            chevron: true,
             onTap: () => context.push('/o/bills/bill/${b.billId}'),
           ),
       ],

@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
@@ -76,7 +80,7 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
     final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.billsAllBillsTitle)),
+      appBar: AppTopBar(title: l10n.billsAllBillsTitle),
       body: Column(
         children: [
           SearchField(
@@ -126,20 +130,33 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                 }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(provider.future),
-                  child: ListView.builder(
+                  child: ListView(
                     controller: _controller,
-                    itemCount: filtered.length + 1,
-                    itemBuilder: (context, i) => i == filtered.length
-                        ? LoadMoreFooter(
-                            noun: context.l10n.nounBills,
-                            hasMore: state.hasMore,
-                            loading: state.loadingMore,
-                            failed: bills.hasError,
-                            onLoadMore: () => ref
-                                .read(provider.notifier)
-                                .loadMore(),
-                          )
-                        : _OwnerBillRow(item: filtered[i]),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(bottom: navBarInset(context)),
+                    children: [
+                      Padding(
+                        padding: Insets.screenH,
+                        child: AppCard(
+                          padding:
+                              const EdgeInsets.symmetric(vertical: Insets.sm),
+                          child: Column(
+                            children: [
+                              for (final item in filtered)
+                                _OwnerBillRow(item: item),
+                            ],
+                          ),
+                        ),
+                      ),
+                      LoadMoreFooter(
+                        noun: l10n.nounBills,
+                        hasMore: state.hasMore,
+                        loading: state.loadingMore,
+                        failed: bills.hasError,
+                        onLoadMore: () =>
+                            ref.read(provider.notifier).loadMore(),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -151,7 +168,7 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
   }
 }
 
-/// Horizontally scrollable status chips (All + the four derived statuses).
+/// Status filter pills (All + the four derived statuses).
 class _StatusFilter extends StatelessWidget {
   const _StatusFilter({required this.selected, required this.onChanged});
 
@@ -160,31 +177,25 @@ class _StatusFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
-        children: [
-          _chip(context, label: context.l10n.billsStatusAll, value: null),
-          for (final status in BillStatus.values) ...[
-            const SizedBox(width: 8),
-            _chip(context,
-                label: billStatusLabel(context, status), value: status),
-          ],
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        Insets.md,
+        Insets.lg,
+        Insets.md,
       ),
-    );
-  }
-
-  Widget _chip(
-    BuildContext context, {
-    required String label,
-    required BillStatus? value,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected == value,
-      onSelected: (_) => onChanged(value),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilterPills<BillStatus?>(
+          options: {
+            null: context.l10n.billsStatusAll,
+            for (final status in BillStatus.values)
+              status: billStatusLabel(context, status),
+          },
+          selected: selected,
+          onChanged: onChanged,
+        ),
+      ),
     );
   }
 }
@@ -196,45 +207,23 @@ class _OwnerBillRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
     final bill = item.bill;
-    return Column(
-      children: [
-        ListTile(
-          onTap: () => context.push('/o/bills/bill/${bill.id}'),
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.background,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.divider, width: 0.5),
-            ),
-            child: Icon(bill.type.icon, color: colors.textSecondary),
-          ),
-          title: Text(
-            '${formatPeso(bill.amount)} · ${item.tenantName}',
-            style: theme.textTheme.titleMedium,
-          ),
-          subtitle: Text(
-            '${bill.description} · ${item.roomName}, ${item.houseName}\n'
-            '${context.l10n.billsDueOnDate(formatDate(bill.dueDate))}',
-            style:
-                theme.textTheme.bodySmall!.copyWith(color: colors.textSecondary),
-          ),
-          isThreeLine: true,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              billStatusBadge(context, bill.status),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, color: colors.textSecondary),
-            ],
-          ),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+    return ListRow(
+      onTap: () => context.push('/o/bills/bill/${bill.id}'),
+      title: item.tenantName,
+      subtitle: context.l10n.billsTypeAndDue(
+        '${bill.description} · ${item.roomName}, ${item.houseName}',
+        formatDate(bill.dueDate),
+      ),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          AmountText(formatPeso(bill.amount)),
+          Gaps.h4,
+          billStatusBadge(context, bill.status),
+        ],
+      ),
     );
   }
 }

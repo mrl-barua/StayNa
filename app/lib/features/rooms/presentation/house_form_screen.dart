@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
@@ -70,13 +72,29 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
     final isEdit = widget.existing != null;
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEdit ? l10n.houseFormEditTitle : l10n.houseFormNewTitle),
+      appBar: AppTopBar(
+        title: isEdit ? l10n.houseFormEditTitle : l10n.houseFormNewTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: isEdit ? l10n.profileSaveChanges : l10n.houseFormCreateButton,
+            large: true,
+            busy: _saving,
+            onPressed: _submit,
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -93,7 +111,7 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
                       ? l10n.validatorNameRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.houseAddressLabel,
                   controller: _address,
@@ -105,25 +123,9 @@ class _HouseFormScreenState extends ConsumerState<HouseFormScreen> {
                       : null,
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          isEdit
-                              ? l10n.profileSaveChanges
-                              : l10n.houseFormCreateButton,
-                        ),
-                ),
               ],
             ),
           ),

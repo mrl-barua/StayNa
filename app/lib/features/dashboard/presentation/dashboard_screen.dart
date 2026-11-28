@@ -6,7 +6,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../l10n/l10n.dart';
@@ -30,8 +34,9 @@ class DashboardScreen extends ConsumerWidget {
     final subscription = ref.watch(subscriptionProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tabDashboard),
+      appBar: AppTopBar(
+        title: l10n.tabDashboard,
+        root: true,
         actions: const [NotificationBell()],
       ),
       body: subscription.when(
@@ -49,7 +54,10 @@ class DashboardScreen extends ConsumerWidget {
             return ref.refresh(subscriptionProvider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 32),
+            padding: EdgeInsets.only(
+              top: Insets.sm,
+              bottom: navBarInset(context),
+            ),
             children: [
               if (data.tier == Tier.pro) ...[
                 const DashboardAnalyticsSection(),
@@ -59,19 +67,33 @@ class DashboardScreen extends ConsumerWidget {
               if (data.overCap || data.tier != Tier.pro)
                 _UpsellCard(subscription: data),
               SectionHeader(title: l10n.dashboardSectionUsage),
-              _UsageHeaderRow(subscription: data),
-              if (data.usage.houses.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 8),
-                  child: Text(l10n.dashboardAddFirstHouseHint),
+              Padding(
+                padding: Insets.screenH,
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _UsageHeaderRow(subscription: data),
+                      if (data.usage.houses.isEmpty) ...[
+                        Gaps.h16,
+                        Text(
+                          l10n.dashboardAddFirstHouseHint,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium!
+                              .copyWith(color: context.colors.textSecondary),
+                        ),
+                      ],
+                      for (final house in data.usage.houses)
+                        _HouseUsageRow(
+                          key: ValueKey(house.id),
+                          house: house,
+                          caps: data.caps,
+                        ),
+                    ],
+                  ),
                 ),
-              for (final house in data.usage.houses)
-                _HouseUsageRow(
-                  key: ValueKey(house.id),
-                  house: house,
-                  caps: data.caps,
-                ),
+              ),
             ],
           ),
         ),
@@ -93,10 +115,8 @@ class _PlanCard extends ConsumerWidget {
     final tier = subscription.tier;
     final cancelled = subscription.cancelAtPeriodEnd;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+      padding: Insets.screenH,
+      child: AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -104,10 +124,8 @@ class _PlanCard extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(l10n.subscriptionCurrentPlanLabel,
-                        style: theme.textTheme.labelSmall!.copyWith(
-                          color: colors.textSecondary,
-                          letterSpacing: 0.8,
-                        )),
+                        style: theme.textTheme.bodyMedium!
+                            .copyWith(color: colors.textSecondary)),
                   ),
                   if (tier != Tier.free)
                     _ManagePlanButton(subscription: subscription),
@@ -151,7 +169,6 @@ class _PlanCard extends ConsumerWidget {
               ],
             ],
           ),
-        ),
       ),
     );
   }
@@ -187,44 +204,50 @@ void _showManagePlanSheet(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (subscription.upgradeOptions.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: Text(l10n.subscriptionRequestUpgradeAction),
+              ListRow(
+                title: l10n.subscriptionRequestUpgradeAction,
+                chevron: true,
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/o/dashboard/upgrade', extra: subscription);
                 },
               ),
             if (subscription.downgradeOptions.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.trending_down),
-                title: Text(l10n.subscriptionDowngradePlanAction),
+              ListRow(
+                title: l10n.subscriptionDowngradePlanAction,
+                chevron: true,
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/o/dashboard/downgrade', extra: subscription);
                 },
               ),
             if (subscription.cancelAtPeriodEnd)
-              ListTile(
-                leading: const Icon(Icons.replay_outlined),
-                title: Text(l10n.subscriptionResumeAction),
+              ListRow(
+                title: l10n.subscriptionResumeAction,
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   await _resumeSubscription(context, ref);
                 },
               )
             else
-              ListTile(
-                leading: Icon(Icons.cancel_outlined,
-                    color: sheetContext.colors.danger),
-                title: Text(
-                  l10n.subscriptionCancelAction,
-                  style: TextStyle(color: sheetContext.colors.danger),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Insets.lg,
+                  Insets.sm,
+                  Insets.lg,
+                  Insets.lg,
                 ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _confirmCancelSubscription(context, ref, subscription);
-                },
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppButton(
+                    kind: AppButtonKind.danger,
+                    label: l10n.subscriptionCancelAction,
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _confirmCancelSubscription(context, ref, subscription);
+                    },
+                  ),
+                ),
               ),
           ],
         ),
@@ -271,12 +294,10 @@ Future<void> _confirmCancelSubscription(
           onPressed: () => Navigator.pop(dialogContext, false),
           child: Text(l10n.subscriptionKeepAction),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: dialogContext.colors.danger,
-          ),
+        AppButton(
+          kind: AppButtonKind.dangerConfirm,
+          label: l10n.subscriptionCancelAction,
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(l10n.subscriptionCancelAction),
         ),
       ],
     ),
@@ -312,42 +333,16 @@ class _UpsellCard extends StatelessWidget {
     final colors = context.colors;
     final overCap = subscription.overCap;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: (overCap ? colors.warning : colors.accent).withValues(
-            alpha: 0.08,
-          ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: (overCap ? colors.warning : colors.accent).withValues(
-              alpha: 0.4,
-            ),
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(Insets.lg, Insets.md, Insets.lg, 0),
+      child: AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  overCap
-                      ? Icons.lock_outline
-                      : Icons.workspace_premium_outlined,
-                  color: overCap ? colors.warning : colors.accent,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    overCap
-                        ? l10n.subscriptionOverPlanLimitTitle
-                        : l10n.subscriptionNeedMoreRoomTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-              ],
+            Text(
+              overCap
+                  ? l10n.subscriptionOverPlanLimitTitle
+                  : l10n.subscriptionNeedMoreRoomTitle,
+              style: theme.textTheme.titleLarge,
             ),
             Gaps.h8,
             Text(
@@ -360,18 +355,18 @@ class _UpsellCard extends StatelessWidget {
             ),
             if (subscription.tier == Tier.free) ...[
               Gaps.h16,
-              FilledButton(
+              AppButton(
+                label: l10n.subscriptionSeePlansPricing,
                 onPressed: () => _openPricing(context),
-                child: Text(l10n.subscriptionSeePlansPricing),
               ),
             ] else if (subscription.upgradeOptions.isNotEmpty) ...[
               Gaps.h16,
-              FilledButton(
+              AppButton(
+                label: l10n.subscriptionRequestUpgradeAction,
                 onPressed: () => context.push(
                   '/o/dashboard/upgrade',
                   extra: subscription,
                 ),
-                child: Text(l10n.subscriptionRequestUpgradeAction),
               ),
             ],
           ],
@@ -410,13 +405,10 @@ class _UsageHeaderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final caps = subscription.caps;
     final cap = caps.houseCap;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: _MeterRow(
-        label: context.l10n.dashboardActiveHousesLabel,
-        used: subscription.usage.activeHouses,
-        cap: cap,
-      ),
+    return _MeterRow(
+      label: context.l10n.dashboardActiveHousesLabel,
+      used: subscription.usage.activeHouses,
+      cap: cap,
     );
   }
 }
@@ -463,7 +455,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
     final hasRooms = house.rooms.isNotEmpty;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.only(top: Insets.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -479,11 +471,11 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
                     Icon(
                       _expanded ? Icons.expand_less : Icons.expand_more,
                       size: IconSizes.md,
-                      color: colors.textSecondary,
+                      color: colors.textPrimary,
                     ),
                   Expanded(
                     child: Text(house.name,
-                        style: Theme.of(context).textTheme.titleSmall),
+                        style: Theme.of(context).textTheme.titleMedium),
                   ),
                   if (house.locked)
                     StatusBadge(
@@ -509,7 +501,7 @@ class _HouseUsageRowState extends ConsumerState<_HouseUsageRow> {
           if (_expanded)
             for (final room in house.rooms)
               Padding(
-                padding: const EdgeInsets.only(left: 20, top: 8),
+                padding: const EdgeInsets.only(left: Insets.cardPad, top: Insets.sm),
                 child: Row(
                   children: [
                     Expanded(
@@ -564,22 +556,18 @@ class _LockToggle extends StatelessWidget {
     // Occupied units can't be locked; an unlocked-but-occupied unit shows why.
     if (!locked && occupied) {
       return Padding(
-        padding: const EdgeInsets.only(left: 8),
+        padding: const EdgeInsets.only(left: Insets.sm),
         child: Text(l10n.dashboardOccupiedLabel,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall!
-                .copyWith(color: colors.textSecondary)),
+            style: Theme.of(context).textTheme.bodySmall),
       );
     }
     final enabled = !busy && !disabled;
     return IconButton(
-      visualDensity: VisualDensity.compact,
       tooltip: locked ? l10n.dashboardUnlockTooltip : l10n.dashboardLockTooltip,
       icon: Icon(
         locked ? Icons.lock_open_outlined : Icons.lock_outline,
-        size: 20,
-        color: enabled ? colors.accent : colors.textSecondary,
+        size: IconSizes.md,
+        color: enabled ? colors.textPrimary : colors.textSecondary,
       ),
       onPressed: enabled ? (locked ? onUnlock : onLock) : null,
     );
@@ -614,23 +602,18 @@ class _MeterRow extends StatelessWidget {
               cap == null
                   ? l10n.dashboardUsedUnlimited(used)
                   : l10n.dashboardUsedOfCap(used, cap!),
-              style: theme.textTheme.bodyMedium!.copyWith(
+              style: theme.textTheme.labelMedium!.copyWith(
                 color: over ? colors.warning : colors.textPrimary,
-                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
         if (cap != null) ...[
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: cap! == 0 ? 1 : (used / cap!).clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: colors.divider,
-              color: over ? colors.warning : colors.accent,
-            ),
+          Gaps.h8,
+          PillProgress(
+            value: cap! == 0 ? 1 : used / cap!,
+            color: over ? colors.warning : colors.textPrimary,
+            semanticLabel: label,
           ),
         ],
       ],

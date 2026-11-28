@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/onboarding/screen_tour.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../l10n/l10n.dart';
 import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../notifications/presentation/widgets/notification_bell.dart';
@@ -81,13 +85,14 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
     final resolvedCount = loaded?.where((t) => t.isResolved).length;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tabTickets),
+      appBar: AppTopBar(
+        title: l10n.tabTickets,
+        root: true,
         actions: [
-          IconButton(
+          CircleButton(
             key: _visitorKey,
+            icon: Icons.badge_outlined,
             tooltip: l10n.ticketsVisitorPassesTooltip,
-            icon: const Icon(Icons.badge_outlined),
             onPressed: () => context.push('/o/tickets/visitor-passes'),
           ),
           const NotificationBell(),
@@ -114,38 +119,32 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
         ],
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.lg,
+                Insets.sm,
+                Insets.lg,
+                Insets.xs,
+              ),
+              child: SegmentedControl<_Filter>(
+                key: _segmentKey,
+                segments: {
+                  _Filter.active: activeCount == null
+                      ? l10n.ticketsFilterActive
+                      : l10n.ticketsFilterActiveCount(activeCount),
+                  _Filter.resolved: resolvedCount == null
+                      ? l10n.ticketsFilterResolved
+                      : l10n.ticketsFilterResolvedCount(resolvedCount),
+                },
+                selected: _filter,
+                onChanged: (filter) => setState(() => _filter = filter),
+              ),
+            ),
             SearchField(
               key: _searchKey,
               controller: _search,
               hint: l10n.ticketsSearchHint,
               onChanged: (value) => setState(() => _query = value),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: SegmentedButton<_Filter>(
-                key: _segmentKey,
-                segments: [
-                  ButtonSegment(
-                    value: _Filter.active,
-                    label: Text(
-                      activeCount == null
-                          ? l10n.ticketsFilterActive
-                          : l10n.ticketsFilterActiveCount(activeCount),
-                    ),
-                  ),
-                  ButtonSegment(
-                    value: _Filter.resolved,
-                    label: Text(
-                      resolvedCount == null
-                          ? l10n.ticketsFilterResolved
-                          : l10n.ticketsFilterResolvedCount(resolvedCount),
-                    ),
-                  ),
-                ],
-                selected: {_filter},
-                onSelectionChanged: (selection) =>
-                    setState(() => _filter = selection.first),
-              ),
             ),
             Expanded(
               // skipError keeps the loaded pages on a failed loadMore (the
@@ -205,14 +204,29 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                     child: ListView(
                       controller: _controller,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        Insets.lg,
+                        Insets.md,
+                        Insets.lg,
+                        navBarInset(context),
+                      ),
                       children: [
-                        for (final ticket in filtered)
-                          TicketRow(
-                            ticket: ticket,
-                            showTenant: true,
-                            onTap: () =>
-                                context.push('/o/tickets/ticket/${ticket.id}'),
+                        AppCard(
+                          padding:
+                              const EdgeInsets.symmetric(vertical: Insets.sm),
+                          child: Column(
+                            children: [
+                              for (final ticket in filtered)
+                                TicketRow(
+                                  ticket: ticket,
+                                  showTenant: true,
+                                  onTap: () => context
+                                      .push('/o/tickets/ticket/${ticket.id}'),
+                                ),
+                            ],
                           ),
+                        ),
                         LoadMoreFooter(
                           noun: context.l10n.nounTickets,
                           hasMore: state.hasMore,

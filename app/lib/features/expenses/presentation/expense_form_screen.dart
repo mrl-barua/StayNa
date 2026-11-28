@@ -6,15 +6,19 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../application/expenses_providers.dart';
 import '../data/expenses_repository.dart';
 import '../domain/models.dart';
 
 /// Create/edit a house expense: amount, category, date incurred, optional note.
-class ExpenseFormScreen extends ConsumerStatefulWidget {
+class ExpenseFormScreen extends ConsumerWidget {
   const ExpenseFormScreen({
     required this.houseId,
     this.existing,
@@ -25,10 +29,57 @@ class ExpenseFormScreen extends ConsumerStatefulWidget {
   final Expense? existing; // null = create
 
   @override
-  ConsumerState<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (existing != null) {
+      return _ExpenseForm(houseId: houseId, existing: existing);
+    }
+    // The edit route opened by URL carries no expense (the router only passes
+    // `extra`), so resolve it from the id — otherwise it would silently turn
+    // into a create form and save a duplicate.
+    final id = GoRouterState.of(context).pathParameters['expenseId'];
+    if (id == null) return _ExpenseForm(houseId: houseId);
+    final l10n = context.l10n;
+    Widget shell(Widget body) => Scaffold(
+          appBar: AppTopBar(title: l10n.expensesEditTitle, close: true),
+          body: body,
+        );
+    // shortcut: looks only in the loaded pages of the house list (there is no
+    // get-by-id endpoint), so an older expense opened by URL reads "not
+    // found"; add a fetch-by-id if deep links to expenses become a feature.
+    return ref.watch(houseExpensesProvider(houseId)).when(
+          loading: () => shell(const SkeletonList(rows: 4)),
+          error: (e, _) => shell(
+            ErrorRetryView(
+              error: e,
+              onRetry: () => ref.invalidate(houseExpensesProvider(houseId)),
+            ),
+          ),
+          data: (state) {
+            final expense = state.items.where((e) => e.id == id).firstOrNull;
+            return expense == null
+                ? shell(
+                    EmptyStateView(
+                      title: l10n.expensesNotFoundTitle,
+                      message: l10n.expensesNotFoundMessage,
+                    ),
+                  )
+                : _ExpenseForm(houseId: houseId, existing: expense);
+          },
+        );
+  }
 }
 
-class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
+class _ExpenseForm extends ConsumerStatefulWidget {
+  const _ExpenseForm({required this.houseId, this.existing});
+
+  final String houseId;
+  final Expense? existing;
+
+  @override
+  ConsumerState<_ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   final _formKey = GlobalKey<FormState>();
   late final _amount = TextEditingController(
     text: widget.existing == null ? '' : _money(widget.existing!.amount),
@@ -117,16 +168,92 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     }
   }
 
+  /// The same confirm-then-delete as the list's swipe action — the non-swipe
+  /// path to deleting an expense.
+  Future<void> _confirmDelete() async {
+    final l10n = context.l10n;
+    final expense = widget.existing!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.expensesDeleteTitle),
+        content: Text(
+          l10n.expensesDeleteBody(
+            expense.category.label(l10n).toLowerCase(),
+            formatPeso(expense.amount),
+          ),
+        ),
+        actions: [
+          AppButton(
+            label: l10n.commonCancel,
+            kind: AppButtonKind.plain,
+            onPressed: () => Navigator.pop(dialogContext, false),
+          ),
+          AppButton(
+            label: l10n.commonDelete,
+            kind: AppButtonKind.dangerConfirm,
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _saving = true);
+    // Captured before the pop: this screen is gone when the snackbar shows.
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(expensesRepositoryProvider).delete(expense.id);
+      ref.invalidate(houseExpensesProvider);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.expensesDeletedSnack)),
+      );
+      if (mounted) context.pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = apiErrorMessage(e, l10n);
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_editing ? l10n.expensesEditTitle : l10n.expensesNewTitle),
+      appBar: AppTopBar(
+        title: _editing ? l10n.expensesEditTitle : l10n.expensesNewTitle,
+        close: true,
+      ),
+      bottomNavigationBar: BottomActions(
+        children: [
+          if (_editing)
+            AppButton(
+              label: l10n.commonDelete,
+              kind: AppButtonKind.danger,
+              large: true,
+              onPressed: _saving ? null : _confirmDelete,
+            ),
+          AppButton(
+            label: _editing ? l10n.profileSaveChanges : l10n.expensesAddButton,
+            large: true,
+            busy: _saving,
+            onPressed: _save,
+          ),
+        ],
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: Insets.card,
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -150,31 +277,27 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   },
                 ),
                 Gaps.h16,
-                Text(l10n.expensesCategoryLabel,
-                    style: Theme.of(context).textTheme.labelMedium),
-                Gaps.h8,
-                DropdownButtonFormField<ExpenseCategory>(
-                  initialValue: _category,
-                  items: [
-                    for (final c in ExpenseCategory.values)
-                      DropdownMenuItem(value: c, child: Text(c.label(l10n))),
-                  ],
-                  onChanged: (v) => setState(() => _category = v ?? _category),
+                _FieldLabel(l10n.expensesCategoryLabel),
+                FilterPills<ExpenseCategory>(
+                  options: {
+                    for (final c in ExpenseCategory.values) c: c.label(l10n),
+                  },
+                  selected: _category,
+                  onChanged: (c) => setState(() => _category = c),
                 ),
                 Gaps.h16,
-                Text(l10n.expensesDateIncurredLabel,
-                    style: Theme.of(context).textTheme.labelMedium),
-                Gaps.h8,
+                _FieldLabel(l10n.expensesDateIncurredLabel),
                 InkWell(
                   onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppRadius.pill,
                   child: InputDecorator(
                     decoration: const InputDecoration(
-                      suffixIcon: Icon(Icons.event_outlined),
+                      suffixIcon:
+                          Icon(Icons.event_outlined, size: IconSizes.md),
                     ),
                     child: Text(
                       formatDate(_incurredOn),
-                      style: Theme.of(context).textTheme.bodyLarge,
+                      style: text.bodyLarge,
                     ),
                   ),
                 ),
@@ -195,27 +318,26 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                Gaps.h24,
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(_editing
-                          ? l10n.profileSaveChanges
-                          : l10n.expensesAddButton),
-                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Field label matching LabeledTextField's: 14/600, above the control.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: Insets.xs, bottom: Insets.sm),
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
     );
   }
 }

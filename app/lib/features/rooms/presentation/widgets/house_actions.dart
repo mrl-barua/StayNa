@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/haptics.dart';
+import '../../../../core/widgets/app_controls.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../dashboard/application/dashboard_providers.dart';
 import '../../application/rooms_providers.dart';
@@ -29,12 +29,10 @@ Future<void> confirmArchiveHouse(
           onPressed: () => Navigator.pop(dialogContext, false),
           child: Text(l10n.commonCancel),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: dialogContext.colors.danger,
-          ),
+        AppButton(
+          kind: AppButtonKind.dangerConfirm,
+          label: l10n.roomsArchiveAction,
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(l10n.roomsArchiveAction),
         ),
       ],
     ),

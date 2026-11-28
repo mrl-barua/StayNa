@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_controls.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../l10n/l10n.dart';
 import '../../branding/application/branding_providers.dart';
 import '../application/update_gate_provider.dart';
@@ -94,6 +97,9 @@ class UpdateRequiredScreen extends StatelessWidget {
 
   final String? url;
 
+  /// Keeps the column readable on tablets.
+  static const double _maxWidth = 400;
+
   Future<void> _open() async {
     final target = url;
     if (target == null) return;
@@ -106,48 +112,42 @@ class UpdateRequiredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
+    final text = Theme.of(context).textTheme;
+    final muted = context.colors.textSecondary;
     final l10n = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(Insets.xl),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
+              constraints: const BoxConstraints(maxWidth: _maxWidth),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.system_update_alt,
-                      size: 56, color: colors.accent),
-                  const SizedBox(height: 24),
-                  Text(
-                    l10n.updateGateRequiredTitle,
-                    textAlign: TextAlign.center,
-                    style: textTheme.headlineSmall,
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppLogo(),
                   ),
-                  const SizedBox(height: 12),
+                  Gaps.h24,
+                  Text(l10n.updateGateRequiredTitle, style: text.displaySmall),
+                  Gaps.h12,
                   Text(
                     l10n.updateGateRequiredBody,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium!
-                        .copyWith(color: colors.textSecondary),
+                    style: text.bodyLarge!.copyWith(color: muted),
                   ),
-                  const SizedBox(height: 32),
+                  Gaps.h32,
                   if (url != null)
-                    FilledButton.icon(
+                    AppButton(
+                      label: l10n.updateGateGetUpdateAction,
+                      large: true,
                       onPressed: _open,
-                      icon: const Icon(Icons.open_in_new),
-                      label: Text(l10n.updateGateGetUpdateAction),
                     )
                   else
                     Text(
                       l10n.updateGateInstallFallback,
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodySmall!
-                          .copyWith(color: colors.textSecondary),
+                      style: text.bodyMedium!.copyWith(color: muted),
                     ),
                 ],
               ),

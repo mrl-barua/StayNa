@@ -1,5 +1,5 @@
 import { Section } from "@/components/ui/Section";
-import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Headline } from "@/components/ui/Headline";
 import {
   Accordion,
   AccordionContent,
@@ -37,29 +37,19 @@ export const faqs = [
 
 export function Faq() {
   return (
-    <Section
-      id="faq"
-      className="py-24 sm:py-32"
-      containerClassName="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16"
-    >
+    <Section id="faq" containerClassName="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
       <div>
-        <Eyebrow>Questions</Eyebrow>
-        <h2 className="mt-4 text-balance font-serif text-display-sm font-semibold text-ink">
-          Good to know.
-        </h2>
-        <p className="mt-4 text-ink-soft">
+        <Headline>Good to know.</Headline>
+        <p className="mt-5 text-lg">
           Can’t find it? Email{" "}
-          <a
-            href="mailto:hello@stayna.app"
-            className="text-clay-press underline-offset-4 hover:underline"
-          >
+          <a href="mailto:hello@stayna.app" className="underline underline-offset-4">
             hello@stayna.app
           </a>
           .
         </p>
       </div>
 
-      <Accordion type="single" collapsible className="w-full border-t border-line">
+      <Accordion type="single" collapsible className="w-full space-y-3">
         {faqs.map((f, i) => (
           <AccordionItem key={f.q} value={`item-${i}`}>
             <AccordionTrigger>{f.q}</AccordionTrigger>

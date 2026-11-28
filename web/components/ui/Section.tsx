@@ -13,7 +13,7 @@ export function Section({
   ...props
 }: SectionProps) {
   return (
-    <section id={id} className={cn("relative px-5 sm:px-8", className)} {...props}>
+    <section id={id} className={cn("px-5 py-16 sm:px-8 sm:py-24", className)} {...props}>
       <div className={cn("mx-auto w-full max-w-6xl", containerClassName)}>{children}</div>
     </section>
   );

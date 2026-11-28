@@ -9,11 +9,11 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <Section className="pb-24 pt-32" containerClassName="max-w-3xl">
-      <h1 className="font-serif text-display-sm font-semibold text-ink">Privacy Policy</h1>
-      <p className="mt-3 text-sm text-ink-faint">Effective date: July 5, 2026</p>
+    <Section className="pt-8 sm:pt-14" containerClassName="max-w-2xl">
+      <h1 className="font-display text-display-sm font-bold">Privacy Policy</h1>
+      <p className="mt-4 text-sm text-muted">Effective date: July 5, 2026</p>
 
-      <div className="mt-10 space-y-8 leading-relaxed text-ink-soft">
+      <div className="mt-10 space-y-8 leading-relaxed text-muted">
         <p>
           StayNa is a boarding-house management platform built for the Philippines. Owners use it
           to run their houses, rooms, and billing; tenants use it to see their own room, bills, and
@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         </p>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Our role</h2>
+          <h2 className="font-display text-title font-bold text-ink">Our role</h2>
           <p className="mt-2">
             Boarding-house owners manage their own tenants&apos; records. When an owner records
             tenancy, billing, or identity details about a tenant, the owner is in charge of that
@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">What we collect</h2>
+          <h2 className="font-display text-title font-bold text-ink">What we collect</h2>
           <p className="mt-2">What we hold depends on how you use StayNa.</p>
 
           <p className="mt-4 font-medium text-ink">If you are an owner</p>
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Why we use it</h2>
+          <h2 className="font-display text-title font-bold text-ink">Why we use it</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
               To run the service: generate bills, record payments, track tenancies and tickets,
@@ -107,7 +107,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Legal basis</h2>
+          <h2 className="font-display text-title font-bold text-ink">Legal basis</h2>
           <p className="mt-2">
             The Philippine Data Privacy Act of 2012 (Republic Act 10173) requires a lawful basis
             for processing personal information. Ours are: <span className="text-ink">contract</span>{" "}
@@ -119,7 +119,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Who can see your data</h2>
+          <h2 className="font-display text-title font-bold text-ink">Who can see your data</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
               If you are a tenant, your records — tenancy, bills, payments, tickets — are visible
@@ -138,7 +138,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Service providers we use</h2>
+          <h2 className="font-display text-title font-bold text-ink">Service providers we use</h2>
           <p className="mt-2">
             StayNa runs on infrastructure operated by other companies. They process data only as
             needed to provide their service to us:
@@ -154,14 +154,14 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Retention &amp; deletion</h2>
+          <h2 className="font-display text-title font-bold text-ink">Retention &amp; deletion</h2>
           <p className="mt-2">
             Billing and payment records are a ledger. When a tenancy ends or a record is deleted in
             the app, financial history is archived rather than erased, so accounts stay
             reconcilable and disputes can be settled later. To close your account, email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay-press underline-offset-4 hover:underline"
+              className="text-ink underline underline-offset-4"
             >
               hello@stayna.app
             </a>
@@ -172,7 +172,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Your rights</h2>
+          <h2 className="font-display text-title font-bold text-ink">Your rights</h2>
           <p className="mt-2">Under the Data Privacy Act, you can:</p>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>ask what data we hold about you and get a copy;</li>
@@ -195,7 +195,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Security</h2>
+          <h2 className="font-display text-title font-bold text-ink">Security</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>Traffic between your device and our servers is encrypted in transit.</li>
             <li>Passwords are stored only as bcrypt hashes — we cannot read them.</li>
@@ -212,7 +212,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Children</h2>
+          <h2 className="font-display text-title font-bold text-ink">Children</h2>
           <p className="mt-2">
             StayNa is not directed at children, and we do not knowingly collect personal data from
             minors. If you believe a minor&apos;s data has been added to StayNa without proper
@@ -221,7 +221,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Changes to this policy</h2>
+          <h2 className="font-display text-title font-bold text-ink">Changes to this policy</h2>
           <p className="mt-2">
             We may update this policy as StayNa evolves. The current version will always be posted
             here with its effective date, and we will take reasonable steps to flag significant
@@ -230,12 +230,12 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Contact</h2>
+          <h2 className="font-display text-title font-bold text-ink">Contact</h2>
           <p className="mt-2">
             Questions, requests, or complaints about privacy? Email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay-press underline-offset-4 hover:underline"
+              className="text-ink underline underline-offset-4"
             >
               hello@stayna.app
             </a>

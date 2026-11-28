@@ -2,24 +2,23 @@ import { ArrowLeft } from "lucide-react";
 import { Section } from "@/components/ui/Section";
 import { ButtonLink } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Headline } from "@/components/ui/Headline";
 
 export default function NotFound() {
   return (
-    <Section className="pb-24 pt-40 sm:pt-48" containerClassName="max-w-xl text-center">
+    <Section className="pt-8 sm:pt-14" containerClassName="max-w-2xl">
       <Eyebrow>404</Eyebrow>
-      <h1 className="mt-4 text-balance font-serif text-display-sm font-semibold text-ink">
+      <Headline as="h1" max={4.5} className="mt-4">
         Walang ganyang kwarto dito.
-      </h1>
-      <p className="mt-4 text-pretty text-lg text-ink-soft">
+      </Headline>
+      <p className="mt-6 text-pretty text-lg">
         This page doesn’t exist — maybe it moved, or the link had a typo. Let’s head back to the
         front desk.
       </p>
-      <div className="mt-8 flex justify-center">
-        <ButtonLink href="/" size="lg">
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to home
-        </ButtonLink>
-      </div>
+      <ButtonLink href="/" variant="accent" className="mt-8">
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        Back to home
+      </ButtonLink>
     </Section>
   );
 }

@@ -1,21 +1,24 @@
 import { Badge } from "@/components/ui/Badge";
 
+/** A maintenance ticket and its comment thread. */
 export function TicketThread() {
   return (
-    <div className="w-full rounded-2xl border border-line bg-paper p-4 shadow-soft">
-      <div className="flex items-center justify-between gap-2">
-        <Badge tone="accent">Maintenance</Badge>
-        <Badge tone="partial">In progress</Badge>
-      </div>
-      <p className="mt-3 font-medium text-ink">Leaking faucet in Room 2</p>
-      <div className="mt-3 space-y-2">
-        <div className="max-w-[82%] rounded-2xl rounded-tl-sm bg-sand px-3 py-2 text-xs leading-relaxed text-ink-soft">
-          The kitchen faucet keeps dripping. Photo attached.
+    <div
+      role="img"
+      aria-label="A maintenance ticket in the StayNa app, in progress: a leaking faucet, with the owner's reply and the tenant's answer."
+      className="mx-auto w-full max-w-md space-y-3"
+    >
+      <div className="rounded-3xl bg-surface p-5">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-small text-muted">Maintenance · filed Nov 25</span>
+          <Badge tone="info">In progress</Badge>
         </div>
-        <div className="ml-auto max-w-[82%] rounded-2xl rounded-tr-sm bg-clay-tint px-3 py-2 text-xs leading-relaxed text-clay-press">
-          Noted — plumber comes Saturday AM. Salamat!
-        </div>
+        <p className="mt-3 font-display text-title font-bold">Leaking faucet in the bathroom</p>
       </div>
+      <p className="ml-auto w-fit max-w-[85%] rounded-3xl bg-ink px-5 py-3 text-surface">
+        Plumber is coming on Saturday morning.
+      </p>
+      <p className="w-fit max-w-[85%] rounded-3xl bg-surface px-5 py-3">Thank you, I will be home.</p>
     </div>
   );
 }

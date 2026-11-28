@@ -64,7 +64,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: brand.sand,
+  themeColor: brand.ground,
 };
 
 // Brand CSS variables consumed by globals.css (focus ring, ::selection).
@@ -81,14 +81,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-xl focus:border focus:border-line focus:bg-surface focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-ink focus:shadow-lift"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-surface"
         >
           Skip to content
         </a>
-        <div
-          aria-hidden
-          className="paper-grain pointer-events-none fixed inset-0 -z-10 opacity-[0.05]"
-        />
         <Nav />
         <main id="main">{children}</main>
         <Footer />

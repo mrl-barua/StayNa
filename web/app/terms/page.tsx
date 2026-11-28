@@ -10,11 +10,11 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <Section className="pb-24 pt-32" containerClassName="max-w-3xl">
-      <h1 className="font-serif text-display-sm font-semibold text-ink">Terms of Service</h1>
-      <p className="mt-3 text-sm text-ink-faint">Effective date: July 5, 2026</p>
+    <Section className="pt-8 sm:pt-14" containerClassName="max-w-2xl">
+      <h1 className="font-display text-display-sm font-bold">Terms of Service</h1>
+      <p className="mt-4 text-sm text-muted">Effective date: July 5, 2026</p>
 
-      <div className="mt-10 space-y-8 leading-relaxed text-ink-soft">
+      <div className="mt-10 space-y-8 leading-relaxed text-muted">
         <p>
           These terms are the agreement between you and StayNa for using the StayNa app and this
           website. They are written to be read. By creating an account or using the service, you
@@ -22,7 +22,7 @@ export default function TermsPage() {
         </p>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">What StayNa is</h2>
+          <h2 className="font-display text-title font-bold text-ink">What StayNa is</h2>
           <p className="mt-2">
             StayNa is a management tool for boarding houses: rooms, tenancies, bills, payment
             records, maintenance tickets, and related records. StayNa is software only. We are not
@@ -33,7 +33,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Accounts</h2>
+          <h2 className="font-display text-title font-bold text-ink">Accounts</h2>
           <p className="mt-2">
             StayNa is invite-only. Owner accounts are set up by the StayNa team — there is no
             self-signup. Tenants join their boarding house using an invite code from their owner.
@@ -44,11 +44,11 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Plans &amp; billing</h2>
+          <h2 className="font-display text-title font-bold text-ink">Plans &amp; billing</h2>
           <p className="mt-2">
             Owners choose a tier — Free (₱0), Standard (₱99/month), or Pro (₱299/month) — as
             described in the{" "}
-            <Link href="/#pricing" className="text-clay-press underline-offset-4 hover:underline">
+            <Link href="/#pricing" className="text-ink underline underline-offset-4">
               pricing section
             </Link>
             . Paid tiers are settled offline, for example by GCash or bank transfer, and recorded
@@ -59,7 +59,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">
+          <h2 className="font-display text-title font-bold text-ink">
             Payments between tenants &amp; owners
           </h2>
           <p className="mt-2">
@@ -71,7 +71,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Acceptable use</h2>
+          <h2 className="font-display text-title font-bold text-ink">Acceptable use</h2>
           <p className="mt-2">
             Use StayNa lawfully, and only to manage boarding houses and tenancies you are genuinely
             part of. Do not upload unlawful, abusive, or deceptive content — including in payment
@@ -82,7 +82,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Your content</h2>
+          <h2 className="font-display text-title font-bold text-ink">Your content</h2>
           <p className="mt-2">
             You own the data you put into StayNa: owners own the records they keep, and tenants own
             the content they upload. You give StayNa permission to host, store, process, and
@@ -93,7 +93,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Service availability</h2>
+          <h2 className="font-display text-title font-bold text-ink">Service availability</h2>
           <p className="mt-2">
             We work to keep StayNa available and fast, but we do not promise uninterrupted or
             error-free service. Downtime for maintenance can happen, and features may change, be
@@ -102,7 +102,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">
+          <h2 className="font-display text-title font-bold text-ink">
             Suspension &amp; ending your account
           </h2>
           <p className="mt-2">
@@ -111,7 +111,7 @@ export default function TermsPage() {
             using StayNa at any time and ask us to close your account by email, and you can request
             an export of your data. Financial records are archived rather than erased, as explained
             in our{" "}
-            <Link href="/privacy" className="text-clay-press underline-offset-4 hover:underline">
+            <Link href="/privacy" className="text-ink underline underline-offset-4">
               Privacy Policy
             </Link>
             .
@@ -119,7 +119,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">No warranties</h2>
+          <h2 className="font-display text-title font-bold text-ink">No warranties</h2>
           <p className="mt-2">
             StayNa is provided &quot;as is&quot; and &quot;as available&quot;. Records in StayNa
             reflect what users enter, and we do not guarantee they are accurate or complete. We do
@@ -128,7 +128,7 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Limitation of liability</h2>
+          <h2 className="font-display text-title font-bold text-ink">Limitation of liability</h2>
           <p className="mt-2">
             To the maximum extent permitted by law, StayNa is not liable for indirect or
             consequential losses such as lost profits or lost business; for disputes between owners
@@ -139,14 +139,14 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Governing law</h2>
+          <h2 className="font-display text-title font-bold text-ink">Governing law</h2>
           <p className="mt-2">
             These terms are governed by the laws of the Republic of the Philippines.
           </p>
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Changes to these terms</h2>
+          <h2 className="font-display text-title font-bold text-ink">Changes to these terms</h2>
           <p className="mt-2">
             We may update these terms as StayNa evolves. The current version will always be posted
             here with its effective date, and we will take reasonable steps to flag significant
@@ -156,12 +156,12 @@ export default function TermsPage() {
         </div>
 
         <div>
-          <h2 className="font-serif text-xl font-semibold text-ink">Contact</h2>
+          <h2 className="font-display text-title font-bold text-ink">Contact</h2>
           <p className="mt-2">
             Questions about these terms? Email{" "}
             <a
               href="mailto:hello@stayna.app"
-              className="text-clay-press underline-offset-4 hover:underline"
+              className="text-ink underline underline-offset-4"
             >
               hello@stayna.app
             </a>

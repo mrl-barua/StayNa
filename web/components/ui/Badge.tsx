@@ -1,25 +1,26 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-type Tone = "paid" | "overdue" | "partial" | "accent" | "neutral";
+type Tone = "paid" | "overdue" | "partial" | "info" | "neutral";
 
 const tones: Record<Tone, string> = {
-  paid: "bg-sage/[0.14] text-sage",
-  overdue: "bg-terracotta/[0.12] text-terracotta",
-  partial: "bg-ochre/[0.16] text-ochre",
-  accent: "bg-clay-tint text-clay-press",
-  neutral: "bg-ink/[0.05] text-ink-soft",
+  paid: "bg-paid-bg text-paid",
+  overdue: "bg-overdue-bg text-overdue",
+  partial: "bg-partial-bg text-partial",
+  info: "bg-info-bg text-info",
+  neutral: "bg-neutral-bg text-neutral",
 };
 
 interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   tone?: Tone;
 }
 
+/** Status chip: a pill at 13/600. The word carries the status. */
 export function Badge({ tone = "neutral", className, children, ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+        "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-small font-semibold",
         tones[tone],
         className
       )}

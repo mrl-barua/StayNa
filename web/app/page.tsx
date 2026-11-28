@@ -1,6 +1,5 @@
 import { Hero } from "@/components/sections/Hero";
-import { TrustStrip } from "@/components/sections/TrustStrip";
-import { Problem } from "@/components/sections/Problem";
+import { Problem, Statement } from "@/components/sections/Problem";
 import { Features } from "@/components/sections/Features";
 import { HowItWorks } from "@/components/sections/HowItWorks";
 import { OwnersTenants } from "@/components/sections/OwnersTenants";
@@ -19,7 +18,7 @@ const structuredData = {
       "@id": `${SITE_URL}/#organization`,
       name: "StayNa",
       url: `${SITE_URL}/`,
-      // apple-icon.png is the full-resolution mark (532×512); icon.png is now a
+      // apple-icon.png is the full-resolution mark (512×512); icon.png is now a
       // 48×48 favicon — too small for a schema.org Organization logo.
       logo: `${SITE_URL}/apple-icon.png`,
       email: "hello@stayna.app",
@@ -64,7 +63,7 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />
       <Hero />
-      <TrustStrip />
+      <Statement />
       <Problem />
       <Features />
       <HowItWorks />

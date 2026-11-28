@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Every room, bill, tenant, and peso in one calm app. Built for boarding houses in the Philippines.",
     start_url: "/",
     display: "browser",
-    background_color: brand.sand,
-    theme_color: brand.sand,
+    background_color: brand.ground,
+    theme_color: brand.ground,
     icons: [
       {
         // app/icon.png is served by Next at /icon.png (48×48 favicon).
@@ -19,9 +19,9 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
       },
       {
-        // app/apple-icon.png keeps the full-resolution artwork (532×512).
+        // app/apple-icon.png keeps the full-resolution artwork (512×512).
         src: "/apple-icon.png",
-        sizes: "532x512",
+        sizes: "512x512",
         type: "image/png",
       },
     ],

@@ -5,12 +5,11 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    scroll-padding-top: 5rem; /* offset anchors under the sticky nav */
     -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-sand text-ink antialiased;
+    @apply bg-ground text-ink antialiased;
   }
 
   /* Accessible focus ring for keyboard users.
@@ -18,7 +17,6 @@
   :focus-visible {
     outline: 2px solid var(--brand-accent);
     outline-offset: 2px;
-    border-radius: 2px;
   }
 
   ::selection {
@@ -38,25 +36,5 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
-  }
-}
-
-@layer utilities {
-  /* Tabular figures for currency and ledger amounts. */
-  .tnum {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum";
-  }
-  .text-balance {
-    text-wrap: balance;
-  }
-  .text-pretty {
-    text-wrap: pretty;
-  }
-  /* Subtle warm paper grain (tiled SVG noise). */
-  .paper-grain {
-    background-image: url("/paper-grain.svg");
-    background-size: 180px 180px;
-    background-repeat: repeat;
   }
 }

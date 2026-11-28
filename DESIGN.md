@@ -30,32 +30,73 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 
 ## UI/UX design rules
 
-> **Superseded 2026-11-28 — the "Masigla" design system.** The rules below describe the previous
-> Instagram-style system and are being replaced phase by phase (see `PLAN.md`); this section is
-> rewritten in full when the migration lands. Decisions already in force:
->
-> - The accent changes from `#0095F6` to `#0762EB` (dark theme `#4C9BFF`, with ink text on it).
-> - Butter `#FFD84D` is a second brand colour, used only as a field behind money still owed.
-> - The flat list look is replaced by radius-28 cards on a toned ground (`#F1F1EF`). Depth is a
->   one-step change in tone; no borders, dividers, gradients, blur or shadows (the floating tab bar
->   is the one exception).
-> - Two bundled faces replace the system font: Bricolage Grotesque 700 for amounts, titles and
->   names; DM Sans for everything else.
-> - Owner presets (Default, Japanese, Forest, Sunset) are accents only. Ground, ink, butter and
->   status colours are the same in every preset; text on the accent is chosen by contrast.
-> - Delete and edit stay as swipe actions; per-row trash icons go. Each such row keeps a non-swipe
->   path through its edit screen.
+*(Rewritten 2026-11-28 — the "Masigla" design system replaces the Instagram-style flat system that
+this section described since 2026-06-12. `design-system/MASTER.md` is the applied ruleset: tokens,
+type scale, components and the widget that implements each. This section records the decisions.)*
 
-1. **Always reference the `ui-ux-pro-max` skill** before any UI work — designing screens, creating/refactoring widgets, choosing colors/typography/spacing, navigation, animation, or reviewing UI code. Query it with the Flutter stack and follow its priority order (accessibility → touch targets → performance → style → layout → typography/color → animation).
-2. **Stick to ONE design architecture for the whole app — modeled on Instagram's:**
-   - **Flat, content-first minimalism.** No mixing in glassmorphism, neumorphism, or skeuomorphic elements anywhere. Clean white surfaces (with a dark-mode counterpart), thin dividers, generous whitespace; photos (rooms, payment proofs) displayed edge-to-edge as the visual focus.
-   - **Bottom tab navigation as the single root structure.** ~4–5 tabs per role shell (e.g. tenant: Home/feed, Bills, Tickets, Notifications, Profile; owner: Dashboard, Rooms, Payments, Tickets, Profile). Every screen lives under a tab; deeper screens push onto that tab's stack. No drawers, no hamburger menus.
-   - **One accent color** for primary actions on an otherwise neutral (black/white/gray) palette; semantic colors only for status (paid/overdue, open/resolved).
-   - **Consistent patterns throughout:** card/list rows like IG's feed items (avatar/thumbnail + title + meta + trailing action), bottom sheets for contextual actions, full-screen modals for creation flows (new ticket, submit payment), pull-to-refresh on lists, skeleton placeholders while loading.
-   - **Swipe actions on owner list rows** (added 2026-06-13): swipe **right** reveals Edit (accent), swipe **left** reveals the row's destructive action (danger) — archive room / move out tenant / delete item. Reveal-buttons pattern (`flutter_slidable`), icon + label on every pane, full swipe triggers the same handler. Destructive actions always land in a confirm dialog — swipe replaces navigation, never deliberation. Every swipe action stays reachable through visible UI (sheets/menus); swipes are shortcuts only. Tenant lists have none in v1; the Notifications list will reuse the pattern for swipe-to-mark-read. Payments are deliberately excluded (money decisions require the review screen).
-   - **Floating pill bottom nav ("GNav" morph, added 2026-06-13):** the bar floats (16dp side / 12dp bottom margins above safe area, stadium shape, `surface` fill + hairline `divider` border, no shadow) with content scrolling behind it (`extendBody`). The active tab expands into an accent-tinted pill (icon + 14/500 label); inactive tabs are icon-only **with mandatory tooltips + semantic labels** — recorded exception to "icon + label always" / the "icon-only nav" anti-pattern. Morph: 250ms ease-out-cubic in / 175ms ease-in out, label fades in the back half, instant under reduced motion; touch targets stay ≥48dp; pill label auto-shrinks instead of truncating. Scrollables under the shell add the ambient bottom inset (`navBarInset`) so rows never end hidden behind the bar. Badge-ready (`badgeCount` → danger bubble, 9+ cap) for the notifications phase.
-   - **One icon set, one type scale** (single font family, weights for hierarchy — no decorative fonts), defined once in the app theme; no raw hex or ad-hoc text styles inside widgets.
-3. Any deviation from this architecture must be recorded in this file first — consistency beats novelty.
+1. **Always reference the `ui-ux-pro-max` skill** before any UI work, and follow its priority order
+   (accessibility → touch targets → performance → style → layout → typography/colour → animation).
+2. **One design system across the app, the admin console and the marketing site — Masigla:**
+   - **Cards on a toned ground.** Screens sit on a warm grey ground (`#F1F1EF`; dark `#0E0E10`) and
+     content sits in white radius-28 cards. Depth is a one-step change in tone (ground → surface →
+     sunk). No gradients, glows, blur, card borders, divider lines between rows, or shadows. The
+     floating tab bar carries the only shadow. *(Supersedes "flat, content-first minimalism" with
+     thin dividers.)*
+   - **Three shapes only:** pill (buttons, chips, inputs; 56 tall for main actions, 44 minimum for
+     any tap target), card (radius 28; 20 for a block nested in a card), circle (icon buttons 48,
+     avatars 44 or 72).
+   - **One accent, `#0762EB`** *(was `#0095F6`)*: the primary action, the active tab icon, the focus
+     edge, the unread dot. One accent button per screen; the second action is an ink pill, the rest
+     are surface pills. Text on the accent is chosen by contrast (dark theme uses `#4C9BFF` with ink
+     text, because white on it is only 2.8:1).
+   - **Butter `#FFD84D` is a second brand colour, for money owed only:** a full butter field behind
+     any amount still owed (the bill ticket, the overdue tile). Once nothing is owed the field is
+     not butter.
+   - **Status is a word in a chip.** Paid, partial, overdue, neutral and info are fixed
+     foreground-on-background pairs; colour only backs the word up.
+   - **Two bundled typefaces:** Bricolage Grotesque 700 for amounts, screen titles, card titles and
+     names; DM Sans 400/500/600 for everything else. Sentence case everywhere — no all-caps or
+     letter-spaced labels. Standalone money amounts use the display face (it has tabular figures;
+     DM Sans does not, and it has no ₱ glyph — a bundled one-glyph fallback covers it).
+     *(Supersedes "single font family".)*
+   - **Bottom tab navigation is still the single root structure:** five tabs per role shell, deeper
+     screens push onto the tab's stack, no drawers. The bar is an ink pill floating 20 above the
+     safe area, 60 tall; the active tab is a white pill with an accent icon and its label, the
+     others are icon-only **with mandatory tooltips and semantic labels**. Beside it sits a separate
+     ink circle holding the current screen's add action (`ShellAddAction`) — there are no floating
+     action buttons, and a screen with no add action shows no circle. The morph timing (250ms out /
+     175ms in, instant under reduced motion) is unchanged.
+   - **Create and edit flows are full-screen** on the root navigator (no tab bar), with a close or
+     back circle and the primary button pinned 28 above the bottom. Route paths are unchanged.
+   - **Swipe actions on owner list rows** stay: right reveals Edit, left reveals the destructive
+     action, which always lands in a confirm dialog. Per-row trash icons are gone. Swipes remain
+     shortcuts only: every swiped action is also reachable without swiping (tapping the row opens
+     its edit screen, which carries the delete button).
+   - **Owner theming:** presets (Default, Japanese, Forest, Sunset) are accents only; a custom
+     accent overrides the preset's. Ground, ink, butter and status colours are the same in every
+     preset and for the owner's tenants.
+   - **Consistent patterns throughout:** hero card for a screen's headline number, list rows that
+     start with an avatar or with nothing (no icons in tinted squares), bottom sheets on the ground
+     colour over a flat scrim, pull-to-refresh on lists, skeleton placeholders while loading, empty
+     states as a display-size title plus one sentence and at most one button.
+   - **No raw hex, sizes or font names in screen files.** Colours come from `context.colors`,
+     spacing and sizes from `app/lib/core/theme/app_spacing.dart`, text styles from the theme.
+   - **Formats:** dates read "Nov 29, 2026"; negative money reads "−₱680.00".
+   - **Logo:** a door in a room (ink square, butter door); wordmark "StayNa" in Bricolage Grotesque
+     700 at −4% tracking.
+3. **Admin console:** white sidebar with pill nav items (ink for the active page), a 44px display
+   title per page, number tiles in one wrapping row with butter on the tile that needs action,
+   tables in radius-28 cards (tables may keep 1px row lines), 480-wide dialogs. Below `lg` the
+   sidebar stacks above the content *(replaces the navigation drawer)*.
+4. **Marketing site:** plain header, display-face headlines of at most two lines, one accent button
+   per section, app fragments built from the system's components in place of phone mockups, a
+   butter section and an ink section for the request-access form, Pro pricing on ink, a butter
+   footer with a very large wordmark. Light theme only.
+5. Any deviation from this system must be recorded in this file first — consistency beats novelty.
+
+Known gaps, deliberately not built (they need API fields that do not exist yet): a "left to pay"
+total on tenant home and bills (no totals endpoint; the bills list is paginated) and "% collected"
+on the owner dashboard (no billed-this-month figure).
 
 ## Assumed defaults (not interviewed — flag if wrong)
 

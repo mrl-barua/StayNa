@@ -71,31 +71,32 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.8
 
-# Launcher icon (StayNa mark, concept #5). Regenerate with:
+# Launcher icon: the door mark. The PNGs come from
+# scripts/capture-views/make-icons.mjs; after changing them regenerate with:
 #   dart run flutter_launcher_icons
-# Legacy/iOS = white mark on a #0095F6 tile; Android adaptive = white mark
-# foreground over a #0095F6 background layer.
+# Legacy/iOS = butter door on a full-bleed ink tile; Android adaptive = the
+# door as foreground over an ink background layer.
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/logo/icon_master.png"
   min_sdk_android: 21
   remove_alpha_ios: true
-  background_color_ios: "#0095F6"
-  adaptive_icon_background: "#0095F6"
+  background_color_ios: "#111114"
+  adaptive_icon_background: "#111114"
   adaptive_icon_foreground: "assets/logo/icon_foreground.png"
 
 # Branded native splash (the frame drawn before Flutter boots). Regenerate
 # after edits with:
 #   dart run flutter_native_splash:create
-# Dark color mirrors AppColors.dark.background (#000000).
+# Colours mirror AppColors.light/dark.background (the ground).
 flutter_native_splash:
-  color: "#FFFFFF"
-  color_dark: "#000000"
+  color: "#F1F1EF"
+  color_dark: "#0E0E10"
   image: assets/logo/stayna_logo.png
   android_12:
-    color: "#FFFFFF"
-    color_dark: "#000000"
+    color: "#F1F1EF"
+    color_dark: "#0E0E10"
     image: assets/logo/stayna_logo.png
 
 # For information on the generic Dart part of this file, see the
@@ -112,9 +113,6 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
-
-  assets:
-    - assets/logo/stayna_logo.png
 
   # Bundled (no runtime fetching). Static instances cut from the OFL variable
   # fonts; licences sit beside them. "Peso" holds only the ₱ glyph, which

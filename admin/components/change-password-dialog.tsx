@@ -142,7 +142,7 @@ export function ChangePasswordDialog({
             {mismatch && (
               <p
                 id="confirm-password-error"
-                className="text-sm text-destructive"
+                className="text-sm text-overdue"
               >
                 Passwords do not match.
               </p>
@@ -152,7 +152,7 @@ export function ChangePasswordDialog({
           {error && (
             <p
               role="alert"
-              className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-md bg-overdue-bg px-3 py-2 text-sm text-overdue"
             >
               {error}
             </p>

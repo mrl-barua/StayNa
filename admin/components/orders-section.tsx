@@ -58,7 +58,7 @@ const ORDER_STATUS_BADGE: Record<
   REFUNDED: {
     variant: "outline",
     className:
-      "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+      "bg-partial-bg text-partial",
     label: "Refunded",
   },
 };

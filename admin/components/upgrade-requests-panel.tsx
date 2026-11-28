@@ -111,7 +111,6 @@ export function UpgradeRequestsPanel({
       <CardHeader className="p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="h-4 w-4 text-primary" />
             Plan change requests
             {pendingCount > 0 && <Badge variant="default">{pendingCount}</Badge>}
           </CardTitle>
@@ -123,7 +122,7 @@ export function UpgradeRequestsPanel({
             {TABS.map(({ value, label }) => (
               <Button
                 key={value}
-                variant={tab === value ? "default" : "outline"}
+                variant={tab === value ? "ink" : "secondary"}
                 size="sm"
                 aria-pressed={tab === value}
                 onClick={() => setTab(value)}
@@ -139,7 +138,7 @@ export function UpgradeRequestsPanel({
             : "Already-handled requests, newest first — read-only history."}
         </CardDescription>
       </CardHeader>
-      <div className="divide-y border-t">
+      <div className="space-y-1 pb-3">
         {/* `requests` is null while the pending list is in flight (a load
             failure takes the error branch above), mirrored by handledLoading
             for the history tab — either way, skeletons instead of a premature

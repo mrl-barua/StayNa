@@ -51,7 +51,7 @@ export function AdminsView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Admins</h1>
+          <h1 className="font-display text-[44px] font-bold leading-[0.95] tracking-[-0.03em]">Admins</h1>
           <p className="text-sm text-muted-foreground">
             {admins !== null
               ? `${admins.length} admin${admins.length === 1 ? "" : "s"}`
@@ -66,7 +66,7 @@ export function AdminsView() {
         />
       </div>
 
-      <div className="rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-lg bg-card">
         {error ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <p className="text-sm text-muted-foreground">{error}</p>

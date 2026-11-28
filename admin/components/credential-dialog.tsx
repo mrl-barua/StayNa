@@ -57,7 +57,7 @@ export function CredentialDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="flex items-start gap-2 rounded-md bg-overdue-bg px-3 py-2 text-sm text-overdue">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>Copy this password now — it won&apos;t be shown again.</span>
         </div>
@@ -65,7 +65,7 @@ export function CredentialDialog({
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>Email</Label>
-            <div className="rounded-md border bg-muted px-3 py-2 font-mono text-sm">
+            <div className="rounded-md bg-background px-3 py-2 font-mono text-sm">
               {credential?.email}
             </div>
           </div>
@@ -76,7 +76,7 @@ export function CredentialDialog({
                 id="temp-password"
                 readOnly
                 value={credential?.password ?? ""}
-                className="flex-1 rounded-md border bg-muted px-3 py-2 font-mono text-sm"
+                className="flex-1 rounded-md bg-background px-3 py-2 font-mono text-sm"
                 onFocus={(e) => e.currentTarget.select()}
               />
               <Button
@@ -87,7 +87,7 @@ export function CredentialDialog({
                 aria-label="Copy password"
               >
                 {copied ? (
-                  <Check className="h-4 w-4 text-success" />
+                  <Check className="h-4 w-4 text-paid" />
                 ) : (
                   <Copy className="h-4 w-4" />
                 )}

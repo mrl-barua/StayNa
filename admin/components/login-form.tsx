@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Loader2  } from "lucide-react";
 import { AppLogo } from "@/components/app-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -44,11 +44,11 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm">
+    <Card className="w-full max-w-sm [&_input]:bg-background">
       <CardHeader className="items-center space-y-3 text-center">
         <AppLogo size={56} />
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">StayNa Admin</h1>
+          <h1 className="font-display text-[34px] font-bold leading-[0.95] tracking-[-0.03em]">StayNa admin</h1>
           <p className="text-sm text-muted-foreground">
             Sign in to manage owners
           </p>
@@ -83,31 +83,27 @@ export function LoginForm() {
                   setPassword(e.target.value);
                   setError(null);
                 }}
-                className="pr-10"
+                className="pr-20"
               />
               <button
                 type="button"
                 onClick={() => setShow((s) => !s)}
                 aria-label={show ? "Hide password" : "Show password"}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-1 top-1/2 flex h-10 -translate-y-1/2 items-center rounded-full px-4 text-sm font-semibold hover:bg-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {show ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
+                {show ? "Hide" : "Show"}
               </button>
             </div>
           </div>
           {error && (
             <p
               role="alert"
-              className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-md bg-overdue-bg px-4 py-3 text-sm text-overdue"
             >
               {error}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             Sign in
           </Button>

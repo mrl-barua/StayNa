@@ -109,7 +109,7 @@ export function AuditLogView() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
+        <h1 className="font-display text-[44px] font-bold leading-[0.95] tracking-[-0.03em]">Audit log</h1>
         <p className="text-sm text-muted-foreground">
           Every mutating admin action, newest first.
         </p>
@@ -142,7 +142,7 @@ export function AuditLogView() {
         )}
       </div>
 
-      <div className="rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-lg bg-card">
         {error ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <p className="text-sm text-muted-foreground">{error}</p>

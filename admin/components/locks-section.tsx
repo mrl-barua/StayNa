@@ -353,7 +353,7 @@ function LockTable({
 }) {
   return (
     <Card className="overflow-hidden">
-      <div className="border-b bg-muted/40 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="bg-background px-4 py-2 text-[13px] font-semibold text-muted-foreground">
         {title}
       </div>
       <Table>

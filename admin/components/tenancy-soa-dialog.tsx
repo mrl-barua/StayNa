@@ -85,7 +85,7 @@ export function TenancySoaDialog({
         ) : error ? (
           <p
             role="alert"
-            className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="rounded-md bg-overdue-bg px-3 py-2 text-sm text-overdue"
           >
             {error}
           </p>
@@ -103,7 +103,7 @@ export function TenancySoaDialog({
               </span>
             </div>
 
-            <div className="rounded-lg border">
+            <div className="overflow-hidden rounded-md bg-background">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -134,7 +134,7 @@ export function TenancySoaDialog({
                         <TableCell className="text-right tabular-nums">
                           {e.charge ? formatPeso(e.charge) : "—"}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums text-success">
+                        <TableCell className="text-right tabular-nums text-paid">
                           {e.payment ? formatPeso(e.payment) : "—"}
                         </TableCell>
                         <TableCell className="text-right font-medium tabular-nums">
@@ -185,7 +185,7 @@ function Memo({
   strong?: boolean;
 }) {
   return (
-    <div className="rounded-md border bg-muted/40 px-3 py-2">
+    <div className="rounded-md bg-background px-3 py-2">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p
         className={

@@ -115,3 +115,12 @@
     }
   }
 }
+
+@layer utilities {
+  /* DM Sans has no tabular figures, so columns of numbers borrow the display
+     face (which does) at the inherited weight. */
+  .tabular-nums {
+    font-family: var(--font-bricolage), system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+}

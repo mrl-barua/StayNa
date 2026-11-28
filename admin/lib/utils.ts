@@ -14,7 +14,9 @@ const peso = new Intl.NumberFormat("en-PH", {
 /** Format a money string/number (already 2-dp from the API) as ₱x,xxx.xx. */
 export function formatPeso(amount: string | number): string {
   const n = typeof amount === "string" ? Number(amount) : amount;
-  return Number.isFinite(n) ? peso.format(n) : "₱0.00";
+  if (!Number.isFinite(n)) return "₱0.00";
+  // Negative money reads "−₱680.00": a real minus sign (U+2212) before the peso sign.
+  return (n < 0 ? "\u2212" : "") + peso.format(Math.abs(n));
 }
 
 /** Format an ISO date/timestamp for display, e.g. "Dec 31, 2026". */

@@ -237,7 +237,7 @@ export function OwnersDashboard() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+          <h1 className="font-display text-[44px] font-bold leading-[0.95] tracking-[-0.03em]">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
             {total !== null
               ? `${total} owner${total === 1 ? "" : "s"}${
@@ -317,7 +317,7 @@ export function OwnersDashboard() {
           )}
         </div>
 
-        <div className="rounded-lg border bg-card">
+        <div className="overflow-hidden rounded-lg bg-card">
           {error ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <p className="text-sm text-muted-foreground">{error}</p>
@@ -416,7 +416,7 @@ export function OwnersDashboard() {
                           )}
                         </div>
                         {isOverdue(o) ? (
-                          <span className="text-xs text-destructive">
+                          <span className="text-xs text-overdue">
                             Overdue
                           </span>
                         ) : (
@@ -538,7 +538,7 @@ function SortHeader({
         type="button"
         onClick={() => onSort(sortKey)}
         className={cn(
-          "flex h-12 w-full items-center gap-1 px-4 text-xs font-medium uppercase tracking-wide transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-12 w-full items-center gap-1 px-4 text-[13px] font-semibold transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           className?.includes("text-right") && "justify-end",
           isActive ? "text-foreground" : "text-muted-foreground",
         )}
@@ -587,7 +587,7 @@ function FilterMenu({
         <Button
           variant="outline"
           size="sm"
-          className={cn(active && "border-primary text-primary")}
+          className={cn(active && "bg-ink text-ink-foreground hover:bg-ink-raised")}
         >
           <SlidersHorizontal className="h-4 w-4" />
           Filters

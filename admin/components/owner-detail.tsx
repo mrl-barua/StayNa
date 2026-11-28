@@ -136,7 +136,7 @@ function OwnerHeader({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">{o.name}</h1>
+            <h1 className="font-display text-[44px] font-bold leading-[0.95] tracking-[-0.03em]">{o.name}</h1>
             {o.active ? (
               <Badge variant="success">
                 <CircleCheck className="h-3 w-3" />
@@ -173,7 +173,7 @@ function OwnerHeader({
               <Badge variant="outline">Cancels at period end</Badge>
             )}
             {isOverdue(o) ? (
-              <span className="text-xs text-destructive">Payment overdue</span>
+              <span className="text-xs text-overdue">Payment overdue</span>
             ) : (
               o.tier !== "FREE" &&
               o.tierPaidThru && (
@@ -202,9 +202,9 @@ function PaymentsSummaryCards({
   summary: OwnerDetail["paymentsSummary"];
 }) {
   const items: { label: string; bucket: PaymentBucket; tone: string }[] = [
-    { label: "Pending", bucket: summary.pending, tone: "text-warning" },
-    { label: "Accepted", bucket: summary.accepted, tone: "text-success" },
-    { label: "Rejected", bucket: summary.rejected, tone: "text-destructive" },
+    { label: "Pending", bucket: summary.pending, tone: "text-partial" },
+    { label: "Accepted", bucket: summary.accepted, tone: "text-paid" },
+    { label: "Rejected", bucket: summary.rejected, tone: "text-overdue" },
     { label: "All payments", bucket: summary.total, tone: "text-foreground" },
   ];
   return (
@@ -248,7 +248,7 @@ function HousesSection({
       ) : (
         houses.map((house) => (
           <Card key={house.id} className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-background px-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 font-medium">
                   <Building2 className="h-4 w-4 text-muted-foreground" />

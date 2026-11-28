@@ -112,7 +112,7 @@ export function OwnerActions({
           <DropdownMenuSeparator />
           {owner.active ? (
             <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
+              className="text-overdue focus:text-overdue"
               onSelect={() => setConfirm("suspend")}
             >
               <Ban className="h-4 w-4" />

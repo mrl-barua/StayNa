@@ -99,10 +99,10 @@ export function ManageSubscriptionDialog({
                   type="button"
                   onClick={() => setTier(t)}
                   className={cn(
-                    "flex flex-col items-center rounded-md border px-2 py-2 text-sm transition-colors",
+                    "flex flex-col items-center rounded-md px-2 py-3 text-sm font-medium transition-colors",
                     tier === t
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-input hover:bg-muted",
+                      ? "bg-ink text-ink-foreground"
+                      : "bg-background hover:bg-sunk",
                   )}
                   aria-pressed={tier === t}
                 >
@@ -145,7 +145,7 @@ export function ManageSubscriptionDialog({
           {error && (
             <p
               role="alert"
-              className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-md bg-overdue-bg px-3 py-2 text-sm text-overdue"
             >
               {error}
             </p>

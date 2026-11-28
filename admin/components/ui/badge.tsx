@@ -2,15 +2,18 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/* Status chip: a pill at 13/600. The word carries the meaning; the colour pair
+   only backs it up. */
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold leading-tight",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary/10 text-primary",
-        success: "border-transparent bg-success/10 text-success",
-        destructive: "border-transparent bg-destructive/10 text-destructive",
-        outline: "text-foreground",
+        default: "bg-info-bg text-info",
+        success: "bg-paid-bg text-paid",
+        warning: "bg-partial-bg text-partial",
+        destructive: "bg-overdue-bg text-overdue",
+        outline: "bg-neutral-bg text-neutral",
       },
     },
     defaultVariants: { variant: "default" },

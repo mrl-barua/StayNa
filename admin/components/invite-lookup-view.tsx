@@ -116,7 +116,7 @@ export function InviteLookupView() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Invite codes</h1>
+        <h1 className="font-display text-[44px] font-bold leading-[0.95] tracking-[-0.03em]">Invite codes</h1>
         <p className="text-sm text-muted-foreground">
           Look up a tenant invite code to see its status and what it unlocks.
           Void a code that was sent to the wrong person — voiding expires it
@@ -173,7 +173,7 @@ export function InviteLookupView() {
         )}
 
         {state.kind === "error" && (
-          <div className="flex flex-col items-center gap-3 rounded-lg border bg-card py-16 text-center">
+          <div className="flex flex-col items-center gap-3 overflow-hidden rounded-lg bg-card py-16 text-center">
             <p className="text-sm text-muted-foreground" role="alert">
               {state.message}
             </p>
@@ -304,7 +304,7 @@ function EmptyPanel({
   body: string;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border bg-card py-16 text-center">
+    <div className="flex flex-col items-center gap-2 overflow-hidden rounded-lg bg-card py-16 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
         <Icon className="h-6 w-6 text-muted-foreground" />
       </div>

@@ -155,7 +155,7 @@ export function OrdersSection({ ownerId }: { ownerId: string }) {
           {STATUS_FILTERS.map(({ value, label }) => (
             <Button
               key={value}
-              variant={status === value ? "default" : "outline"}
+              variant={status === value ? "ink" : "outline"}
               size="sm"
               aria-pressed={status === value}
               onClick={() => setStatus(value)}

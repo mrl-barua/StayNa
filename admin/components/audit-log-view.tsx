@@ -185,7 +185,10 @@ export function AuditLogView() {
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">
-                        {ACTION_LABEL[log.action] ?? log.action}
+                        {ACTION_LABEL[log.action] ??
+                          // Unmapped actions: "CREATE_EXPENSE" reads "Create expense".
+                          log.action.charAt(0) +
+                            log.action.slice(1).toLowerCase().replace(/_/g, " ")}
                       </Badge>
                     </TableCell>
                     {/* Actor ships in a later backend wave — tolerate absence. */}

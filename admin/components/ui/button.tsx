@@ -12,7 +12,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        ink: "bg-ink text-ink-foreground hover:bg-ink-raised",
+        // Inverts in dark theme, where ink on the dark surface has no contrast.
+        ink: "bg-foreground text-background hover:bg-foreground/85",
         destructive: "bg-overdue-bg text-overdue hover:bg-overdue-bg/80",
         destructiveSolid:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",

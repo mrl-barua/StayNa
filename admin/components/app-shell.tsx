@@ -78,7 +78,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     ITEM,
-                    isActive ? "bg-ink text-ink-foreground" : ITEM_IDLE,
+                    // Inverts in dark theme (light pill, dark text) so it stays visible.
+                    isActive ? "bg-foreground text-background" : ITEM_IDLE,
                   )}
                 >
                   {label}

@@ -172,7 +172,7 @@ export function UpgradeRequestsPanel({
               key={r.id}
               className="flex flex-wrap items-center gap-x-3 gap-y-2 p-4"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <div className="truncate font-medium">{r.owner.name}</div>
                 <div className="truncate text-xs text-muted-foreground">
                   {r.owner.email} · {formatDate(r.createdAt)}

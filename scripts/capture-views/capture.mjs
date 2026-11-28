@@ -201,8 +201,8 @@ async function captureAdmin(browser) {
   const pages = [["03-owners-dashboard", "/owners"], ["16-access-requests", "/waitlist"], ["17-invite-lookup-empty", "/invites"], ["19-audit-log", "/audit-logs"], ["20-admins", "/admins"]];
   const variants = [
     { suffix: "", width: 1440, scheme: "light" },
-    { suffix: "-dark", width: 1440, scheme: "dark", just: ["03-owners-dashboard"] },
-    { suffix: "-mobile", width: 390, scheme: "light", just: ["03-owners-dashboard"] },
+    { suffix: "-dark", width: 1440, scheme: "dark", just: ["03-owners-dashboard"], as: "23-owners-dashboard-dark" },
+    { suffix: "-mobile", width: 390, scheme: "light", just: ["03-owners-dashboard"], as: "25-owners-dashboard-mobile" },
   ];
   for (const v of variants) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: 900 }, colorScheme: v.scheme, reducedMotion: "reduce" });
@@ -218,7 +218,7 @@ async function captureAdmin(browser) {
       if (only && !only.test(file)) continue;
       await page.goto(base + route, { waitUntil: "networkidle" });
       await page.waitForTimeout(500);
-      await save(page, `admin/${file}${v.suffix}.png`);
+      await save(page, `admin/${v.as ?? file}.png`, { fullPage: true });
     }
     await ctx.close();
   }

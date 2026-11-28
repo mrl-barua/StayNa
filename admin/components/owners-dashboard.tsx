@@ -587,7 +587,7 @@ function FilterMenu({
         <Button
           variant="outline"
           size="sm"
-          className={cn(active && "bg-ink text-ink-foreground hover:bg-ink-raised")}
+          className={cn(active && "bg-foreground text-background hover:bg-foreground/85")}
         >
           <SlidersHorizontal className="h-4 w-4" />
           Filters

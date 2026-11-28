@@ -108,7 +108,7 @@ export function StatCards({
 
   if (loading || total === null) {
     return (
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
         <TileSkeletons count={3} />
       </div>
     );
@@ -118,7 +118,7 @@ export function StatCards({
   const pending = pendingUpgrades ?? 0;
 
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
         <StatCard
           label="Total owners"
           value={total}

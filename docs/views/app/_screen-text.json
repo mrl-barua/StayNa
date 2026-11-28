@@ -1,0 +1,326 @@
+{
+ "00-auth/01-login.png": {
+  "route": "/login",
+  "text": "StayNa | Rooms, rent, and repairs in one place | Email | Password | Show password | Forgot password? | Log in | Have an invite code? Register"
+ },
+ "00-auth/02-register.png": {
+  "route": "/register",
+  "text": "Back | Create account | Invite code | Ask the owner for your invite code | Full name | Email | Phone (optional) | Password | Show password | At least 8 characters | Create account"
+ },
+ "00-auth/03-forgot-password.png": {
+  "route": "/forgot-password",
+  "text": "Forgot password | Enter your account email and we'll send you a 6-digit reset code. | Email | Send code"
+ },
+ "00-auth/04-login-error.png": {
+  "route": "/login",
+  "text": "StayNa | Rooms, rent, and repairs in one place | Email | Password | Show password | Forgot password? | Incorrect email or password | Log in | Have an invite code? Register"
+ },
+ "00-auth/05-unknown-route.png": {
+  "route": "/this-route-does-not-exist",
+  "text": "Incorrect email or password | Try again | Log out"
+ },
+ "tenant/01-home-my-room.png": {
+  "route": "/t/home",
+  "text": "My Room | Room 1 Main Boarding House · Sample Address, Philippines Monthly rent ₱3,000 Due 5th of each month | Moved in Nov 25, 2026 Room sharing 1 of 2 slots occupied | WHAT'S IN YOUR ROOM | No items listed for this room. | POLICIES | House rules What applies in your house | Visitor passes Request permission for a visitor | ORDERING | Order food & supplies Browse available items | My orders Track your order history | Room 3 Main Boarding House ₱3,500/mo 1 free | Room 4 Main Boarding House ₱2,500/mo 3 free | Room 5 Main Boarding House ₱3,800/mo 2 free | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/02-order-catalog.png": {
+  "route": "/t/home/order",
+  "text": "Back | Order | Add | Add | Add | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/03-my-orders.png": {
+  "route": "/t/home/orders",
+  "text": "Back | My orders | No orders yet Place an order from the catalog and track it here. | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/04-house-rules.png": {
+  "route": "/t/home/house-rules",
+  "text": "Back | House rules | 1 Quiet hours No loud music or noise from 10 PM to 6 AM. | 2 Visitors Visitors must leave by 9 PM unless a visitor pass is approved. | 3 Cleanliness Keep shared kitchen and bathrooms clean after use. | Acknowledge | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/05-visitor-passes.png": {
+  "route": "/t/home/visitor-passes",
+  "text": "Back | Visitor passes | Cancel | No more visitor passes | Request visitor pass | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/06-visitor-pass-new.png": {
+  "route": "/t/home/visitor-passes/new",
+  "text": "Close | Request visitor pass | Visitor name | Visit date | Nov 26, 2026 | Duration (days) | Up to 30 days | Note (optional) | Request pass | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/07-bills.png": {
+  "route": "/t/bills",
+  "text": "Bills | Statement of account | Download statement (PDF) | OUTSTANDING | Water ₱240 · due Dec 5, 2026 Unpaid | Rent 2026-11 ₱3,000 · due Nov 29, 2026 Partial | Electricity (Oct) ₱820 · due Nov 19, 2026 Overdue | No more bills | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/08-bill-detail.png": {
+  "route": "/t/bills/bill/0b091ad0-cb6a-44b5-905d-f50fdd17e0d9",
+  "text": "Back | Bill | Rent 2026-11 Rent bill Partial ₱1,500 Remaining of ₱3,000 total Due in 3 days · Nov 29, 2026 Payment progress: ₱1,500 of ₱3,000 paid Paid ₱1,500 Remaining ₱1,500 | DETAILS | Type Monthly rent | Billed amount ₱3,000 | Due date Nov 29, 2026 | Payments submitted 1 | PAYMENT HISTORY 1 | Share receipt | Submit payment | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/09-submit-payment.png": {
+  "route": "/t/bills/bill/0b091ad0-cb6a-44b5-905d-f50fdd17e0d9/pay",
+  "text": "Close | Submit payment | Amount paid (₱) | Partial payments are allowed | Proof of payment | Add a photo of your receipt or deposit slip | Submit for review | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/10-tickets.png": {
+  "route": "/t/tickets",
+  "text": "Tickets | New ticket | ACTIVE 2 | Electricity bill looks too high Billing · 3m ago Open | Leaking faucet in the bathroom Maintenance · 3m ago In progress 2 | No more tickets | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/11-ticket-new.png": {
+  "route": "/t/tickets/new",
+  "text": "Close | New ticket | Category | Title | Description | Photos (optional, up to 3) | File ticket | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/12-ticket-detail.png": {
+  "route": "/t/tickets/ticket/e7fc3017-286e-49fc-a356-4aa9f5210314",
+  "text": "Back | Ticket | Leaking faucet in the bathroom In progress | Maintenance · Filed Nov 25, 2026 | Open In progress Resolved | The cold-water faucet drips constantly since Monday. | COMMENTS 2 | MD Marlo Demo Owner · Owner Plumber is coming on Saturday morning. 3m ago | Thank you, I will be home. 3m ago | Send | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/13-alerts.png": {
+  "route": "/t/alerts",
+  "text": "Notifications | Mark all read | Payment overdue \"Electricity (Oct)\" is overdue by 7 days 3m ago | Payment due soon \"Rent 2026-11\" is due in 3 days 3m ago | New comment Marlo Demo Owner commented on \"Leaking faucet in the bathroom\" 3m ago | Ticket updated \"Leaking faucet in the bathroom\" is now In progress 3m ago | No more notifications | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/14-profile.png": {
+  "route": "/t/profile",
+  "text": "Profile | Edit profile | Notifications, 4 new 4 | S Sample Tenant tenant@example.com +639171112222 | Appearance | Change password | Help & support hello@stayna.app | Terms of service | Privacy policy | About boarding_house 1.0.0 (1) | Replay app tour Show the guided tips again on each screen | FAQs | Log out | Delete account | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/15-profile-edit.png": {
+  "route": "/profile/edit",
+  "text": "Edit profile | S | Name | Phone (optional) | Save changes"
+ },
+ "tenant/16-change-password.png": {
+  "route": "/profile/change-password",
+  "text": "Change password | Changing your password signs you out of your other devices. | Current password | Show password | New password | Show password | At least 8 characters | Confirm new password | Show password | Change password"
+ },
+ "tenant/17-appearance.png": {
+  "route": "/appearance",
+  "text": "Appearance | LANGUAGE | System default | English | Filipino | BRIGHTNESS | Light | System | Dark | THEME | Default Set by your landlord"
+ },
+ "tenant/18-statement-of-account.png": {
+  "route": "/statement/ab31ddb1-ea23-4a1b-b4c6-6ff52d5cac88",
+  "text": "Statement of Account | Export PDF | Main Boarding House Sample Address, Philippines Tenant Sample Tenant Room Room 1 Owner Marlo Demo Owner | Change | LEDGER | Opening balance ₱820.00 Payment received Nov 25, 2026 -₱1,500.00 ₱-680.00 Total Charges ₱0.00 Total Payments ₱1,500.00 Closing balance ₱-680.00 | MEMOS | Deposit held ₱0.00 Advance held ₱0.00 Pending review 1 · ₱240.00 Memos are informational and not part of the running balance. Payments still in review are excluded until accepted."
+ },
+ "tenant/19-faq.png": {
+  "route": "/faq",
+  "text": "FAQs | How does a tenant join a boarding house? | How do I submit a rent payment? | Why is my payment still pending, or why was it rejected? | How do I get a receipt for a payment? | Can I see a full statement of my account? | How do I report a maintenance issue or ask a billing question? | Who adds guests staying with me, and is there a fee?"
+ },
+ "tenant/20-bills-onboarding-tour.png": {
+  "route": "/t/bills",
+  "text": "Skip | Next | Bills | Statement of account | Download statement (PDF) | OUTSTANDING | Water ₱240 · due Dec 5, 2026 Unpaid | Rent 2026-11 ₱3,000 · due Nov 29, 2026 Partial | Electricity (Oct) ₱820 · due Nov 19, 2026 Overdue | No more bills | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/21-home-dark.png": {
+  "route": "/t/home",
+  "text": "My Room | Room 1 Main Boarding House · Sample Address, Philippines Monthly rent ₱3,000 Due 5th of each month | Moved in Nov 25, 2026 Room sharing 1 of 2 slots occupied | WHAT'S IN YOUR ROOM | No items listed for this room. | POLICIES | House rules What applies in your house | Visitor passes Request permission for a visitor | ORDERING | Order food & supplies Browse available items | My orders Track your order history | Room 3 Main Boarding House ₱3,500/mo 1 free | Room 4 Main Boarding House ₱2,500/mo 3 free | Room 5 Main Boarding House ₱3,800/mo 2 free | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "tenant/22-bills-dark.png": {
+  "route": "/t/bills",
+  "text": "Bills | Statement of account | Download statement (PDF) | OUTSTANDING | Water ₱240 · due Dec 5, 2026 Unpaid | Rent 2026-11 ₱3,000 · due Nov 29, 2026 Partial | Electricity (Oct) ₱820 · due Nov 19, 2026 Overdue | No more bills | Home | Bills | Tickets | Alerts, 4 new | Profile"
+ },
+ "owner/01-dashboard.png": {
+  "route": "/o/dashboard",
+  "text": "Dashboard | Notifications, 5 new 5 | COLLECTED ₱7,000 | OUTSTANDING ₱9,510 | Revenue · last 6 months Jun Jul Aug Sep Oct Nov ₱4.2k ₱8.4k | Occupancy 36% 4/11 | ACTIVE TENANTS 4 | Arrears aging | Revenue report | Profit & loss | Payments to review 2 · ₱740 | Overdue bills 3 · ₱4,970 | Open tickets 2 | YOUR PLAN | Manage plan | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/02-dashboard-arrears.png": {
+  "route": "/o/dashboard/arrears",
+  "text": "Back | Arrears aging | Export | Total overdue ₱4,970 0–30 ₱4,970 31–60 ₱0 61–90 ₱0 90+ ₱0 | Main Boarding House Overdue ₱4,970 | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/03-dashboard-revenue.png": {
+  "route": "/o/dashboard/revenue",
+  "text": "Back | Revenue report | Export | House All houses | TOTAL REVENUE ₱7,000 | AVG OCCUPANCY 10% | Revenue · last 6 months Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov ₱4.2k ₱8.4k | MONTHLY BREAKDOWN | Dec 2025 ₱0 0% occupied | Jan 2026 ₱0 0% occupied | Feb 2026 ₱0 0% occupied | Mar 2026 ₱0 0% occupied | Apr 2026 ₱0 0% occupied | May 2026 ₱0 0% occupied | Jun 2026 ₱0 0% occupied | Jul 2026 ₱0 0% occupied | Aug 2026 ₱0 27% occupied | Sep 2026 ₱0 27% occupied | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/04-dashboard-pnl.png": {
+  "route": "/o/dashboard/pnl",
+  "text": "Back | Profit & loss | Export | House All houses | REVENUE ₱7,000 | EXPENSES ₱6,650 | NET ₱350 | MONTHLY BREAKDOWN | Dec 2025 Revenue ₱0 · Expenses ₱0 ₱0 | Jan 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Feb 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Mar 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Apr 2026 Revenue ₱0 · Expenses ₱0 ₱0 | May 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Jun 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Jul 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Aug 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Sep 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Oct 2026 Revenue ₱0 · Expenses ₱0 ₱0 | Nov 2026 Revenue ₱7,000 · Expenses ₱6,650 ₱350 | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/05-subscription-upgrade.png": {
+  "route": "/o/dashboard/upgrade",
+  "text": "Close | Request upgrade | You're already on the Pro plan — the highest tier, so there's nothing to upgrade to. | Close | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/06-subscription-downgrade.png": {
+  "route": "/o/dashboard/downgrade",
+  "text": "Close | Request downgrade | You're currently on the Pro plan. Pick a lower tier — an admin will confirm and handle the change with you. | Free Free Up to 1 house, 5 rooms per house | Standard ₱99 / month Up to 5 houses, unlimited rooms | Note (optional) | Request Standard | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/07-bills.png": {
+  "route": "/o/bills",
+  "text": "All bills | ₱650 · Mark Bautista Electricity · Room 4, Main Boarding House Due Dec 7, 2026 Unpaid | ₱240 · Sample Tenant Water · Room 1, Main Boarding House Due Dec 5, 2026 Unpaid | ₱2,500 · Mark Bautista Rent 2026-11 · Room 4, Main Boarding House Due Nov 30, 2026 Partial | ₱650 · Paolo Ramos Electricity · Room 2, Main Boarding House Due Nov 29, 2026 Unpaid | ₱3,000 · Sample Tenant Rent 2026-11 · Room 1, Main Boarding House Due Nov 29, 2026 Partial | ₱4,500 · Paolo Ramos Rent 2026-11 · Room 2, Main Boarding House Due Nov 22, 2026 Paid | ₱650 · Jenny Lim Electricity · Room 3, Main Boarding House Due Nov 22, 2026 Overdue | ₱820 · Sample Tenant Electricity (Oct) · Room 1, Main Boarding House Due Nov 19, 2026 Overdue | ₱3,500 · Jenny Lim Rent 2026-11 · Room 3, Main Boarding House Due Nov 15, 2026 Overdue | No more bills | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/08-bills-overdue-filter.png": {
+  "route": "/o/bills?status=overdue",
+  "text": "All bills | ₱650 · Mark Bautista Electricity · Room 4, Main Boarding House Due Dec 7, 2026 Unpaid | ₱240 · Sample Tenant Water · Room 1, Main Boarding House Due Dec 5, 2026 Unpaid | ₱2,500 · Mark Bautista Rent 2026-11 · Room 4, Main Boarding House Due Nov 30, 2026 Partial | ₱650 · Paolo Ramos Electricity · Room 2, Main Boarding House Due Nov 29, 2026 Unpaid | ₱3,000 · Sample Tenant Rent 2026-11 · Room 1, Main Boarding House Due Nov 29, 2026 Partial | ₱4,500 · Paolo Ramos Rent 2026-11 · Room 2, Main Boarding House Due Nov 22, 2026 Paid | ₱650 · Jenny Lim Electricity · Room 3, Main Boarding House Due Nov 22, 2026 Overdue | ₱820 · Sample Tenant Electricity (Oct) · Room 1, Main Boarding House Due Nov 19, 2026 Overdue | ₱3,500 · Jenny Lim Rent 2026-11 · Room 3, Main Boarding House Due Nov 15, 2026 Overdue | No more bills | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/09-bill-detail.png": {
+  "route": "/o/bills/bill/b9bd7c2b-fe97-45ea-9fbc-5c919a5eb2ce",
+  "text": "Back | Bill | Void bill | Rent 2026-11 Rent bill Paid ₱4,500 Paid in full Payment progress: ₱4,500 of ₱4,500 paid Paid ₱4,500 | DETAILS | Type Monthly rent | Billed amount ₱4,500 | Due date Nov 22, 2026 | Payments submitted 1 | PAYMENT HISTORY 1 | Share receipt | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/10-rooms.png": {
+  "route": "/o/rooms",
+  "text": "Rooms | Add | Notifications, 5 new 5 | MAIN BOARDING HOUSE 4/11 occupied | Room 1 ₱3,000 monthly · 1/2 occupied 1 free | Room 2 ₱4,500 monthly · 1/1 occupied Full | Room 3 ₱3,500 monthly · 1/2 occupied 1 free | Room 4 ₱2,500 monthly · 1/4 occupied 3 free | Room 5 ₱3,800 monthly · 0/2 occupied 2 free | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/11-new-house.png": {
+  "route": "/o/rooms/new-house",
+  "text": "Back | New boarding house | Name | Address | Create house | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/12-new-room.png": {
+  "route": "/o/rooms/new-room?houseId=9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a",
+  "text": "Back | New room | Room name | Capacity (beds) | How many tenants can share this room | Monthly rate (₱) | Default rent for new tenants in this room | Notes (optional) | Create room | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/13-house-detail.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a",
+  "text": "Back | Main Boarding House | Edit house | Show menu | Name Main Boarding House Address Sample Address, Philippines | POLICIES House rules What tenants see and acknowledge | Recurring charges Electricity, water, wifi — billed automatically each month | Expenses Repairs, utilities, supplies — track what this house costs you | Catalog | Orders | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/14-house-edit.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/edit",
+  "text": "Back | Edit boarding house | Name | Address | Save changes | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/15-catalog.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/catalog",
+  "text": "Back | Catalog | Archive | Archive | Archive | Add item | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/16-catalog-new-item.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/catalog/new",
+  "text": "Close | Add item | Leave empty for unlimited | Leave empty for no promo | Promo starts (optional) None | Promo ends (optional) None | Add item | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/17-catalog-edit-item.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/catalog/4eaab1d7-4d0f-43a5-a0df-13ec274ef4ff/edit",
+  "text": "Close | Add item | Leave empty for unlimited | Leave empty for no promo | Promo starts (optional) None | Promo ends (optional) None | Add item | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/18-house-orders.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/orders",
+  "text": "Back | Orders | No orders yet Orders from your tenants will appear here. | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/19-house-rules.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/rules",
+  "text": "Back | House rules | Delete | Delete | Delete | Add rule | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/20-bill-templates.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/bill-templates",
+  "text": "Back | Recurring charges | No recurring charges yet Set up electricity, water or wifi once and StayNa bills it automatically every month. | Add template | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/21-bill-template-new.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/bill-templates/new",
+  "text": "Close | New recurring charge | Name | Amount (₱) | Due day | Day of the month the generated bill falls due (1–28) | Scope | Add template | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/22-expenses.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/expenses",
+  "text": "Back | Expenses | Delete | Delete | Delete | No more expenses | Add expense | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/23-expense-new.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/expenses/new",
+  "text": "Close | New expense | Amount (₱) | Category | Repairs | Date incurred | Nov 26, 2026 | Note (optional) | Add expense | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/24-expense-edit.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a/expenses/7a83c552-94f9-4ccb-858c-2596239fe132/edit",
+  "text": "Close | New expense | Amount (₱) | Category | Repairs | Date incurred | Nov 26, 2026 | Note (optional) | Add expense | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/25-room-detail.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec",
+  "text": "Back | Room 2 | Edit room | Show menu | Main Boarding House ₱4,500 / month Full Capacity 1 · 1 occupied | TENANTS (1/1) | PR Paolo Ramos ₱4,500 · due day 5 Active | Add | Nothing listed yet. Add beds, fans, lockers… | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/26-room-edit.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/edit",
+  "text": "Back | Edit room | Room name | Capacity (beds) | How many tenants can share this room | Monthly rate (₱) | Default rent for new tenants in this room | Notes (optional) | Save changes | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/27-add-tenant.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/add-tenant",
+  "text": "Back | Add tenant | Tenant name | Monthly rent (₱) | Rent due day | Day of the month (1–28) | Move-in date | Nov 26, 2026 | Grace period (days) | Days after the due date before a bill counts as overdue | Accepted payment methods (optional) | Late payment rules (optional) | Deposit held (₱, optional) | Leave 0 if none | Advance held (₱, optional) | Leave 0 if none | Add tenant | An invite code will be generated for the tenant to create their account. | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/28-tenancy-detail.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193",
+  "text": "Back | Paolo Ramos | P Paolo Ramos Room 2 · Main Boarding House Active | Email Not registered yet Phone — Rent ₱4,500 · due 5th of each month Moved in Aug 27, 2026 | PAYMENT TERMS | Grace period None | ADDRESS & ID | The tenant has not registered an account yet. Address and ID can be added once they sign up. | Add | Add charge | Electricity Other charge · due Nov 29, 2026 ₱650 Unpaid | Rent 2026-11 Monthly rent · due Nov 22, 2026 ₱4,500 Paid | View statement A dated ledger of charges and payments, with PDF export. | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/29-tenancy-edit.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193/edit",
+  "text": "Back | Add tenant | Tenant name | Monthly rent (₱) | Rent due day | Day of the month (1–28) | Move-in date | Nov 26, 2026 | Grace period (days) | Days after the due date before a bill counts as overdue | Accepted payment methods (optional) | Late payment rules (optional) | Deposit held (₱, optional) | Leave 0 if none | Advance held (₱, optional) | Leave 0 if none | Add tenant | An invite code will be generated for the tenant to create their account. | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/30-tenant-identity.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193/identity",
+  "text": "Back | Address & ID | These details are private — visible only to you. Use them for your own records (e.g. collected on paper at move-in). | Permanent address | ID type | ID number | Save changes | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/31-add-guest.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193/add-guest",
+  "text": "Close | Add guest | Guest name | Monthly fee (₱, optional) | Leave blank to use the room or house default. | Add guest | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/32-add-charge.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193/add-charge",
+  "text": "Close | Add charge | Description | Amount (₱) | Due date | Nov 26, 2026 | Add charge | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/33-transfer-room.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec/tenancy/be811491-d3f5-4a19-a83d-90c850d33193/transfer",
+  "text": "Close | Transfer room | Paolo Ramos · currently in Room 2 (Main Boarding House) at ₱4,500/month | New room | Main Boarding House | Room 1 · ₱3,000/month 1/2 occupied | Room 2 · ₱4,500/month Current room | Room 3 · ₱3,500/month 1/2 occupied | Room 4 · ₱2,500/month 1/4 occupied | Room 5 · ₱3,800/month 0/2 occupied | Effective date | Nov 26, 2026 | New monthly rent (₱) | The old room is billed up to the day before the transfer; the new room from the transfer date — both prorated by days of use. | Transfer room | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/34-statement-of-account.png": {
+  "route": "/statement/be811491-d3f5-4a19-a83d-90c850d33193",
+  "text": "Statement of Account | Export PDF | Main Boarding House Sample Address, Philippines Tenant Paolo Ramos Room Room 2 Owner Marlo Demo Owner | Change | LEDGER | Opening balance ₱0.00 Rent 2026-11 Nov 22, 2026 +₱4,500.00 ₱4,500.00 Payment received Nov 25, 2026 -₱4,500.00 ₱0.00 Total Charges ₱4,500.00 Total Payments ₱4,500.00 Closing balance ₱0.00 | MEMOS | Deposit held ₱0.00 Advance held ₱0.00 Pending review None Memos are informational and not part of the running balance. Payments still in review are excluded until accepted."
+ },
+ "owner/35-payments.png": {
+  "route": "/o/payments",
+  "text": "Payments | Notifications, 5 new 5 | Pending | History | ₱240 · Sample Tenant Water · Room 1, Main Boarding House Submitted Nov 25, 2026 Pending | ₱500 · Mark Bautista Rent 2026-11 · Room 4, Main Boarding House Submitted Nov 25, 2026 Pending | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/36-payment-review.png": {
+  "route": "/o/payments/review/8f6e575e-ac1f-4b43-b09a-2f973d19db05",
+  "text": "Back | Review payment | ₱500 Pending | DETAILS | Tenant Mark Bautista | Room Room 4, Main Boarding House | Bill Rent 2026-11 (₱2,500) | Bill due Nov 30, 2026 | Submitted Nov 25, 2026 | Reject… | Accept | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/37-tickets.png": {
+  "route": "/o/tickets",
+  "text": "Tickets | Visitor passes | Notifications, 5 new 5 | Active (2) | Resolved (0) | Electricity bill looks too high Sample Tenant · Room 1, Main Boarding House Billing · 6m ago Open | Leaking faucet in the bathroom Sample Tenant · Room 1, Main Boarding House Maintenance · 6m ago In progress 2 | No more tickets | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/38-ticket-detail.png": {
+  "route": "/o/tickets/ticket/e7fc3017-286e-49fc-a356-4aa9f5210314",
+  "text": "Back | Ticket | Leaking faucet in the bathroom In progress | Maintenance · Filed Nov 25, 2026 | Open In progress Resolved | Sample Tenant Room 1, Main Boarding House | The cold-water faucet drips constantly since Monday. | COMMENTS 2 | Plumber is coming on Saturday morning. 6m ago | ST Sample Tenant Thank you, I will be home. 6m ago | Mark resolved | Send | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/39-visitor-passes.png": {
+  "route": "/o/tickets/visitor-passes",
+  "text": "Back | Visitor passes | Pending (1) | Decided (0) | Deny… | Approve | No more visitor passes | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/40-profile.png": {
+  "route": "/o/profile",
+  "text": "Profile | Edit profile | Notifications, 5 new 5 | M Marlo Demo Owner owner@example.com | Appearance | Change password | Help & support hello@stayna.app | Terms of service | Privacy policy | About boarding_house 1.0.0 (1) | Replay app tour Show the guided tips again on each screen | FAQs | Log out | Delete account | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/41-profile-edit.png": {
+  "route": "/profile/edit",
+  "text": "Edit profile | M | Name | Phone (optional) | Save changes"
+ },
+ "owner/42-change-password.png": {
+  "route": "/profile/change-password",
+  "text": "Change password | Changing your password signs you out of your other devices. | Current password | Show password | New password | Show password | At least 8 characters | Confirm new password | Show password | Change password"
+ },
+ "owner/43-delete-account.png": {
+  "route": "/profile/delete-account",
+  "text": "Delete account | This permanently deletes your account | Signing in is disabled permanently — this cannot be undone. | Your personal information (name, email, phone, photos) is removed. | Payment and billing records are retained, as described in the privacy policy. | Password | Show password | Confirms it is really you | Type DELETE to confirm | Delete my account | Cancel"
+ },
+ "owner/44-appearance.png": {
+  "route": "/appearance",
+  "text": "Appearance | LANGUAGE | System default | English | Filipino | BRIGHTNESS | Light | System | Dark | THEME | Default | Japanese | Forest | Sunset | ACCENT COLOR | Your theme applies to your tenants too."
+ },
+ "owner/45-notifications.png": {
+  "route": "/notifications",
+  "text": "Notifications | Mark all read | Visitor pass requested Sample Tenant requested a pass for Carla Tenant-Sister on 2026-11-29 6m ago | New comment Sample Tenant commented on \"Leaking faucet in the bathroom\" 6m ago | New ticket Sample Tenant filed \"Electricity bill looks too high\" 6m ago | New ticket Sample Tenant filed \"Leaking faucet in the bathroom\" 6m ago | Tenant joined Sample Tenant accepted your invite for room Room 1. 6m ago | No more notifications"
+ },
+ "owner/46-faq.png": {
+  "route": "/faq",
+  "text": "FAQs | How does a tenant join a boarding house? | How do I review a submitted payment? | How do I move a tenant to a different room? | How does moving a tenant out work? | Can I cancel or correct a bill after issuing it? | Where do I set grace periods, accepted payment methods, or late-payment rules?"
+ },
+ "owner/47-rooms-onboarding-tour.png": {
+  "route": "/o/rooms",
+  "text": "Skip | Next | Rooms | Add | Notifications, 5 new 5 | MAIN BOARDING HOUSE 4/11 occupied | Room 1 ₱3,000 monthly · 1/2 occupied 1 free | Room 2 ₱4,500 monthly · 1/1 occupied Full | Room 3 ₱3,500 monthly · 1/2 occupied 1 free | Room 4 ₱2,500 monthly · 1/4 occupied 3 free | Room 5 ₱3,800 monthly · 0/2 occupied 2 free | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/48-dashboard-dark.png": {
+  "route": "/o/dashboard",
+  "text": "Dashboard | Notifications, 5 new 5 | COLLECTED ₱7,000 | OUTSTANDING ₱9,510 | Revenue · last 6 months Jun Jul Aug Sep Oct Nov ₱4.2k ₱8.4k | Occupancy 36% 4/11 | ACTIVE TENANTS 4 | Arrears aging | Revenue report | Profit & loss | Payments to review 2 · ₱740 | Overdue bills 3 · ₱4,970 | Open tickets 2 | YOUR PLAN | Manage plan | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/49-rooms-dark.png": {
+  "route": "/o/rooms",
+  "text": "Rooms | Add | Notifications, 5 new 5 | MAIN BOARDING HOUSE 4/11 occupied | Room 1 ₱3,000 monthly · 1/2 occupied 1 free | Room 2 ₱4,500 monthly · 1/1 occupied Full | Room 3 ₱3,500 monthly · 1/2 occupied 1 free | Room 4 ₱2,500 monthly · 1/4 occupied 3 free | Room 5 ₱3,800 monthly · 0/2 occupied 2 free | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/50-payments-dark.png": {
+  "route": "/o/payments",
+  "text": "Payments | Notifications, 5 new 5 | Pending | History | ₱240 · Sample Tenant Water · Room 1, Main Boarding House Submitted Nov 25, 2026 Pending | ₱500 · Mark Bautista Rent 2026-11 · Room 4, Main Boarding House Submitted Nov 25, 2026 Pending | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/13b-house-menu.png": {
+  "route": "/o/rooms/house/9f2f0f91-a2b6-4aa6-83b5-096e22cd2c0a",
+  "text": "Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/25b-room-menu.png": {
+  "route": "/o/rooms/room/b2282372-75cb-4613-8b99-e61b8cf7acec",
+  "text": "Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "owner/10b-rooms-add-menu.png": {
+  "route": "/o/rooms",
+  "text": "Dismiss | Add room to Main Boarding House | Add boarding house | Dashboard | Rooms | Payments | Tickets | Profile"
+ },
+ "00-auth/06-unknown-route.png": {
+  "route": "/this-route-does-not-exist",
+  "text": "StayNa | Page not found | That link doesn't match any screen. It may be old or mistyped. | Go home"
+ }
+}

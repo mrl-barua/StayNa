@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
+import '../../rooms/presentation/widgets/date_pill_row.dart';
 import '../application/visitor_passes_providers.dart';
 import '../data/visitor_passes_repository.dart';
 
@@ -91,10 +95,26 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.visitorPassRequestTitle)),
+      appBar: AppTopBar(title: l10n.visitorPassRequestTitle, close: true),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.visitorPassRequestButton,
+            large: true,
+            busy: _submitting,
+            onPressed: _submit,
+          ),
+        ],
+      ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -111,29 +131,13 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
                       ? l10n.visitorPassNameRequired
                       : null,
                 ),
-                const SizedBox(height: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.visitorPassDateLabel,
-                        style: Theme.of(context).textTheme.labelMedium),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: _pickVisitDate,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          suffixIcon: Icon(Icons.event_outlined),
-                        ),
-                        child: Text(
-                          formatDate(_visitDate),
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ),
-                    ),
-                  ],
+                Gaps.h16,
+                DatePillRow(
+                  label: l10n.visitorPassDateLabel,
+                  value: formatDate(_visitDate),
+                  onTap: _pickVisitDate,
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.visitorPassDurationFieldLabel,
                   controller: _duration,
@@ -149,7 +153,7 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
+                Gaps.h16,
                 LabeledTextField(
                   label: l10n.visitorPassNoteFieldLabel,
                   controller: _note,
@@ -158,21 +162,9 @@ class _NewVisitorPassScreenState extends ConsumerState<NewVisitorPassScreen> {
                   maxLines: 3,
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(l10n.visitorPassRequestButton),
-                ),
               ],
             ),
           ),

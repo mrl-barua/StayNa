@@ -594,7 +594,7 @@
   "transferEffectiveDateLabel": "Effective date",
   "transferNewRentLabel": "New monthly rent (₱)",
   "transferProratedNote": "The old room is billed up to the day before the transfer; the new room from the transfer date — both prorated by days of use.",
-  "myRoomTitle": "My Room",
+  "myRoomTitle": "My room",
   "myRoomEmptyTitle": "No active room",
   "myRoomEmptyBody": "Your account is not linked to a room right now. Contact your boarding house owner.",
   "myRoomTourWelcomeTitle": "Welcome to StayNa",
@@ -1226,5 +1226,17 @@
   "@paymentsReviewHeroLabel": {"placeholders": {"tenant": {"type": "String"}}},
   "paymentsReviewHeroNote": "toward {bill} of {amount}",
   "@paymentsReviewHeroNote": {"placeholders": {"bill": {"type": "String"}, "amount": {"type": "String"}}},
-  "notificationsUnread": "Unread"
+  "notificationsUnread": "Unread",
+
+  "myRoomBedsLabel": "Beds",
+  "myRoomBedsValue": "{occupied} of {capacity}",
+  "@myRoomBedsValue": {"placeholders": {"occupied": {"type": "String"}, "capacity": {"type": "String"}}},
+  "myRoomDueDayValue": "Day {day}",
+  "@myRoomDueDayValue": {"placeholders": {"day": {"type": "String"}}},
+  "ticketsAddPhotoTooltip": "Add photo",
+  "ticketsRemovePhotoTooltip": "Remove photo",
+  "catalogAddOneTooltip": "Add one more {name}",
+  "@catalogAddOneTooltip": {"placeholders": {"name": {"type": "String"}}},
+  "catalogRemoveOneTooltip": "Remove one {name}",
+  "@catalogRemoveOneTooltip": {"placeholders": {"name": {"type": "String"}}}
 }

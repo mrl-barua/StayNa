@@ -468,7 +468,7 @@
   "transferEffectiveDateLabel": "Petsang magiging epektibo",
   "transferNewRentLabel": "Bagong buwanang renta (₱)",
   "transferProratedNote": "Ang lumang kwarto ay babayaran hanggang sa araw bago ang transfer; ang bagong kwarto naman mula sa petsa ng transfer — parehong naka-prorate ayon sa araw ng paggamit.",
-  "myRoomTitle": "Ang Kwarto Ko",
+  "myRoomTitle": "Ang kwarto ko",
   "myRoomEmptyTitle": "Walang aktibong kwarto",
   "myRoomEmptyBody": "Hindi naka-link ang account mo sa kwarto ngayon. Makipag-ugnayan sa owner ng boarding house mo.",
   "myRoomTourWelcomeTitle": "Welcome sa StayNa",
@@ -989,5 +989,13 @@
 
   "paymentsReviewHeroLabel": "Nagbayad si {tenant}",
   "paymentsReviewHeroNote": "para sa {bill} na {amount}",
-  "notificationsUnread": "Hindi pa nababasa"
+  "notificationsUnread": "Hindi pa nababasa",
+
+  "myRoomBedsLabel": "Higaan",
+  "myRoomBedsValue": "{occupied} sa {capacity}",
+  "myRoomDueDayValue": "Ika-{day}",
+  "ticketsAddPhotoTooltip": "Magdagdag ng larawan",
+  "ticketsRemovePhotoTooltip": "Alisin ang larawan",
+  "catalogAddOneTooltip": "Dagdagan ng isa ang {name}",
+  "catalogRemoveOneTooltip": "Bawasan ng isa ang {name}"
 }

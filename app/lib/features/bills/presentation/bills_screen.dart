@@ -4,13 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/onboarding/screen_tour.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/load_more_footer.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../../my_room/application/my_room_providers.dart';
@@ -18,6 +21,9 @@ import '../../statements/data/statements_repository.dart';
 import '../application/bills_providers.dart';
 import '../domain/models.dart';
 import 'widgets/badges.dart';
+
+/// Vertical-only padding for a card that holds rows.
+const _rows = EdgeInsets.symmetric(vertical: Insets.sm);
 
 class BillsScreen extends ConsumerStatefulWidget {
   const BillsScreen({super.key});
@@ -79,6 +85,40 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     }
   }
 
+  /// The two statement actions, offered whenever there is an active tenancy
+  /// (also while the bills load, fail or come back empty).
+  Widget _statementCard(String tenancyId) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, Insets.sm, Insets.lg, 0),
+      child: AppCard(
+        padding: _rows,
+        child: Column(
+          children: [
+            ListRow(
+              key: _statementKey,
+              title: l10n.billsStatementOfAccountAction,
+              chevron: true,
+              onTap: () => context.push('/statement/$tenancyId'),
+            ),
+            ListRow(
+              title: l10n.billsDownloadStatementTooltip,
+              onTap: _downloadingStatement
+                  ? null
+                  : () => _downloadStatement(tenancyId),
+              trailing: _downloadingStatement
+                  ? const SizedBox.square(
+                      dimension: IconSizes.md,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.ios_share_outlined, size: IconSizes.md),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -88,55 +128,36 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     // when there's an active tenancy.
     final tenancyId = ref.watch(myRoomProvider).valueOrNull?.id;
 
+    // Loading, error and empty states keep the statement actions above them.
+    Widget withStatement(Widget child) => tenancyId == null
+        ? child
+        : Column(children: [_statementCard(tenancyId), Expanded(child: child)]);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tabBills),
-        actions: [
-          if (tenancyId != null) ...[
-            IconButton(
-              key: _statementKey,
-              tooltip: l10n.billsStatementOfAccountAction,
-              icon: const Icon(Icons.description_outlined),
-              onPressed: () => context.push('/statement/$tenancyId'),
-            ),
-            _downloadingStatement
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  )
-                : IconButton(
-                    tooltip: l10n.billsDownloadStatementTooltip,
-                    icon: const Icon(Icons.ios_share_outlined),
-                    onPressed: () => _downloadStatement(tenancyId),
-                  ),
-          ],
-        ],
-      ),
+      appBar: AppTopBar(title: l10n.tabBills, root: true),
       // A failed loadMore keeps the already-loaded items (AsyncError
       // .copyWithPrevious): without skipError the whole screen would flip to
       // the error view and lose scroll position. The tail failure surfaces
       // inline in the footer instead.
       body: bills.when(
         skipError: true,
-        loading: () => const SkeletonList(),
-        error: (error, _) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(myBillsProvider),
+        loading: () => withStatement(const SkeletonList()),
+        error: (error, _) => withStatement(
+          ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(myBillsProvider),
+          ),
         ),
         data: (state) {
           final all = state.items;
           if (all.isEmpty) {
-            return RefreshableEmpty(
-              onRefresh: () => ref.refresh(myBillsProvider.future),
-              child: EmptyStateView(
-                title: l10n.billsEmptyTitle,
-                message: l10n.billsEmptyMessage,
+            return withStatement(
+              RefreshableEmpty(
+                onRefresh: () => ref.refresh(myBillsProvider.future),
+                child: EmptyStateView(
+                  title: l10n.billsEmptyTitle,
+                  message: l10n.billsEmptyMessage,
+                ),
               ),
             );
           }
@@ -150,6 +171,15 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
             for (final b in all)
               if (b.isSettled) b,
           ];
+          Widget card(List<Bill> rows) => Padding(
+                padding: Insets.screenH,
+                child: AppCard(
+                  padding: _rows,
+                  child: Column(
+                    children: [for (final bill in rows) _BillRow(bill: bill)],
+                  ),
+                ),
+              );
           return ScreenTour(
             screenId: 't_bills',
             steps: [
@@ -173,17 +203,23 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
               onRefresh: () => ref.refresh(myBillsProvider.future),
               child: ListView(
                 controller: _controller,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(bottom: navBarInset(context)),
                 children: [
+                  if (tenancyId != null) _statementCard(tenancyId),
                   if (outstanding.isNotEmpty) ...[
                     SectionHeader(
-                        key: _outstandingKey,
-                        title: l10n.billsSectionOutstanding),
-                    for (final bill in outstanding) _BillRow(bill: bill),
+                      key: _outstandingKey,
+                      title: l10n.billsSectionOutstanding,
+                    ),
+                    card(outstanding),
                   ],
                   if (settled.isNotEmpty) ...[
                     SectionHeader(
-                        key: _settledKey, title: l10n.billsSectionSettled),
-                    for (final bill in settled) _BillRow(bill: bill),
+                      key: _settledKey,
+                      title: l10n.billsSectionSettled,
+                    ),
+                    card(settled),
                   ],
                   LoadMoreFooter(
                     noun: context.l10n.nounBills,
@@ -210,45 +246,22 @@ class _BillRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      children: [
-        ListTile(
-          onTap: () => context.push('/t/bills/bill/${bill.id}'),
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.background,
-              borderRadius: AppRadius.controlAll,
-              border: Border.all(color: colors.divider, width: 0.5),
-            ),
-            child: Icon(bill.type.icon, color: colors.textSecondary),
-          ),
-          title: Text(
-            bill.description,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          subtitle: Text(
-            context.l10n.billsAmountDue(
-              formatPeso(bill.amount),
-              formatDate(bill.dueDate),
-            ),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall!.copyWith(color: colors.textSecondary),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              billStatusBadge(context, bill.status),
-              Gaps.w4,
-              Icon(Icons.chevron_right, color: colors.textSecondary),
-            ],
-          ),
-        ),
-        Divider(height: 0.5, indent: 72, color: colors.divider),
-      ],
+    return ListRow(
+      onTap: () => context.push('/t/bills/bill/${bill.id}'),
+      title: bill.description,
+      subtitle: context.l10n.billsTypeAndDue(
+        billTypeLabel(context, bill.type),
+        formatDate(bill.dueDate),
+      ),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          AmountText(formatPeso(bill.amount)),
+          Gaps.h4,
+          billStatusBadge(context, bill.status),
+        ],
+      ),
     );
   }
 }

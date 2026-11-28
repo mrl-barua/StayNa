@@ -7,12 +7,16 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/image_picking.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/labeled_text_field.dart';
+import '../../../core/widgets/list_row.dart';
 import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../l10n/l10n.dart';
 import '../application/bills_providers.dart';
@@ -54,20 +58,30 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(l10n.profileTakePhoto),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Insets.lg,
+            0,
+            Insets.lg,
+            Insets.lg,
+          ),
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListRow(
+                  title: l10n.profileTakePhoto,
+                  onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+                ),
+                ListRow(
+                  title: l10n.profileChooseFromGallery,
+                  onTap: () =>
+                      Navigator.pop(sheetContext, ImageSource.gallery),
+                ),
+              ],
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(l10n.profileChooseFromGallery),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -125,13 +139,29 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
     final remaining = widget.bill?.remaining;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.billsSubmitPaymentAction)),
+      appBar: AppTopBar(title: l10n.billsSubmitPaymentAction, close: true),
+      bottomNavigationBar: BottomActions(
+        children: [
+          AppButton(
+            label: l10n.paymentsSubmitForReviewButton,
+            large: true,
+            busy: _submitting,
+            onPressed: _submit,
+          ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navBarInset(context)),
+          padding: EdgeInsets.fromLTRB(
+            Insets.lg,
+            Insets.sm,
+            Insets.lg,
+            navBarInset(context),
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -165,20 +195,24 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                         return const SizedBox.shrink();
                       }
                       return Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.only(
+                          top: Insets.sm,
+                          left: Insets.xs,
+                        ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.error_outline,
-                                size: 16, color: colors.warning),
-                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.error_outline,
+                              size: IconSizes.sm,
+                              color: colors.warning,
+                            ),
+                            Gaps.w8,
                             Expanded(
                               child: Text(
                                 l10n.paymentsOverpayWarning(
                                     formatPeso(remaining)),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
+                                style: text.bodySmall!
                                     .copyWith(color: colors.warning),
                               ),
                             ),
@@ -187,37 +221,22 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
                       );
                     },
                   ),
-                const SizedBox(height: 24),
-                Text(l10n.paymentsProofOfPaymentLabel,
-                    style: Theme.of(context).textTheme.labelMedium),
-                const SizedBox(height: 8),
+                Gaps.h24,
                 _ProofPicker(proof: _proof, onTap: _pickProof),
                 if (_proofError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _proofError!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall!
-                        .copyWith(color: colors.danger),
+                  Gaps.h8,
+                  Padding(
+                    padding: const EdgeInsets.only(left: Insets.xs),
+                    child: Text(
+                      _proofError!,
+                      style: text.bodySmall!.copyWith(color: colors.danger),
+                    ),
                   ),
                 ],
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  Gaps.h16,
                   ErrorBanner(message: _error!),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(l10n.paymentsSubmitForReviewButton),
-                ),
               ],
             ),
           ),
@@ -227,6 +246,8 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   }
 }
 
+/// The proof photo: a sunk block asking for it, then the photo itself with a
+/// circle button to change it.
 class _ProofPicker extends StatelessWidget {
   const _ProofPicker({required this.proof, required this.onTap});
 
@@ -235,62 +256,60 @@ class _ProofPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AspectRatio(
-        aspectRatio: 4 / 3,
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.background,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.divider),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: proof == null
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.add_a_photo_outlined,
-                        size: 48, color: colors.textSecondary),
-                    const SizedBox(height: 8),
-                    Text(
-                      context.l10n.paymentsAddProofPhotoHint,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium!
-                          .copyWith(color: colors.textSecondary),
-                    ),
-                  ],
-                )
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.file(File(proof!.path), fit: BoxFit.cover),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          context.l10n.paymentsChangePhotoLabel,
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelSmall!
-                              .copyWith(color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
+    if (proof == null) {
+      return AppCard(
+        color: context.colors.sunk,
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.cardPad,
+          vertical: Insets.xxl,
         ),
-      ),
+        child: Column(
+          children: [
+            const Icon(Icons.photo_camera_outlined, size: IconSizes.lg),
+            Gaps.h12,
+            Text(l10n.paymentsProofOfPaymentLabel, style: text.titleMedium),
+            Gaps.h8,
+            Text(
+              l10n.paymentsAddProofPhotoHint,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium,
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: Insets.xs, bottom: Insets.sm),
+          child: Text(l10n.paymentsProofOfPaymentLabel, style: text.titleSmall),
+        ),
+        ClipRRect(
+          borderRadius: AppRadius.cardAll,
+          child: AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(File(proof!.path), fit: BoxFit.cover),
+                Positioned(
+                  right: Insets.md,
+                  bottom: Insets.md,
+                  child: CircleButton(
+                    icon: Icons.edit_outlined,
+                    tooltip: l10n.paymentsChangePhotoLabel,
+                    onPressed: onTap,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

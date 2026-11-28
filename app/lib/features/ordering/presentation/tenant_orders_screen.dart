@@ -4,8 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
 import '../application/ordering_providers.dart';
@@ -40,7 +45,7 @@ class _TenantOrdersBody extends ConsumerWidget {
     final orders = ref.watch(tenantOrdersProvider(tenancyId));
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.orderMyOrdersTitle)),
+      appBar: AppTopBar(title: l10n.orderMyOrdersTitle),
       body: orders.when(
         loading: () => const SkeletonList(rows: 4),
         error: (e, _) => ErrorRetryView(
@@ -59,8 +64,15 @@ class _TenantOrdersBody extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(tenantOrdersProvider(tenancyId).future),
                 child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    Insets.sm,
+                    Insets.lg,
+                    navBarInset(context),
+                  ),
                   itemCount: list.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  separatorBuilder: (_, __) => Gaps.h12,
                   itemBuilder: (_, i) =>
                       _TenantOrderCard(tenancyId: tenancyId, order: list[i]),
                 ),
@@ -90,13 +102,15 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
         title: Text(l10n.orderCancelTitle),
         content: Text(l10n.orderCancelWithdrawBody),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.orderCancelKeepAction)),
-          TextButton(
+          AppButton(
+            label: l10n.orderCancelKeepAction,
+            kind: AppButtonKind.plain,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          AppButton(
+            label: l10n.orderCancelAction,
+            kind: AppButtonKind.dangerConfirm,
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            child: Text(l10n.orderCancelAction),
           ),
         ],
       ),
@@ -121,64 +135,70 @@ class _TenantOrderCardState extends ConsumerState<_TenantOrderCard> {
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final muted = text.bodyMedium!.copyWith(color: colors.textSecondary);
     final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.all(16),
+    final canPay = o.status == OrderStatus.confirmed && o.linkedBillId != null;
+    final canCancel = o.status == OrderStatus.pending;
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Expanded(
+                child: Text(
+                  formatRelativeDate(l10n, o.createdAt),
+                  style: text.bodySmall,
+                ),
+              ),
+              Gaps.w12,
               orderStatusBadge(context, o.status),
-              Text(formatRelativeDate(context.l10n, o.createdAt),
-                  style: theme.textTheme.bodySmall),
             ],
           ),
-          const SizedBox(height: 8),
+          Gaps.h12,
           for (final l in o.lines)
-            Text('${l.quantity}× ${l.nameSnapshot}'),
-          if (o.requestedSlot != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                  l10n.orderRequestedLabel(
-                      orderSlotLabel(context, o.requestedSlot!)),
-                  style: theme.textTheme.bodyMedium!
-                      .copyWith(color: context.colors.textSecondary)),
+            Text('${l.quantity}× ${l.nameSnapshot}', style: text.bodyLarge),
+          if (o.requestedSlot != null) ...[
+            Gaps.h4,
+            Text(
+              l10n.orderRequestedLabel(
+                orderSlotLabel(context, o.requestedSlot!),
+              ),
+              style: muted,
             ),
-          const SizedBox(height: 4),
-          Text(l10n.orderTotalLabel(formatPeso(o.total)),
-              style: theme.textTheme.titleMedium),
-          if (o.status == OrderStatus.declined && o.declineReason != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(l10n.orderDeclinedReasonDisplay(o.declineReason!),
-                  style: theme.textTheme.bodyMedium!
-                      .copyWith(color: context.colors.danger)),
+          ],
+          Gaps.h12,
+          Row(
+            children: [
+              Expanded(child: Text(l10n.orderTotalWord, style: muted)),
+              AmountText(formatPeso(o.total)),
+            ],
+          ),
+          if (o.status == OrderStatus.declined && o.declineReason != null) ...[
+            Gaps.h4,
+            Text(
+              l10n.orderDeclinedReasonDisplay(o.declineReason!),
+              style: text.bodyMedium!.copyWith(color: colors.danger),
             ),
-          const SizedBox(height: 8),
-          if (_busy)
-            const SizedBox(
-                height: 18,
-                width: 18,
-                child: CircularProgressIndicator(strokeWidth: 2))
-          else
-            Wrap(
-              spacing: 8,
-              children: [
-                if (o.status == OrderStatus.confirmed && o.linkedBillId != null)
-                  FilledButton(
-                    onPressed: () =>
-                        context.push('/t/bills/bill/${o.linkedBillId}'),
-                    child: Text(l10n.orderPayAction),
-                  ),
-                if (o.status == OrderStatus.pending)
-                  OutlinedButton(
-                      onPressed: _cancel, child: Text(l10n.commonCancel)),
-              ],
-            ),
+          ],
+          if (canPay || canCancel) ...[
+            Gaps.h12,
+            if (canPay)
+              AppButton(
+                label: l10n.orderPayAction,
+                onPressed: () =>
+                    context.push('/t/bills/bill/${o.linkedBillId}'),
+              ),
+            if (canCancel)
+              AppButton(
+                label: l10n.commonCancel,
+                kind: AppButtonKind.danger,
+                busy: _busy,
+                onPressed: _cancel,
+              ),
+          ],
         ],
       ),
     );

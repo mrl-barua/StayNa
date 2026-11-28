@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/app_controls.dart';
 import '../../../../core/widgets/async_states.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../l10n/l10n.dart';
@@ -25,11 +26,11 @@ class ResolveMyTenancy extends ConsumerWidget {
     final myRoom = ref.watch(myRoomProvider);
     return myRoom.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppTopBar(title: title),
         body: const SkeletonList(rows: 4),
       ),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppTopBar(title: title),
         body: ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(myRoomProvider),
@@ -37,7 +38,7 @@ class ResolveMyTenancy extends ConsumerWidget {
       ),
       data: (room) => room == null
           ? Scaffold(
-              appBar: AppBar(title: Text(title)),
+              appBar: AppTopBar(title: title),
               body: EmptyStateView(
                 title: context.l10n.orderNoActiveRoomTitle,
                 message: context.l10n.orderNoActiveRoomBody,

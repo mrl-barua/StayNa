@@ -4,13 +4,26 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_controls.dart';
 import '../../../core/widgets/async_states.dart';
+import '../../../core/widgets/list_row.dart';
+import '../../../core/widgets/pill_nav_bar.dart';
+import '../../../core/widgets/section_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../application/my_room_providers.dart';
 import '../domain/models.dart';
+
+/// Vertical-only padding for a card that holds rows.
+const _rows = EdgeInsets.symmetric(vertical: Insets.sm);
+
+/// The 16 screen margin, for cards in a list whose section titles carry
+/// their own inset.
+Widget _gutter(Widget child) => Padding(padding: Insets.screenH, child: child);
 
 class MyRoomScreen extends ConsumerWidget {
   const MyRoomScreen({super.key});
@@ -33,7 +46,7 @@ class MyRoomScreen extends ConsumerWidget {
     final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.myRoomTitle)),
+      appBar: AppTopBar(title: l10n.myRoomTitle, root: true),
       body: myRoom.when(
         loading: () => const SkeletonList(),
         error: (error, _) => ErrorRetryView(
@@ -72,133 +85,84 @@ class MyRoomScreen extends ConsumerWidget {
             child: RefreshIndicator(
               onRefresh: () => _refresh(ref),
               child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(
+                  top: Insets.sm,
+                  bottom: navBarInset(context),
+                ),
                 children: [
-                  _RoomHeaderCard(key: _headerKey, room: room),
-                  _DetailsCard(key: _detailsKey, room: room),
-                  SectionHeader(title: l10n.myRoomItemsSectionTitle),
-                  if (room.items.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        l10n.myRoomNoItems,
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  for (final item in room.items)
-                    Column(
-                      children: [
-                        ListTile(
-                          leading: Icon(
-                            Icons.inventory_2_outlined,
-                            color: context.colors.textSecondary,
+                  _gutter(_RoomHeaderCard(key: _headerKey, room: room)),
+                  Gaps.h12,
+                  _gutter(
+                    AppCard(
+                      key: _policiesKey,
+                      padding: _rows,
+                      child: Column(
+                        children: [
+                          ListRow(
+                            title: l10n.houseRulesTitle,
+                            subtitle: l10n.myRoomHouseRulesSubtitle,
+                            chevron: true,
+                            onTap: () => context.push('/t/home/house-rules'),
                           ),
-                          title: Text(
-                            l10n.roomsItemNameQuantity(
-                              item.name,
-                              item.quantity,
+                          ListRow(
+                            title: l10n.myRoomVisitorPassesTitle,
+                            subtitle: l10n.myRoomVisitorPassesSubtitle,
+                            chevron: true,
+                            onTap: () => context.push('/t/home/visitor-passes'),
+                          ),
+                          if (room.orderingEnabled) ...[
+                            ListRow(
+                              title: l10n.myRoomOrderTitle,
+                              subtitle: l10n.myRoomOrderSubtitle,
+                              chevron: true,
+                              onTap: () =>
+                                  context.push('/t/home/order', extra: room.id),
                             ),
-                          ),
-                          subtitle:
-                              item.conditionNote == null ||
-                                  item.conditionNote!.isEmpty
-                              ? null
-                              : Text(
-                                  item.conditionNote!,
-                                  style: Theme.of(context).textTheme.bodySmall!
-                                      .copyWith(
-                                        color: context.colors.textSecondary,
-                                      ),
-                                ),
-                        ),
-                        Divider(
-                          height: 0.5,
-                          indent: 72,
-                          color: context.colors.divider,
-                        ),
-                      ],
+                            ListRow(
+                              title: l10n.myRoomMyOrdersTitle,
+                              subtitle: l10n.myRoomMyOrdersSubtitle,
+                              chevron: true,
+                              onTap: () => context.push(
+                                '/t/home/orders',
+                                extra: room.id,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  SectionHeader(title: l10n.housePoliciesSectionTitle),
-                  Column(
-                    key: _policiesKey,
-                    children: [
-                      ListTile(
-                        leading: Icon(
-                          Icons.gavel_outlined,
-                          color: context.colors.textSecondary,
-                        ),
-                        title: Text(l10n.houseRulesTitle),
-                        subtitle: Text(l10n.myRoomHouseRulesSubtitle),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => context.push('/t/home/house-rules'),
-                      ),
-                      Divider(
-                        height: 0.5,
-                        indent: 72,
-                        color: context.colors.divider,
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          Icons.badge_outlined,
-                          color: context.colors.textSecondary,
-                        ),
-                        title: Text(l10n.myRoomVisitorPassesTitle),
-                        subtitle: Text(l10n.myRoomVisitorPassesSubtitle),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => context.push('/t/home/visitor-passes'),
-                      ),
-                      Divider(
-                        height: 0.5,
-                        indent: 72,
-                        color: context.colors.divider,
-                      ),
-                    ],
                   ),
-                  if (room.orderingEnabled) ...[
-                    SectionHeader(title: l10n.houseOrderingSectionTitle),
-                    Column(
-                      children: [
-                        ListTile(
-                          leading: Icon(
-                            Icons.shopping_bag_outlined,
-                            color: context.colors.textSecondary,
-                          ),
-                          title: Text(l10n.myRoomOrderTitle),
-                          subtitle: Text(l10n.myRoomOrderSubtitle),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () =>
-                              context.push('/t/home/order', extra: room.id),
-                        ),
-                        Divider(
-                          height: 0.5,
-                          indent: 72,
-                          color: context.colors.divider,
-                        ),
-                        ListTile(
-                          leading: Icon(
-                            Icons.receipt_long_outlined,
-                            color: context.colors.textSecondary,
-                          ),
-                          title: Text(l10n.myRoomMyOrdersTitle),
-                          subtitle: Text(l10n.myRoomMyOrdersSubtitle),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () =>
-                              context.push('/t/home/orders', extra: room.id),
-                        ),
-                        Divider(
-                          height: 0.5,
-                          indent: 72,
-                          color: context.colors.divider,
-                        ),
-                      ],
+                  Gaps.h12,
+                  _gutter(_DetailsCard(key: _detailsKey, room: room)),
+                  SectionHeader(title: l10n.myRoomItemsSectionTitle),
+                  _gutter(
+                    AppCard(
+                      padding: _rows,
+                      child: room.items.isEmpty
+                          ? Align(
+                              alignment: Alignment.centerLeft,
+                              child: SectionHint(l10n.myRoomNoItems),
+                            )
+                          : Column(
+                              children: [
+                                for (final item in room.items)
+                                  ListRow(
+                                    title: l10n.roomsItemNameQuantity(
+                                      item.name,
+                                      item.quantity,
+                                    ),
+                                    subtitle:
+                                        item.conditionNote == null ||
+                                            item.conditionNote!.isEmpty
+                                        ? null
+                                        : item.conditionNote,
+                                  ),
+                              ],
+                            ),
                     ),
-                  ],
+                  ),
                   const _VacanciesSection(),
-                  const SizedBox(height: 32),
                 ],
               ),
             ),
@@ -209,6 +173,8 @@ class MyRoomScreen extends ConsumerWidget {
   }
 }
 
+/// The room on an ink field: house and address, the room name, then rent,
+/// due day and beds side by side.
 class _RoomHeaderCard extends StatelessWidget {
   const _RoomHeaderCard({super.key, required this.room});
 
@@ -216,61 +182,76 @@ class _RoomHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
+    final fg = context.colors.onInk;
+    Widget fact(String label, String value) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: Insets.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: text.bodySmall!.copyWith(color: fg)),
+            Gaps.h4,
+            // One line always: a long value shrinks instead of wrapping.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: text.titleLarge!.copyWith(color: fg),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return AppCard(
+      color: context.colors.ink,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${room.houseName} · ${room.houseAddress}',
+            style: text.bodyLarge!.copyWith(color: fg),
+          ),
+          Gaps.h12,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              room.roomName,
+              maxLines: 1,
+              style: text.displayLarge!.copyWith(color: fg),
+            ),
+          ),
+          Gaps.h16,
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(room.roomName, style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text(
-                '${room.houseName} · ${room.houseAddress}',
-                style: theme.textTheme.bodyMedium!.copyWith(
-                  color: context.colors.textSecondary,
-                ),
+              fact(l10n.tenancyRentLabel, formatPeso(room.monthlyRent)),
+              fact(
+                l10n.billsTicketDueLabel,
+                l10n.myRoomDueDayValue('${room.dueDay}'),
               ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.myRoomMonthlyRentLabel,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        Text(
-                          formatPeso(room.monthlyRent),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                      ],
-                    ),
-                  ),
-                  StatusBadge(
-                    label: l10n.myRoomDueBadge(formatDueDay(l10n, room.dueDay)),
-                    color: context.colors.accent,
-                  ),
-                ],
+              fact(
+                l10n.myRoomBedsLabel,
+                l10n.myRoomBedsValue('${room.occupied}', '${room.capacity}'),
               ),
-              if (room.notes != null && room.notes!.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(room.notes!, style: theme.textTheme.bodyMedium),
-              ],
             ],
           ),
-        ),
+          if (room.notes != null && room.notes!.isNotEmpty) ...[
+            Gaps.h12,
+            Text(room.notes!, style: text.bodyMedium!.copyWith(color: fg)),
+          ],
+        ],
       ),
     );
   }
 }
 
+/// Lease facts the hero has no room for.
 class _DetailsCard extends StatelessWidget {
   const _DetailsCard({super.key, required this.room});
 
@@ -278,71 +259,69 @@ class _DetailsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
 
-    Widget row(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium!.copyWith(
-                color: context.colors.textSecondary,
-              ),
-            ),
-          ),
-          Text(value, style: theme.textTheme.bodyMedium),
-        ],
-      ),
-    );
-
-    // Free-text terms can run long — stacked (label above, wrapped value
-    // below) instead of the fixed-width `row` above, which would overflow.
+    // Free-text terms can run long: label above, wrapped value below.
     Widget longRow(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Insets.cardPad,
+        vertical: Insets.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: theme.textTheme.bodyMedium!.copyWith(
+            style: text.bodyLarge!.copyWith(
               color: context.colors.textSecondary,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(value, style: theme.textTheme.bodyMedium),
+          Gaps.h4,
+          Text(value, style: text.bodyLarge),
         ],
       ),
     );
 
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Column(
-            children: [
-              row(l10n.tenancyMovedInLabel, formatDate(room.moveIn)),
-              row(
-                l10n.myRoomRoomSharingLabel,
-                l10n.myRoomSlotsOccupied(room.occupied, room.capacity),
-              ),
-              if (room.depositHeld > 0)
-                row(l10n.myRoomDepositHeldLabel, formatPeso(room.depositHeld)),
-              if (room.advanceHeld > 0)
-                row(l10n.myRoomAdvanceHeldLabel, formatPeso(room.advanceHeld)),
-              if (room.graceDays > 0)
-                row(l10n.tenancyGracePeriodLabel, l10n.tenancyDaysCount(room.graceDays)),
-              if (room.acceptedMethods != null &&
-                  room.acceptedMethods!.isNotEmpty)
-                longRow(l10n.tenancyPaymentMethodsLabel, room.acceptedMethods!),
-              if (room.lateRules != null && room.lateRules!.isNotEmpty)
-                longRow(l10n.tenancyLateRulesLabel, room.lateRules!),
-            ],
+    return AppCard(
+      padding: _rows,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DetailRow(
+            label: l10n.tenancyMovedInLabel,
+            value: formatDate(room.moveIn),
           ),
-        ),
+          DetailRow(
+            label: l10n.myRoomRoomSharingLabel,
+            value: l10n.myRoomSlotsOccupied(room.occupied, room.capacity),
+          ),
+          DetailRow(
+            label: l10n.billsTicketDueLabel,
+            value: formatDueDay(l10n, room.dueDay),
+          ),
+          if (room.depositHeld > 0)
+            DetailRow(
+              label: l10n.myRoomDepositHeldLabel,
+              value: formatPeso(room.depositHeld),
+              tabular: true,
+            ),
+          if (room.advanceHeld > 0)
+            DetailRow(
+              label: l10n.myRoomAdvanceHeldLabel,
+              value: formatPeso(room.advanceHeld),
+              tabular: true,
+            ),
+          if (room.graceDays > 0)
+            DetailRow(
+              label: l10n.tenancyGracePeriodLabel,
+              value: l10n.tenancyDaysCount(room.graceDays),
+            ),
+          if (room.acceptedMethods != null && room.acceptedMethods!.isNotEmpty)
+            longRow(l10n.tenancyPaymentMethodsLabel, room.acceptedMethods!),
+          if (room.lateRules != null && room.lateRules!.isNotEmpty)
+            longRow(l10n.tenancyLateRulesLabel, room.lateRules!),
+        ],
       ),
     );
   }
@@ -357,64 +336,47 @@ class _VacanciesSection extends ConsumerWidget {
     final l10n = context.l10n;
     return vacancies.when(
       loading: () => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: Insets.sm),
         child: SkeletonListTile(),
       ),
-      // The vacancy list is secondary info; fail quietly with a small note.
+      // The vacancy list is secondary info; fail quietly.
       error: (_, __) => const SizedBox.shrink(),
       data: (rooms) {
         if (rooms.isEmpty) return const SizedBox.shrink();
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader(title: l10n.myRoomVacanciesSectionTitle),
-            for (final vacancy in rooms)
-              Column(
-                children: [
-                  ListTile(
-                    leading: Icon(
-                      Icons.meeting_room_outlined,
-                      color: context.colors.textSecondary,
-                    ),
-                    title: Text(vacancy.name),
-                    subtitle: Text(
-                      vacancy.houseName,
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: context.colors.textSecondary,
-                      ),
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          l10n.myRoomRatePerMonthShort(
-                            formatPeso(vacancy.monthlyRate),
-                          ),
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                        const SizedBox(height: 2),
-                        StatusBadge(
+            _gutter(
+              AppCard(
+                padding: _rows,
+                child: Column(
+                  children: [
+                    for (final vacancy in rooms)
+                      ListRow(
+                        title: vacancy.name,
+                        subtitle:
+                            '${vacancy.houseName} · '
+                            '${l10n.myRoomRatePerMonthShort(formatPeso(vacancy.monthlyRate))}',
+                        trailing: StatusBadge(
                           label: l10n.roomsFreeSlots(vacancy.freeSlots),
                           color: context.colors.success,
                         ),
-                      ],
-                    ),
-                  ),
-                  Divider(
-                    height: 0.5,
-                    indent: 72,
-                    color: context.colors.divider,
-                  ),
-                ],
+                      ),
+                  ],
+                ),
               ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(
+                Insets.cardPad,
+                Insets.md,
+                Insets.cardPad,
+                0,
+              ),
               child: Text(
                 l10n.myRoomTransferInterestNote,
-                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                  color: context.colors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           ],

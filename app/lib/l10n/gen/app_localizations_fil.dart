@@ -1665,7 +1665,7 @@ class AppLocalizationsFil extends AppLocalizations {
       'Ang lumang kwarto ay babayaran hanggang sa araw bago ang transfer; ang bagong kwarto naman mula sa petsa ng transfer — parehong naka-prorate ayon sa araw ng paggamit.';
 
   @override
-  String get myRoomTitle => 'Ang Kwarto Ko';
+  String get myRoomTitle => 'Ang kwarto ko';
 
   @override
   String get myRoomEmptyTitle => 'Walang aktibong kwarto';
@@ -3480,4 +3480,33 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get notificationsUnread => 'Hindi pa nababasa';
+
+  @override
+  String get myRoomBedsLabel => 'Higaan';
+
+  @override
+  String myRoomBedsValue(String occupied, String capacity) {
+    return '$occupied sa $capacity';
+  }
+
+  @override
+  String myRoomDueDayValue(String day) {
+    return 'Ika-$day';
+  }
+
+  @override
+  String get ticketsAddPhotoTooltip => 'Magdagdag ng larawan';
+
+  @override
+  String get ticketsRemovePhotoTooltip => 'Alisin ang larawan';
+
+  @override
+  String catalogAddOneTooltip(String name) {
+    return 'Dagdagan ng isa ang $name';
+  }
+
+  @override
+  String catalogRemoveOneTooltip(String name) {
+    return 'Bawasan ng isa ang $name';
+  }
 }

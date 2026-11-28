@@ -2920,7 +2920,7 @@ abstract class AppLocalizations {
   /// No description provided for @myRoomTitle.
   ///
   /// In en, this message translates to:
-  /// **'My Room'**
+  /// **'My room'**
   String get myRoomTitle;
 
   /// No description provided for @myRoomEmptyTitle.
@@ -5993,6 +5993,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unread'**
   String get notificationsUnread;
+
+  /// No description provided for @myRoomBedsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Beds'**
+  String get myRoomBedsLabel;
+
+  /// No description provided for @myRoomBedsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{occupied} of {capacity}'**
+  String myRoomBedsValue(String occupied, String capacity);
+
+  /// No description provided for @myRoomDueDayValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Day {day}'**
+  String myRoomDueDayValue(String day);
+
+  /// No description provided for @ticketsAddPhotoTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Add photo'**
+  String get ticketsAddPhotoTooltip;
+
+  /// No description provided for @ticketsRemovePhotoTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get ticketsRemovePhotoTooltip;
+
+  /// No description provided for @catalogAddOneTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Add one more {name}'**
+  String catalogAddOneTooltip(String name);
+
+  /// No description provided for @catalogRemoveOneTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove one {name}'**
+  String catalogRemoveOneTooltip(String name);
 }
 
 class _AppLocalizationsDelegate

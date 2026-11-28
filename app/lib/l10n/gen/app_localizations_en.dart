@@ -1650,7 +1650,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The old room is billed up to the day before the transfer; the new room from the transfer date — both prorated by days of use.';
 
   @override
-  String get myRoomTitle => 'My Room';
+  String get myRoomTitle => 'My room';
 
   @override
   String get myRoomEmptyTitle => 'No active room';
@@ -3441,4 +3441,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsUnread => 'Unread';
+
+  @override
+  String get myRoomBedsLabel => 'Beds';
+
+  @override
+  String myRoomBedsValue(String occupied, String capacity) {
+    return '$occupied of $capacity';
+  }
+
+  @override
+  String myRoomDueDayValue(String day) {
+    return 'Day $day';
+  }
+
+  @override
+  String get ticketsAddPhotoTooltip => 'Add photo';
+
+  @override
+  String get ticketsRemovePhotoTooltip => 'Remove photo';
+
+  @override
+  String catalogAddOneTooltip(String name) {
+    return 'Add one more $name';
+  }
+
+  @override
+  String catalogRemoveOneTooltip(String name) {
+    return 'Remove one $name';
+  }
 }

@@ -31,16 +31,6 @@ StatusBadge billStatusBadge(BuildContext context, BillStatus status) {
   );
 }
 
-/// Icon per bill category, for list/detail headers.
-extension BillTypeIcon on BillType {
-  IconData get icon => switch (this) {
-        BillType.rent => Icons.home_outlined,
-        BillType.guest => Icons.group_outlined,
-        BillType.extra => Icons.receipt_long_outlined,
-        BillType.order => Icons.shopping_cart_outlined,
-      };
-}
-
 /// Localized "Type" row label — the enum itself has no BuildContext.
 String billTypeLabel(BuildContext context, BillType type) {
   final l10n = context.l10n;

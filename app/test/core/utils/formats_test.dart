@@ -7,6 +7,24 @@ void main() {
   // formatting tests stay plain unit tests.
   final l10n = AppLocalizationsEn();
 
+  group('negative money', () {
+    test('puts a real minus sign before the peso sign', () {
+      expect(formatPeso(-680), '\u2212₱680');
+      expect(formatPeso(-680.5), '\u2212₱680.50');
+      expect(formatPesoCents(-680), '\u2212₱680.00');
+    });
+
+    test('formatPesoCents always shows centavos', () {
+      expect(formatPesoCents(8000), '₱8,000.00');
+      expect(formatPesoCents(0), '₱0.00');
+    });
+  });
+
+  test('dates never render as ISO strings', () {
+    expect(formatDate(DateTime(2026, 11, 29)), 'Nov 29, 2026');
+    expect(formatDateShort(DateTime(2026, 11, 29)), 'Nov 29');
+  });
+
   group('formatPeso', () {
     test('whole amounts render with no decimals', () {
       expect(formatPeso(1500), '₱1,500');

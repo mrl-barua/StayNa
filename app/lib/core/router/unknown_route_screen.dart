@@ -25,7 +25,6 @@ class UnknownRouteScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.appTitle)),
       body: EmptyStateView(
-        icon: Icons.explore_off_outlined,
         title: l10n.unknownRouteTitle,
         message: l10n.unknownRouteMessage,
         actionLabel: l10n.unknownRouteGoHome,

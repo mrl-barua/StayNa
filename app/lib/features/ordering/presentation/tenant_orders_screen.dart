@@ -52,7 +52,6 @@ class _TenantOrdersBody extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(tenantOrdersProvider(tenancyId).future),
                 child: EmptyStateView(
-                    icon: Icons.shopping_bag_outlined,
                     title: l10n.orderEmptyTitle,
                     message: l10n.orderTenantEmptyBody),
               )

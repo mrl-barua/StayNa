@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
 /// Inline form error banner: color + icon + text (never color alone), tinted.
 /// Shown between a form's fields and its submit button for API failures that
@@ -14,10 +15,13 @@ class ErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Insets.lg,
+        vertical: Insets.md,
+      ),
       decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        color: colors.overdueBg,
+        borderRadius: AppRadius.controlAll,
       ),
       child: Row(
         children: [

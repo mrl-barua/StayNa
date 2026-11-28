@@ -52,7 +52,6 @@ class PaymentReviewScreen extends ConsumerWidget {
           ? Scaffold(
               appBar: AppBar(title: Text(l10n.paymentsGenericTitle)),
               body: EmptyStateView(
-                icon: Icons.payments_outlined,
                 title: l10n.paymentsNotFoundEmptyTitle,
                 message: l10n.paymentsNotFoundEmptyMessage,
               ),

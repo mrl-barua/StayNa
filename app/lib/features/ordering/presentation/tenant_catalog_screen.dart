@@ -65,7 +65,6 @@ class _TenantCatalogBody extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(tenantCatalogProvider(tenancyId).future),
                 child: EmptyStateView(
-                    icon: Icons.shopping_bag_outlined,
                     title: l10n.catalogTenantEmptyTitle,
                     message: l10n.catalogTenantEmptyBody),
               )
@@ -141,7 +140,6 @@ class _CatalogRow extends ConsumerWidget {
             StatusBadge(
               label: l10n.catalogPromoBadge,
               color: context.colors.success,
-              icon: Icons.local_offer_outlined,
             ),
           ],
         ],

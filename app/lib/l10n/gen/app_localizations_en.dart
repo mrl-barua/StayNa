@@ -3245,4 +3245,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageFilipino => 'Filipino';
+
+  @override
+  String get commonErrorTitle => 'Something went wrong';
 }

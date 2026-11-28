@@ -56,7 +56,6 @@ class EditProfileScreen extends ConsumerWidget {
           ? Scaffold(
               appBar: AppBar(title: Text(l10n.profileEditTitle)),
               body: EmptyStateView(
-                icon: Icons.person_off_outlined,
                 title: l10n.profileNotSignedIn,
                 message: l10n.profileLogInToEdit,
               ),

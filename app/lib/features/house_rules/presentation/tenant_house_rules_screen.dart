@@ -34,7 +34,6 @@ class TenantHouseRulesScreen extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () => ref.refresh(tenantHouseRulesProvider.future),
                 child: EmptyStateView(
-                  icon: Icons.gavel_outlined,
                   title: l10n.houseRulesTenantEmptyTitle,
                   message: l10n.houseRulesTenantEmptyBody,
                 ),

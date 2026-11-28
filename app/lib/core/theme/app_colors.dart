@@ -94,6 +94,15 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Flat scrim behind sheets and dialogs.
   final Color scrim;
 
+  /// The active tab: a white pill with dark text in both themes.
+  Color get navActive => onInk;
+  Color get onNavActive => onButter;
+
+  /// Icon on the active tab pill: the accent when it reads on white (3:1 for
+  /// a non-text mark), otherwise ink.
+  Color get navActiveIcon =>
+      1.05 / (accent.computeLuminance() + 0.05) >= 3 ? accent : onButter;
+
   /// The old hairline token. Masigla has no lines; what used to be a divider
   /// is now the [sunk] tone.
   Color get divider => sunk;

@@ -18,7 +18,6 @@ void main() {
         RefreshableEmpty(
           onRefresh: () async => refreshes++,
           child: const EmptyStateView(
-            icon: Icons.inbox_outlined,
             title: 'Nothing here',
             message: 'Pull to refresh still works.',
           ),

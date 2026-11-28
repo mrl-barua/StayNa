@@ -127,7 +127,6 @@ class _DetailsSection extends StatelessWidget {
               ? StatusBadge(
                   label: l10n.roomsArchivedBadge,
                   color: context.colors.textSecondary,
-                  icon: Icons.archive_outlined,
                 )
               : null,
         ),

@@ -199,7 +199,6 @@ class _RevenueReportScreenState extends ConsumerState<RevenueReportScreen> {
                   ? RefreshableEmpty(
                       onRefresh: () => ref.refresh(provider.future),
                       child: EmptyStateView(
-                        icon: Icons.trending_up,
                         title: l10n.revenueEmptyTitle,
                         message: l10n.revenueEmptyMessage,
                       ),

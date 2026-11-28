@@ -61,7 +61,6 @@ class OwnerBillTemplatesScreen extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(houseBillTemplatesProvider(houseId).future),
                 child: EmptyStateView(
-                  icon: Icons.receipt_long_outlined,
                   title: l10n.billTemplatesEmptyTitle,
                   message: archived
                       ? l10n.billTemplatesEmptyArchivedBody

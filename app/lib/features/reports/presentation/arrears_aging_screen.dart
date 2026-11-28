@@ -6,7 +6,6 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/file_share.dart';
 import '../../../core/utils/formats.dart';
-import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../l10n/l10n.dart';
@@ -45,8 +44,6 @@ class ArrearsAgingScreen extends ConsumerWidget {
             ? RefreshableEmpty(
                 onRefresh: () => ref.refresh(arrearsReportProvider.future),
                 child: EmptyStateView(
-                  icon: Icons.verified_outlined,
-                  illustration: AppIllustrationKind.allCaughtUp,
                   title: l10n.arrearsEmptyTitle,
                   message: l10n.arrearsEmptyMessage,
                 ),

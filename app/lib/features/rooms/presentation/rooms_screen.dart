@@ -6,7 +6,6 @@ import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/formats.dart';
-import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/search_field.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -128,7 +127,6 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(roomsOverviewProvider.future),
               child: EmptyStateView(
-                icon: Icons.add_home_outlined,
                 title: l10n.houseEmptyTitle,
                 message: l10n.houseEmptyBody,
                 actionLabel: l10n.houseAddBoardingHouseAction,
@@ -170,8 +168,6 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                           onRefresh: () =>
                               ref.refresh(roomsOverviewProvider.future),
                           child: EmptyStateView(
-                            icon: Icons.search_off_outlined,
-                            illustration: AppIllustrationKind.searchNoResults,
                             title: l10n.searchNoMatchesTitle,
                             message: l10n.roomsNoMatchesBody,
                           ),
@@ -263,7 +259,6 @@ class _HouseHeader extends ConsumerWidget {
                 StatusBadge(
                   label: l10n.roomsArchivedBadge,
                   color: colors.textSecondary,
-                  icon: Icons.archive_outlined,
                 ),
                 Gaps.w8,
               ],

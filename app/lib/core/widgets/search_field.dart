@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
 /// Compact search field under an app bar for client-side list filtering.
 /// Live-filters via [onChanged]; a clear button appears while text is present
@@ -21,7 +21,6 @@ class SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       // Rebuilds on every text change so the clear button tracks emptiness
@@ -35,16 +34,15 @@ class SearchField extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: Theme.of(context)
-                .textTheme
-                .bodyLarge!
-                .copyWith(color: colors.textSecondary),
-            prefixIcon: Icon(Icons.search, color: colors.textSecondary),
+            prefixIcon: const Padding(
+              padding: EdgeInsets.only(left: Insets.sm),
+              child: Icon(Icons.search, size: IconSizes.md),
+            ),
             suffixIcon: value.text.isEmpty
                 ? null
                 : IconButton(
                     tooltip: context.l10n.commonClearSearch,
-                    icon: Icon(Icons.close, color: colors.textSecondary),
+                    icon: const Icon(Icons.close, size: IconSizes.md),
                     onPressed: () {
                       controller.clear();
                       onChanged('');

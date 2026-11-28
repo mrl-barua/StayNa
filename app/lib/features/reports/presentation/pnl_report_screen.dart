@@ -192,7 +192,6 @@ class _PnlReportScreenState extends ConsumerState<PnlReportScreen> {
                   ? RefreshableEmpty(
                       onRefresh: () => ref.refresh(provider.future),
                       child: EmptyStateView(
-                        icon: Icons.calculate_outlined,
                         title: l10n.pnlEmptyTitle,
                         message: l10n.pnlEmptyMessage,
                       ),

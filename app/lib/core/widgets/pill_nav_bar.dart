@@ -4,14 +4,14 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
-/// Ambient bottom inset for scrollables under the floating nav bar
-/// (MASTER.md `fixed-element-offset`): the shell uses `extendBody`, so
-/// scrollables with an explicit `padding:` must add this so their last row
-/// ends above the bar instead of hidden behind it. Don't consume it with a
-/// bottom `SafeArea`.
+/// Bottom padding for scrollables: the shell uses `extendBody`, so the bar's
+/// height arrives as ambient bottom padding; this adds a 16 gap so the last
+/// card clears the floating tab bar (about 100 in a shell, safe area + 16
+/// elsewhere). Don't consume it with a bottom `SafeArea`.
 double navBarInset(BuildContext context) =>
-    MediaQuery.paddingOf(context).bottom;
+    MediaQuery.paddingOf(context).bottom + Insets.lg;
 
 /// One destination in a [PillNavBar].
 class PillNavItem {
@@ -30,24 +30,42 @@ class PillNavItem {
   final int? badgeCount;
 }
 
-/// Floating "expanding pill" bottom navigation (MASTER.md navigation rules):
-/// the selected tab morphs into an accent-tinted pill showing filled icon +
-/// label; the rest are icon-only with tooltips and semantic labels. Floats
-/// over content — the shell Scaffold must set `extendBody: true`.
+/// The current screen's add action, shown as a circle beside the bar.
+class PillNavAction {
+  const PillNavAction({
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.add,
+  });
+
+  /// Tooltip and screen-reader label ("Add expense").
+  final String label;
+  final VoidCallback onPressed;
+  final IconData icon;
+}
+
+/// Floating tab bar: an ink pill 20 above the bottom safe area, 60 tall. The
+/// selected tab is a white pill with an accent icon and its label; the rest
+/// are icon-only with tooltips and semantic labels. [action], when present,
+/// is a separate ink circle beside the bar. This is the only element in the
+/// app with a shadow. Floats over content — the shell Scaffold must set
+/// `extendBody: true`.
 class PillNavBar extends StatelessWidget {
   const PillNavBar({
     super.key,
     required this.selectedIndex,
     required this.onSelect,
     required this.items,
+    this.action,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
   final List<PillNavItem> items;
+  final PillNavAction? action;
 
-  static const double _height = 64;
-  static const double _slotMin = 48; // touch-target floor per inactive tab
+  static const double _height = 60;
+  static const double _slotMin = Sizes.tap; // touch-target floor per tab
   static const double _maxBarWidth = 480; // tablet cap, centered
   // Expand (ease-out, fast early) overlaps collapse (ease-in, slow early), so
   // the two morphing pills transiently sum to ~105% of one pill's extra
@@ -57,10 +75,20 @@ class PillNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // 0 14 24 -10 rgba(17,17,20,0.5)
+    const shadow = [
+      BoxShadow(
+        color: Color(0x80111114),
+        offset: Offset(0, 14),
+        blurRadius: 24,
+        spreadRadius: -10,
+      ),
+    ];
+    final action = this.action;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, 20),
         child: Center(
           // Scaffold hands the bottomNavigationBar slot bounded loose
           // constraints; without heightFactor Center would fill the screen.
@@ -69,42 +97,78 @@ class PillNavBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: _maxBarWidth),
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
-              child: Material(
-                color: colors.surface,
-                shape: StadiumBorder(
-                  side: BorderSide(color: colors.divider, width: 0.5),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: SizedBox(
-                  height: _height,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        // The pill may take whatever the fixed 48dp slots of
-                        // the other tabs leave over; its label shrinks to fit.
-                        final pillMax = math.max(
-                          _slotMin,
-                          constraints.maxWidth -
-                              _slotMin * (items.length - 1) -
-                              _morphSlack,
-                        );
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            for (var i = 0; i < items.length; i++)
-                              _PillNavButton(
-                                item: items[i],
-                                selected: i == selectedIndex,
-                                maxWidth: pillMax,
-                                onTap: () => onSelect(i),
-                              ),
-                          ],
-                        );
-                      },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: _height,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: ShapeDecoration(
+                        color: colors.ink,
+                        shape: const StadiumBorder(),
+                        shadows: shadow,
+                      ),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            // The pill takes whatever the fixed slots of the
+                            // other tabs leave over; its label shrinks to fit.
+                            final pillMax = math.max(
+                              _slotMin,
+                              constraints.maxWidth -
+                                  _slotMin * (items.length - 1) -
+                                  _morphSlack,
+                            );
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                for (var i = 0; i < items.length; i++)
+                                  _PillNavButton(
+                                    item: items[i],
+                                    selected: i == selectedIndex,
+                                    maxWidth: pillMax,
+                                    onTap: () => onSelect(i),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  if (action != null) ...[
+                    Gaps.w8,
+                    Semantics(
+                      container: true,
+                      button: true,
+                      label: action.label,
+                      child: Tooltip(
+                        message: action.label,
+                        excludeFromSemantics: true,
+                        child: Container(
+                          width: _height,
+                          height: _height,
+                          decoration: ShapeDecoration(
+                            color: colors.ink,
+                            shape: const CircleBorder(),
+                            shadows: shadow,
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: action.onPressed,
+                              child: ExcludeSemantics(
+                                child: Icon(action.icon, color: colors.onInk),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
@@ -197,13 +261,16 @@ class _PillNavButtonState extends State<_PillNavButton>
     final colors = context.colors;
     final item = widget.item;
     final badge = item.badgeCount ?? 0;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tint = colors.accent.withValues(alpha: isDark ? 0.20 : 0.12);
+    // The active pill stays white with dark text in both themes.
+    final pillColor = colors.navActive;
     final labelStyle = Theme.of(context)
         .textTheme
         .labelMedium!
-        .copyWith(color: colors.accent);
-    final labelMax = math.max(0.0, widget.maxWidth - (16 * 2 + 24 + 8));
+        .copyWith(color: colors.onNavActive);
+    final labelMax = math.max(0.0, widget.maxWidth - (14 * 2 + 24 + 8));
+    // Too narrow for a readable label (small phone + action circle): the
+    // pill stays icon-only; tooltip and semantics still name the tab.
+    final showLabel = labelMax >= 36;
 
     return Semantics(
       container: true,
@@ -216,8 +283,7 @@ class _PillNavButtonState extends State<_PillNavButton>
         child: InkWell(
           onTap: widget.onTap,
           customBorder: const StadiumBorder(),
-          // No press overlay: the pill morph itself is the tap feedback
-          // (IG-style; user request 2026-06-13).
+          // No press overlay: the pill morph itself is the tap feedback.
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
@@ -230,14 +296,14 @@ class _PillNavButtonState extends State<_PillNavButton>
                   builder: (context, _) {
                     final t = _morph.value;
                     return Container(
-                      height: 40,
+                      height: Sizes.control,
                       padding: EdgeInsets.symmetric(
-                        // 12 centers a 24dp icon in the 48dp slot; 16 is the
+                        // 10 centers a 24dp icon in the 44dp slot; 14 is the
                         // pill's horizontal padding.
-                        horizontal: lerpDouble(12, 16, t)!,
+                        horizontal: lerpDouble(10, showLabel ? 14 : 12, t)!,
                       ),
                       decoration: ShapeDecoration(
-                        color: tint.withValues(alpha: tint.a * t),
+                        color: pillColor.withValues(alpha: t),
                         shape: const StadiumBorder(),
                       ),
                       child: Row(
@@ -245,8 +311,8 @@ class _PillNavButtonState extends State<_PillNavButton>
                         children: [
                           Badge(
                             isLabelVisible: badge > 0,
-                            backgroundColor: colors.danger,
-                            textColor: colors.surface,
+                            backgroundColor: colors.accent,
+                            textColor: colors.onAccent,
                             textStyle: Theme.of(context)
                                 .textTheme
                                 .labelSmall!
@@ -258,14 +324,15 @@ class _PillNavButtonState extends State<_PillNavButton>
                                   : item.icon,
                               size: 24,
                               color: Color.lerp(
-                                colors.textSecondary,
-                                colors.accent,
+                                colors.onInk,
+                                colors.navActiveIcon,
                                 t,
                               ),
                             ),
                           ),
-                          ClipRect(
-                            child: Align(
+                          if (showLabel)
+                            ClipRect(
+                              child: Align(
                               alignment: Alignment.centerLeft,
                               widthFactor: t,
                               child: Opacity(

@@ -42,7 +42,6 @@ class OwnerCatalogScreen extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(ownerCatalogProvider(houseId).future),
                 child: EmptyStateView(
-                  icon: Icons.menu_book_outlined,
                   title: l10n.catalogOwnerEmptyTitle,
                   message: l10n.catalogOwnerEmptyBody,
                 ),
@@ -136,7 +135,6 @@ class _CatalogTile extends ConsumerWidget {
                   ? l10n.catalogPromoBadge
                   : l10n.catalogPromoScheduledBadge,
               color: onPromo ? colors.success : colors.textSecondary,
-              icon: Icons.local_offer_outlined,
             ),
           ],
         ],

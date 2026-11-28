@@ -281,7 +281,7 @@ class _LedgerCard extends StatelessWidget {
                   amount: entry.charge != null
                       ? '+${formatMoneyString(entry.charge!)}'
                       : entry.payment != null
-                          ? '-${formatMoneyString(entry.payment!)}'
+                          ? formatMoneyString('-${entry.payment!}')
                           : null,
                   amountColor:
                       entry.payment != null ? colors.success : null,

@@ -10,7 +10,7 @@ node capture.mjs web   # 1440 and 390 wide, full page
 node capture.mjs admin # 1440 (plus one dark and one 390 shot)
 ```
 
-Options: `--only <substring>` captures matching files only; `--out <dir>` writes somewhere other
+Options: `--only <regex>` captures matching files only (one run logs in once per role, so pass several screens as one pattern: the login endpoint is rate-limited); `--out <dir>` writes somewhere other
 than `docs/views` (useful for a quick look without touching the committed set).
 
 ## Prerequisites

@@ -39,7 +39,6 @@ class ResolveMyTenancy extends ConsumerWidget {
           ? Scaffold(
               appBar: AppBar(title: Text(title)),
               body: EmptyStateView(
-                icon: Icons.night_shelter_outlined,
                 title: context.l10n.orderNoActiveRoomTitle,
                 message: context.l10n.orderNoActiveRoomBody,
               ),

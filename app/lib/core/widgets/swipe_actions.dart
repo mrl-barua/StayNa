@@ -41,6 +41,7 @@ class SwipeActions extends StatelessWidget {
   ActionPane _pane({
     required VoidCallback handler,
     required Color color,
+    required Color foreground,
     required IconData icon,
     required String label,
   }) {
@@ -65,7 +66,7 @@ class SwipeActions extends StatelessWidget {
         SlidableAction(
           onPressed: (_) => fire(),
           backgroundColor: color,
-          foregroundColor: Colors.white,
+          foregroundColor: foreground,
           icon: icon,
           label: label,
         ),
@@ -84,6 +85,7 @@ class SwipeActions extends StatelessWidget {
           : _pane(
               handler: onEdit!,
               color: colors.accent,
+              foreground: colors.onAccent,
               icon: editIcon,
               label: editLabel ?? context.l10n.commonEdit,
             ),
@@ -91,7 +93,8 @@ class SwipeActions extends StatelessWidget {
           ? null
           : _pane(
               handler: onDestructive!,
-              color: colors.danger,
+              color: colors.dangerSolid,
+              foreground: Colors.white,
               icon: destructiveIcon,
               label: destructiveLabel ?? context.l10n.commonDelete,
             ),

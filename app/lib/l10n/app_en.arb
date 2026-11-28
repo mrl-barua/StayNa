@@ -1149,5 +1149,7 @@
   "languageEnglish": "English",
   "@languageEnglish": {"description":"Language option label"},
   "languageFilipino": "Filipino",
-  "@languageFilipino": {"description":"Language option label (Filipino endonym)"}
+  "@languageFilipino": {"description":"Language option label (Filipino endonym)"},
+
+  "commonErrorTitle": "Something went wrong"
 }

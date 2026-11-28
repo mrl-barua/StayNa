@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/onboarding/screen_tour.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
-import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/auth_image.dart';
 import '../../../core/widgets/search_field.dart';
@@ -145,8 +144,6 @@ class _PendingListState extends ConsumerState<_PendingList> {
           return RefreshableEmpty(
             onRefresh: () => ref.refresh(pendingPaymentsProvider.future),
             child: EmptyStateView(
-              icon: Icons.payments_outlined,
-              illustration: AppIllustrationKind.allCaughtUp,
               title: l10n.paymentsEmptyPendingTitle,
               message: l10n.paymentsEmptyPendingMessage,
             ),
@@ -167,8 +164,6 @@ class _PendingListState extends ConsumerState<_PendingList> {
                       onRefresh: () =>
                           ref.refresh(pendingPaymentsProvider.future),
                       child: EmptyStateView(
-                        icon: Icons.search_off_outlined,
-                        illustration: AppIllustrationKind.searchNoResults,
                         title: l10n.searchNoMatchesTitle,
                         message: l10n.paymentsSearchNoMatchesMessage,
                       ),
@@ -246,7 +241,6 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
           return RefreshableEmpty(
             onRefresh: () => ref.refresh(paymentHistoryProvider.future),
             child: EmptyStateView(
-              icon: Icons.history,
               title: context.l10n.paymentsHistoryEmptyTitle,
               message: context.l10n.paymentsHistoryEmptyMessage,
             ),

@@ -57,7 +57,6 @@ class OwnerOrdersScreen extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(ownerOrdersProvider(houseId).future),
                 child: EmptyStateView(
-                    icon: Icons.receipt_long_outlined,
                     title: l10n.orderEmptyTitle,
                     message: l10n.orderOwnerEmptyBody),
               )

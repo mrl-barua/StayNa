@@ -925,5 +925,7 @@
   "languageTitle": "Wika",
   "languageSystemDefault": "Default ng system",
   "languageEnglish": "English",
-  "languageFilipino": "Filipino"
+  "languageFilipino": "Filipino",
+
+  "commonErrorTitle": "May nagkaproblema"
 }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formats.dart';
-import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../core/widgets/load_more_footer.dart';
 import '../../../core/widgets/search_field.dart';
@@ -105,7 +104,6 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                   return RefreshableEmpty(
                     onRefresh: () => ref.refresh(provider.future),
                     child: EmptyStateView(
-                      icon: Icons.receipt_long_outlined,
                       title: _status == null
                           ? l10n.billsEmptyTitle
                           : l10n.billsNoStatusBills(
@@ -121,8 +119,6 @@ class _OwnerBillsScreenState extends ConsumerState<OwnerBillsScreen> {
                   return RefreshableEmpty(
                     onRefresh: () => ref.refresh(provider.future),
                     child: EmptyStateView(
-                      icon: Icons.search_off_outlined,
-                      illustration: AppIllustrationKind.searchNoResults,
                       title: l10n.searchNoMatchesTitle,
                       message: l10n.billsSearchNoMatchesMessage,
                     ),

@@ -135,7 +135,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myBillsProvider.future),
               child: EmptyStateView(
-                icon: Icons.receipt_long_outlined,
                 title: l10n.billsEmptyTitle,
                 message: l10n.billsEmptyMessage,
               ),

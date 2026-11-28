@@ -100,7 +100,6 @@ class _OwnerExpensesScreenState extends ConsumerState<OwnerExpensesScreen> {
                   return RefreshableEmpty(
                     onRefresh: () => ref.refresh(provider.future),
                     child: EmptyStateView(
-                      icon: Icons.receipt_outlined,
                       title: l10n.expensesEmptyTitle,
                       message: archived
                           ? l10n.expensesEmptyArchivedMessage

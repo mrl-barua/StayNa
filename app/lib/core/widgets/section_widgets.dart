@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../api/api_client.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
 /// Muted one-liner under a [SectionHeader] when a section has nothing to show
 /// (an inline empty state, lighter than a full EmptyStateView).
@@ -14,7 +15,10 @@ class SectionHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Insets.cardPad,
+        vertical: Insets.sm,
+      ),
       child: Text(
         text,
         style: Theme.of(context)
@@ -39,7 +43,12 @@ class SectionError extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        Insets.cardPad,
+        Insets.sm,
+        Insets.lg,
+        Insets.sm,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -59,12 +68,14 @@ class SectionError extends StatelessWidget {
   }
 }
 
-/// Flat key-value row, IG settings-list style. Two arrangements:
+/// Key-value row inside a card. Two arrangements:
 ///
-/// - default: label left, value right-aligned, hairline divider under the row
-///   (short facts — amounts, dates). [tabular] aligns digits.
+/// - default: muted label left, value right-aligned at 16/600 (short facts —
+///   amounts, dates). [tabular] aligns digits.
 /// - [labelWidth] set: fixed label column with a wrapping start-aligned value
-///   and no divider (long values — notes, references).
+///   (long values — notes, references).
+///
+/// Rows are separated by space, never by lines.
 class DetailRow extends StatelessWidget {
   const DetailRow({
     super.key,
@@ -83,11 +94,14 @@ class DetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labelStyle =
-        theme.textTheme.bodyMedium!.copyWith(color: context.colors.textSecondary);
+        theme.textTheme.bodyLarge!.copyWith(color: context.colors.textSecondary);
 
     if (labelWidth != null) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.cardPad,
+          vertical: Insets.sm,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -95,32 +109,33 @@ class DetailRow extends StatelessWidget {
               width: labelWidth,
               child: Text(label, style: labelStyle),
             ),
-            Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+            Expanded(child: Text(value, style: theme.textTheme.bodyLarge)),
           ],
         ),
       );
     }
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(child: Text(label, style: labelStyle)),
-              Text(
-                value,
-                style: theme.textTheme.labelMedium!.copyWith(
-                  fontFeatures: tabular
-                      ? const [FontFeature.tabularFigures()]
-                      : null,
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Insets.cardPad,
+        vertical: Insets.md,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: labelStyle)),
+          Gaps.w12,
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.labelLarge!.copyWith(
+                fontFeatures:
+                    tabular ? const [FontFeature.tabularFigures()] : null,
               ),
-            ],
+            ),
           ),
-        ),
-        Divider(height: 0.5, indent: 16, color: context.colors.divider),
-      ],
+        ],
+      ),
     );
   }
 }

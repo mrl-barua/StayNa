@@ -79,7 +79,6 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myTicketsProvider.future),
               child: EmptyStateView(
-                icon: Icons.support_agent_outlined,
                 title: l10n.ticketsEmptyTitle,
                 message: l10n.ticketsEmptyBody,
                 actionLabel: l10n.ticketsNewTicketTitle,

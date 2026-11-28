@@ -5669,6 +5669,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filipino'**
   String get languageFilipino;
+
+  /// No description provided for @commonErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong'**
+  String get commonErrorTitle;
 }
 
 class _AppLocalizationsDelegate

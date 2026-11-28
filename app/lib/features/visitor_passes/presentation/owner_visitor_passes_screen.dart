@@ -111,12 +111,10 @@ class _OwnerVisitorPassesScreenState
                         ref.refresh(ownerVisitorPassesProvider.future),
                     child: _filter == _Filter.pending
                         ? EmptyStateView(
-                            icon: Icons.badge_outlined,
                             title: l10n.visitorPassEmptyPendingTitle,
                             message: l10n.visitorPassEmptyPendingBody,
                           )
                         : EmptyStateView(
-                            icon: Icons.history,
                             title: l10n.visitorPassEmptyDecidedTitle,
                             message: l10n.visitorPassEmptyDecidedBody,
                           ),

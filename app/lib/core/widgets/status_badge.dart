@@ -1,42 +1,39 @@
 import 'package:flutter/material.dart';
 
-/// Pill status badge (MASTER.md: status is never conveyed by color alone —
-/// the label always names the state, optionally reinforced by an icon).
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+
+/// Status chip: a pill at 13/600 whose word carries the meaning; the colour
+/// pair only backs it up.
+///
+/// [color] is one of the status foreground tokens (`success`, `warning`,
+/// `danger`, `info`, `accent`); anything else renders as the neutral chip.
 class StatusBadge extends StatelessWidget {
-  const StatusBadge({
-    super.key,
-    required this.label,
-    required this.color,
-    this.icon,
-  });
+  const StatusBadge({super.key, required this.label, required this.color});
 
   final String label;
   final Color color;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final (fg, bg) = color == c.success
+        ? (c.success, c.paidBg)
+        : color == c.warning
+            ? (c.warning, c.partialBg)
+            : color == c.danger
+                ? (c.danger, c.overdueBg)
+                : color == c.info || color == c.accent
+                    ? (c.info, c.infoBg)
+                    : (c.neutral, c.neutralBg);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 3),
-          ],
-          Text(
-            label,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall!
-                .copyWith(color: color),
-          ),
-        ],
+      padding:
+          const EdgeInsets.symmetric(horizontal: Insets.md, vertical: 6),
+      decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+      child: Text(
+        label,
+        maxLines: 1,
+        style: Theme.of(context).textTheme.labelSmall!.copyWith(color: fg),
       ),
     );
   }

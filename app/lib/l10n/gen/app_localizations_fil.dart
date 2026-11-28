@@ -3282,4 +3282,7 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get languageFilipino => 'Filipino';
+
+  @override
+  String get commonErrorTitle => 'May nagkaproblema';
 }

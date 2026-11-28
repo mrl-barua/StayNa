@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/onboarding/screen_tour.dart';
-import '../../../core/widgets/app_illustrations.dart';
 import '../../../core/widgets/async_states.dart';
 import '../../../l10n/l10n.dart';
 import '../../../core/widgets/load_more_footer.dart';
@@ -181,13 +180,10 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                       onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                       child: _filter == _Filter.active
                           ? EmptyStateView(
-                              icon: Icons.support_agent_outlined,
-                              illustration: AppIllustrationKind.allCaughtUp,
                               title: l10n.ticketsEmptyActiveTitle,
                               message: l10n.ticketsEmptyActiveBody,
                             )
                           : EmptyStateView(
-                              icon: Icons.task_alt,
                               title: l10n.ticketsEmptyResolvedTitle,
                               message: l10n.ticketsEmptyResolvedBody,
                             ),
@@ -200,8 +196,6 @@ class _OwnerTicketsScreenState extends ConsumerState<OwnerTicketsScreen> {
                     return RefreshableEmpty(
                       onRefresh: () => ref.refresh(ownerTicketsProvider.future),
                       child: EmptyStateView(
-                        icon: Icons.search_off_outlined,
-                        illustration: AppIllustrationKind.searchNoResults,
                         title: l10n.searchNoMatchesTitle,
                         message: l10n.ticketsNoMatchesBody,
                       ),

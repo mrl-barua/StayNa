@@ -45,7 +45,6 @@ class MyRoomScreen extends ConsumerWidget {
             return RefreshableEmpty(
               onRefresh: () => _refresh(ref),
               child: EmptyStateView(
-                icon: Icons.night_shelter_outlined,
                 title: l10n.myRoomEmptyTitle,
                 message: l10n.myRoomEmptyBody,
               ),

@@ -76,7 +76,6 @@ class _VisitorPassesScreenState extends ConsumerState<VisitorPassesScreen> {
             return RefreshableEmpty(
               onRefresh: () => ref.refresh(myVisitorPassesProvider.future),
               child: EmptyStateView(
-                icon: Icons.badge_outlined,
                 title: l10n.visitorPassEmptyTitle,
                 message: l10n.visitorPassEmptyBody,
                 actionLabel: l10n.visitorPassRequestTitle,

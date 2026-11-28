@@ -31,11 +31,5 @@ StatusBadge visitorPassStatusBadge(
       VisitorPassStatus.denied => colors.danger,
       VisitorPassStatus.cancelled => colors.textSecondary,
     },
-    icon: switch (status) {
-      VisitorPassStatus.approved => Icons.check_circle_outline,
-      VisitorPassStatus.pending => Icons.schedule,
-      VisitorPassStatus.denied => Icons.cancel_outlined,
-      VisitorPassStatus.cancelled => Icons.block,
-    },
   );
 }

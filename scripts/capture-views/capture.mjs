@@ -1,6 +1,6 @@
 // Regenerates docs/views screenshots. See README.md for prerequisites.
 //
-//   node capture.mjs app [--only <substring>] [--out <dir>]
+//   node capture.mjs app [--only <regex>] [--out <dir>]
 //   node capture.mjs web
 //   node capture.mjs admin
 //
@@ -19,7 +19,9 @@ const flag = (name) => {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
 };
-const only = flag("--only");
+const onlyArg = flag("--only");
+// A regular expression, so one run (one login per role) can cover several screens.
+const only = onlyArg && new RegExp(onlyArg);
 const outRoot = path.resolve(flag("--out") ?? path.join(repo, "docs/views"));
 
 const API = process.env.API_URL ?? "http://127.0.0.1:3001";
@@ -65,9 +67,15 @@ async function settle(page, ms = 1500) {
 }
 
 async function openApp(page, route) {
-  await page.goto(`http://localhost:${APP_PORT}/#${route}`);
-  // The hash alone does not reload the app when only the fragment changes.
-  await page.reload();
+  const origin = `http://localhost:${APP_PORT}`;
+  if (page.url().startsWith(origin)) {
+    // Already running: navigate inside the app. A reload would restart at the
+    // splash route and land on the role home instead of the deep link.
+    await page.evaluate((r) => { location.hash = `#${r}`; }, route);
+    await page.waitForTimeout(400);
+  } else {
+    await page.goto(`${origin}/#${route}`);
+  }
   await settle(page);
 }
 
@@ -81,19 +89,34 @@ async function appLogin(page, creds) {
   await page.keyboard.type(creds.email);
   await inputs.nth(1).click();
   await page.keyboard.type(creds.password);
-  await page.keyboard.press("Enter");
-  await page.waitForFunction(() => !location.hash.includes("/login"), null, { timeout: 30000 });
+  // Submit, and resubmit while the login endpoint is rate-limited (5 a minute).
+  for (let attempt = 0; ; attempt++) {
+    await page.keyboard.press("Enter");
+    const left = await page
+      .waitForFunction(() => !location.hash.includes("/login"), null, { timeout: 8000 })
+      .then(() => true, () => false);
+    if (left) break;
+    if (attempt >= 8) throw new Error(`could not log in as ${creds.email}`);
+    console.log("  … login rate-limited, waiting 15s");
+    await page.waitForTimeout(15000);
+    await inputs.nth(1).click();
+  }
   await settle(page);
 }
 
 async function userId(creds) {
-  const res = await fetch(`${API}/v1/auth/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(creds),
-  });
-  if (!res.ok) throw new Error(`login failed for ${creds.email}: ${res.status}`);
-  return (await res.json()).user.id;
+  // Login is limited to 5 a minute per account; wait the window out.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${API}/v1/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(creds),
+    });
+    if (res.ok) return (await res.json()).user.id;
+    if (res.status !== 429 || attempt >= 8) throw new Error(`login failed for ${creds.email}: ${res.status}`);
+    console.log("  … login rate-limited, waiting 15s");
+    await new Promise((r) => setTimeout(r, 15000));
+  }
 }
 
 async function captureApp(browser) {
@@ -102,13 +125,19 @@ async function captureApp(browser) {
   // not automated: shortcut — add a `steps` hook here when they are needed.
   const skip = /(04-login-error|05-unknown-route|05-auth-error|10b-|13b-|25b-)/;
   const shots = Object.entries(manifest)
-    .filter(([file]) => !skip.test(file) && (!only || file.includes(only)))
+    .filter(([file]) => !skip.test(file) && (!only || only.test(file)))
     .map(([file, v]) => ({ file, route: v.route }));
   const server = await serveApp();
+  const uids = {};
   try {
     for (const group of ["00-auth", "tenant", "owner"]) {
-      for (const dark of [false, true]) {
-        const list = shots.filter((s) => s.file.startsWith(group) && s.file.includes("-dark") === dark);
+      const creds = group === "tenant" ? TENANT : group === "owner" ? OWNER : null;
+      // One browser context per (theme, tour) combination: the app reads its
+      // preferences once at boot, so they have to be in place before it loads.
+      for (const [dark, tour] of [[false, false], [true, false], [false, true]]) {
+        const list = shots.filter(
+          (s) => s.file.startsWith(group) && s.file.includes("-dark") === dark && s.file.includes("onboarding-tour") === tour,
+        );
         if (!list.length) continue;
         const ctx = await browser.newContext({
           viewport: { width: 412, height: 915 },
@@ -116,28 +145,22 @@ async function captureApp(browser) {
           colorScheme: dark ? "dark" : "light",
         });
         const page = await ctx.newPage();
-        const creds = group === "tenant" ? TENANT : group === "owner" ? OWNER : null;
         if (creds) {
-          const uid = await userId(creds);
+          const uid = (uids[group] ??= await userId(creds));
+          if (!tour) {
+            // Mark every coach-mark tour as seen (shared_preferences on web
+            // keeps its values in localStorage under a "flutter." prefix).
+            await ctx.addInitScript(
+              ([uid, screens]) => screens.forEach((s) => localStorage.setItem(`flutter.tour_seen_${uid}_${s}`, "true")),
+              [uid, TOUR_SCREENS],
+            );
+          }
           await appLogin(page, creds);
-          await page.evaluate(
-            ([uid, screens]) => screens.forEach((s) => localStorage.setItem(`flutter.tour_seen_${uid}_${s}`, "true")),
-            [uid, TOUR_SCREENS],
-          );
-          for (const shot of list) {
-            const tour = shot.file.includes("onboarding-tour");
-            if (tour) {
-              await page.evaluate((uid) => Object.keys(localStorage).filter((k) => k.startsWith(`flutter.tour_seen_${uid}_`)).forEach((k) => localStorage.removeItem(k)), uid);
-            }
-            await openApp(page, shot.route);
-            if (tour) await page.waitForTimeout(1500);
-            await save(page, `app/${shot.file}`);
-          }
-        } else {
-          for (const shot of list) {
-            await openApp(page, shot.route);
-            await save(page, `app/${shot.file}`);
-          }
+        }
+        for (const shot of list) {
+          await openApp(page, shot.route);
+          if (tour) await page.waitForTimeout(1500);
+          await save(page, `app/${shot.file}`);
         }
         await ctx.close();
       }
@@ -154,7 +177,7 @@ async function captureWeb(browser) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
     const page = await ctx.newPage();
     for (const [file, route] of pages) {
-      if (only && !file.includes(only)) continue;
+      if (only && !only.test(file)) continue;
       await page.goto(base + route, { waitUntil: "networkidle" });
       await save(page, `web/${file}-${name}.png`, { fullPage: true });
       if (file === "01-home" && name === "desktop") {
@@ -188,7 +211,7 @@ async function captureAdmin(browser) {
     await page.waitForURL((u) => !u.pathname.startsWith("/login"));
     for (const [file, route] of pages) {
       if (v.just && !v.just.includes(file)) continue;
-      if (only && !file.includes(only)) continue;
+      if (only && !only.test(file)) continue;
       await page.goto(base + route, { waitUntil: "networkidle" });
       await page.waitForTimeout(500);
       await save(page, `admin/${file}${v.suffix}.png`);
@@ -199,7 +222,7 @@ async function captureAdmin(browser) {
 
 const run = { app: captureApp, web: captureWeb, admin: captureAdmin }[surface];
 if (!run) {
-  console.error("usage: node capture.mjs <app|web|admin> [--only <substring>] [--out <dir>]");
+  console.error("usage: node capture.mjs <app|web|admin> [--only <regex>] [--out <dir>]");
   process.exit(1);
 }
 const browser = await chromium.launch({ channel: "chrome" });

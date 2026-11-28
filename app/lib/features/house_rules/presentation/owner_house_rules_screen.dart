@@ -58,7 +58,6 @@ class OwnerHouseRulesScreen extends ConsumerWidget {
                 onRefresh: () =>
                     ref.refresh(houseRulesProvider(houseId).future),
                 child: EmptyStateView(
-                  icon: Icons.gavel_outlined,
                   title: l10n.houseRulesEmptyTitle,
                   message: archived
                       ? l10n.houseRulesEmptyArchivedBody

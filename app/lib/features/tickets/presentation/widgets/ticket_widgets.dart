@@ -37,7 +37,6 @@ StatusBadge ticketStatusBadge(BuildContext context, TicketStatus status) {
   return StatusBadge(
     label: ticketStatusLabel(context, status),
     color: ticketStatusColor(context, status),
-    icon: ticketStatusIcon(status),
   );
 }
 

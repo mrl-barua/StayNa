@@ -189,4 +189,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the add action is a labelled circle beside the bar',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    var added = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: _theme,
+      home: Scaffold(
+        extendBody: true,
+        body: const SizedBox.expand(),
+        bottomNavigationBar: PillNavBar(
+          selectedIndex: 0,
+          onSelect: (_) {},
+          items: _ownerTabs,
+          action: PillNavAction(label: 'Add expense', onPressed: () => added++),
+        ),
+      ),
+    ));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Add expense')),
+      isSemantics(isButton: true),
+    );
+    await tester.tap(find.byIcon(Icons.add));
+    expect(added, 1);
+    // The circle is the tap target: 60, well over the 44 floor.
+    final circle = find.ancestor(
+      of: find.byIcon(Icons.add),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.getSize(circle.first), const Size.square(60));
+    handle.dispose();
+  });
+
+  testWidgets('bar plus action circle fits a 360dp-wide phone', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 720 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    Widget bar(int index) => MaterialApp(
+          theme: _theme,
+          home: Scaffold(
+            bottomNavigationBar: PillNavBar(
+              selectedIndex: index,
+              onSelect: (_) {},
+              items: _ownerTabs,
+              action: PillNavAction(label: 'Add', onPressed: () {}),
+            ),
+          ),
+        );
+    await tester.pumpWidget(bar(0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(bar(2));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

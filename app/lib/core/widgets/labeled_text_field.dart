@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
-/// Form field per MASTER.md: visible label above the field (never
-/// placeholder-only), helper text below, error below field.
+/// Form field: a surface pill with its label above at 14/600 (never
+/// placeholder-only), an optional leading [icon], a 2px accent edge on focus
+/// and helper text at 13 below. With [maxLines] above 1 it is a radius-28
+/// text area.
 class LabeledTextField extends StatelessWidget {
   const LabeledTextField({
     super.key,
@@ -17,6 +19,7 @@ class LabeledTextField extends StatelessWidget {
     this.textInputAction,
     this.autofillHints,
     this.suffixIcon,
+    this.icon,
     this.validator,
     this.onChanged,
     this.onFieldSubmitted,
@@ -34,6 +37,9 @@ class LabeledTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
   final Widget? suffixIcon;
+
+  /// Leading icon inside the field.
+  final IconData? icon;
   final String? Function(String?)? validator;
   final void Function(String)? onChanged;
   final void Function(String)? onFieldSubmitted;
@@ -45,8 +51,11 @@ class LabeledTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: Insets.xs),
+          child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+        ),
+        Gaps.h8,
         TextFormField(
           controller: controller,
           obscureText: obscureText,
@@ -61,13 +70,22 @@ class LabeledTextField extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: Theme.of(context)
-                .textTheme
-                .bodyLarge!
-                .copyWith(color: context.colors.textSecondary),
             helperText: helper,
+            helperMaxLines: 3,
             errorText: errorText,
-            suffixIcon: suffixIcon,
+            errorMaxLines: 3,
+            prefixIcon: icon == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(left: Insets.sm),
+                    child: Icon(icon, size: IconSizes.md),
+                  ),
+            suffixIcon: suffixIcon == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(right: Insets.sm),
+                    child: suffixIcon,
+                  ),
           ),
         ),
       ],

@@ -17,8 +17,11 @@ abstract final class Insets {
   /// Horizontal screen padding at the standard gutter.
   static const EdgeInsets screenH = EdgeInsets.symmetric(horizontal: gutter);
 
+  /// Card interior padding (20) — the one off-grid step.
+  static const double cardPad = 20;
+
   /// All-around padding for card interiors and full empty/error states.
-  static const EdgeInsets card = EdgeInsets.all(lg);
+  static const EdgeInsets card = EdgeInsets.all(cardPad);
 }
 
 /// Pre-built `SizedBox` gaps on the 4/8 grid — `const`-friendly replacements
@@ -39,11 +42,28 @@ abstract final class Gaps {
   static const w24 = SizedBox(width: Insets.xl);
 }
 
-/// Corner radius tokens (MASTER.md: 8 buttons/inputs, 12 cards/sheets,
-/// full for avatars/chips/pills).
+/// Control and avatar sizes. Three shapes only: pill, card, circle.
+abstract final class Sizes {
+  /// Main (pinned) action pill.
+  static const double action = 56;
+
+  /// Standard control: buttons, segmented control, icon-button circles.
+  static const double control = 48;
+
+  /// Minimum tap target.
+  static const double tap = 44;
+
+  /// Filter chip.
+  static const double chip = 40;
+  static const double avatar = 44;
+  static const double avatarLg = 72;
+}
+
+/// Corner radius tokens: 28 cards (and text areas, sheets, dialogs), 20 for
+/// blocks nested in a card, full for pills and circles.
 abstract final class AppRadius {
-  static const double control = 8;
-  static const double card = 12;
+  static const double control = 20;
+  static const double card = 28;
   static const double full = 999;
 
   static final BorderRadius controlAll = BorderRadius.circular(control);

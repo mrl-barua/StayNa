@@ -2,63 +2,95 @@
 @tailwind components;
 @tailwind utilities;
 
-/* StayNa brand tokens (mirrors the app's design-system) mapped to shadcn vars.
-   Accent #0095F6, status success/danger, flat neutral palette. */
+/* Masigla tokens (DESIGN.md UI/UX), mapped onto the shadcn variable names.
+   Depth is tone: background (ground), card (surface), sunk. Ink is the dark
+   field; butter marks what needs action. Status colours are fg-on-bg pairs. */
 @layer base {
-  /* --font-inter is set on <html> by next/font in app/layout.tsx (with its
-     own size-matched fallback stack) — don't redeclare it here or the static
-     value can win the cascade over the loaded font. */
+  /* The font variables are set on <html> by next/font in app/layout.tsx.
+     Do not redeclare them here or the static value can win the cascade. */
   :root {
-    --background: 0 0% 98%; /* #FAFAFA */
-    --foreground: 0 0% 7%; /* #111111 */
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 7%;
+    --background: 60 7% 94%; /* ground #F1F1EF */
+    --foreground: 240 8% 7%; /* ink #111114 */
+    --card: 0 0% 100%; /* surface */
+    --card-foreground: 240 8% 7%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 7%;
-    --primary: 204 100% 48%; /* #0095F6 */
+    --popover-foreground: 240 8% 7%;
+    --primary: 216 94% 47%; /* accent #0762EB */
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 7%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%; /* #737373 */
-    --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 7%;
-    --destructive: 0 72% 51%; /* #DC2626 */
+    --secondary: 60 7% 89%; /* sunk #E4E4E0 */
+    --secondary-foreground: 240 8% 7%;
+    --muted: 60 7% 89%;
+    --muted-foreground: 240 5% 31%; /* muted #4A4A52 */
+    --accent: 60 7% 89%; /* hover tone, not the brand accent */
+    --accent-foreground: 240 8% 7%;
+    --destructive: 8 82% 32%; /* overdue #96200F */
     --destructive-foreground: 0 0% 100%;
-    --success: 140 67% 32%; /* #1B873F */
+    --success: 150 78% 20%; /* paid #0B5A33 */
     --success-foreground: 0 0% 100%;
-    --warning: 26 90% 37%; /* #B45309 */
+    --warning: 37 100% 21%; /* partial #6B4200 */
     --warning-foreground: 0 0% 100%;
-    --border: 0 0% 86%; /* #DBDBDB */
-    --input: 0 0% 86%;
-    --ring: 204 100% 48%;
-    --radius: 0.5rem;
+    --border: 60 7% 89%; /* table row lines only */
+    --input: 0 0% 100%;
+    --ring: 216 94% 47%;
+    --radius: 1.75rem; /* 28px card */
+
+    --sunk: 60 7% 89%;
+    --ink: 240 8% 7%;
+    --ink-foreground: 0 0% 100%;
+    --ink-raised: 240 6% 16%; /* #26262B */
+    --butter: 47 100% 65%; /* #FFD84D */
+    --butter-foreground: 240 8% 7%;
+    --paid: 150 78% 20%;
+    --paid-bg: 143 53% 89%; /* #D5F2E0 */
+    --partial: 37 100% 21%;
+    --partial-bg: 46 100% 85%; /* #FFEDB3 */
+    --overdue: 8 82% 32%;
+    --overdue-bg: 12 100% 91%; /* #FFDCD3 */
+    --neutral: 240 5% 26%; /* #3F3F46 */
+    --neutral-bg: 60 7% 89%;
+    --info: 219 88% 33%; /* #0A3F9E */
+    --info-bg: 217 100% 92%; /* #D6E6FF */
   }
 
   .dark {
-    --background: 0 0% 0%; /* #000 */
-    --foreground: 0 0% 96%; /* #F5F5F5 */
-    --card: 0 0% 7%; /* #121212 */
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 204 100% 48%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 66%; /* #A8A8A8 */
-    --accent: 0 0% 12%;
-    --accent-foreground: 0 0% 96%;
-    --destructive: 0 91% 71%; /* #F87171 */
-    --destructive-foreground: 0 0% 7%;
-    --success: 142 69% 58%; /* #4ADE80 */
-    --success-foreground: 0 0% 7%;
-    --warning: 43 96% 56%; /* #FBBF24 */
-    --warning-foreground: 0 0% 7%;
-    --border: 0 0% 15%; /* #262626 */
-    --input: 0 0% 15%;
-    --ring: 204 100% 48%;
+    --background: 240 7% 6%; /* #0E0E10 */
+    --foreground: 240 5% 96%; /* #F4F4F5 */
+    --card: 240 7% 12%; /* #1C1C20 */
+    --card-foreground: 240 5% 96%;
+    --popover: 240 7% 12%;
+    --popover-foreground: 240 5% 96%;
+    --primary: 214 100% 65%; /* #4C9BFF */
+    --primary-foreground: 240 8% 7%; /* white is only 2.8:1 here */
+    --secondary: 240 5% 22%; /* #34343A */
+    --secondary-foreground: 240 5% 96%;
+    --muted: 240 5% 22%;
+    --muted-foreground: 240 5% 65%; /* #A1A1AA */
+    --accent: 240 5% 22%;
+    --accent-foreground: 240 5% 96%;
+    --destructive: 8 82% 32%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 146 60% 73%; /* #8FE3B3 */
+    --success-foreground: 240 8% 7%;
+    --warning: 41 100% 77%; /* #FFD98A */
+    --warning-foreground: 240 8% 7%;
+    --border: 240 5% 22%;
+    --input: 240 7% 12%;
+    --ring: 214 100% 65%;
+
+    --sunk: 240 5% 22%;
+    --ink: 240 6% 16%; /* ink field #26262B */
+    --ink-foreground: 240 5% 96%;
+    --ink-raised: 240 5% 22%;
+    --paid: 146 60% 73%;
+    --paid-bg: 142 49% 14%; /* #12351F */
+    --partial: 41 100% 77%;
+    --partial-bg: 43 100% 12%; /* #3D2C00 */
+    --overdue: 10 100% 82%; /* #FFB4A5 */
+    --overdue-bg: 9 61% 18%; /* #4A1A12 */
+    --neutral: 240 5% 84%; /* #D4D4D8 */
+    --neutral-bg: 240 5% 22%;
+    --info: 218 100% 83%; /* #A9C8FF */
+    --info-bg: 218 63% 19%; /* #12284F */
   }
 }
 
@@ -68,7 +100,6 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "tnum"; /* tabular figures for the data table */
   }
 
   /* Honor the OS "reduce motion" preference: neutralize transitions and

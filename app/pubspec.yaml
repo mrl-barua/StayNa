@@ -116,6 +116,29 @@ flutter:
   assets:
     - assets/logo/stayna_logo.png
 
+  # Bundled (no runtime fetching). Static instances cut from the OFL variable
+  # fonts; licences sit beside them. "Peso" holds only the ₱ glyph, which
+  # DM Sans lacks, so body text falls back to it instead of the system font.
+  fonts:
+    - family: Bricolage Grotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque-Bold.ttf
+          weight: 700
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans-400.ttf
+          weight: 400
+        - asset: assets/fonts/DMSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-600.ttf
+          weight: 600
+    - family: Peso
+      fonts:
+        - asset: assets/fonts/Peso-400.ttf
+          weight: 400
+        - asset: assets/fonts/Peso-600.ttf
+          weight: 600
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

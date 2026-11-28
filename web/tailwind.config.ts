@@ -1,11 +1,9 @@
 import type { Config } from "tailwindcss";
 import { brand } from "./lib/brand";
 
-/* StayNa landing — colors synced to the app's DEFAULT theme
-   (app/lib/core/theme/app_colors.dart): IG-blue accent + flat neutrals.
-   Token names (sand/ink/clay/…) are kept to avoid component churn; their
-   values live in lib/brand.ts (single rebrand point) and mirror the app
-   palette. Typography stays Fraunces + Inter. */
+/* StayNa landing. Masigla tokens, values in lib/brand.ts (mirrors the app).
+   The older token names (sand/clay/line/serif) remain as aliases so
+   components can move over one at a time. */
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
@@ -27,20 +25,31 @@ const config: Config = {
           deep: brand.accentDeep, // hover / pressed for filled accent surfaces
           tint: brand.tint, // accent tint — tinted backgrounds, badges
         },
-        line: brand.line, // divider — hairline borders
+        line: brand.line, // legacy hairline name, now the sunk tone
+        sunk: brand.sunk,
+        butter: brand.butter,
+        "ink-raised": brand.inkRaised,
         // Semantic status hues (mirror the app's success / danger / warning).
-        sage: "#1B873F", // success — paid / accepted / resolved
-        terracotta: "#DC2626", // danger — overdue / rejected
-        ochre: "#B45309", // warning — partial / pending
+        sage: "#0B5A33", // paid fg
+        terracotta: "#96200F", // overdue fg
+        ochre: "#6B4200", // partial fg
+        // Status chips: text-paid on bg-paid-bg, and so on.
+        paid: { DEFAULT: "#0B5A33", bg: "#D5F2E0" },
+        partial: { DEFAULT: "#6B4200", bg: "#FFEDB3" },
+        overdue: { DEFAULT: "#96200F", bg: "#FFDCD3" },
+        neutral: { DEFAULT: "#3F3F46", bg: "#E4E4E0" },
+        info: { DEFAULT: "#0A3F9E", bg: "#D6E6FF" },
       },
       fontFamily: {
-        serif: ["var(--font-fraunces)", "Georgia", "Cambria", "serif"],
-        sans: ["var(--font-inter)", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        // Bricolage follows DM Sans because DM Sans has no peso glyph.
+        sans: ["var(--font-dm-sans)", "var(--font-bricolage)", "system-ui", "sans-serif"],
+        display: ["var(--font-bricolage)", "system-ui", "sans-serif"],
+        serif: ["var(--font-bricolage)", "system-ui", "sans-serif"], // legacy alias of display
       },
       fontSize: {
         // fluid display sizes for headlines
-        display: ["clamp(2.75rem, 6vw, 4.75rem)", { lineHeight: "1.02", letterSpacing: "-0.025em" }],
-        "display-sm": ["clamp(2rem, 4.2vw, 3.25rem)", { lineHeight: "1.06", letterSpacing: "-0.02em" }],
+        display: ["clamp(2.75rem, 6vw, 4.75rem)", { lineHeight: "0.95", letterSpacing: "-0.03em" }],
+        "display-sm": ["clamp(2.125rem, 4.2vw, 3.5rem)", { lineHeight: "0.95", letterSpacing: "-0.03em" }],
       },
       borderRadius: {
         xl: "0.875rem",

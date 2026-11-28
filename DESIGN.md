@@ -30,6 +30,22 @@ Date: 2026-06-12. Produced from a design interview; each decision below was expl
 
 ## UI/UX design rules
 
+> **Superseded 2026-11-28 — the "Masigla" design system.** The rules below describe the previous
+> Instagram-style system and are being replaced phase by phase (see `PLAN.md`); this section is
+> rewritten in full when the migration lands. Decisions already in force:
+>
+> - The accent changes from `#0095F6` to `#0762EB` (dark theme `#4C9BFF`, with ink text on it).
+> - Butter `#FFD84D` is a second brand colour, used only as a field behind money still owed.
+> - The flat list look is replaced by radius-28 cards on a toned ground (`#F1F1EF`). Depth is a
+>   one-step change in tone; no borders, dividers, gradients, blur or shadows (the floating tab bar
+>   is the one exception).
+> - Two bundled faces replace the system font: Bricolage Grotesque 700 for amounts, titles and
+>   names; DM Sans for everything else.
+> - Owner presets (Default, Japanese, Forest, Sunset) are accents only. Ground, ink, butter and
+>   status colours are the same in every preset; text on the accent is chosen by contrast.
+> - Delete and edit stay as swipe actions; per-row trash icons go. Each such row keeps a non-swipe
+>   path through its edit screen.
+
 1. **Always reference the `ui-ux-pro-max` skill** before any UI work — designing screens, creating/refactoring widgets, choosing colors/typography/spacing, navigation, animation, or reviewing UI code. Query it with the Flutter stack and follow its priority order (accessibility → touch targets → performance → style → layout → typography/color → animation).
 2. **Stick to ONE design architecture for the whole app — modeled on Instagram's:**
    - **Flat, content-first minimalism.** No mixing in glassmorphism, neumorphism, or skeuomorphic elements anywhere. Clean white surfaces (with a dark-mode counterpart), thin dividers, generous whitespace; photos (rooms, payment proofs) displayed edge-to-edge as the visual focus.

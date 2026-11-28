@@ -2,195 +2,188 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_spacing.dart';
 
-/// Flat content-first theme (design-system/MASTER.md).
-/// Type scale 12/14/16/20/24/32, spacing 4/8 system, radius 8/12,
-/// no shadows beyond elevation 1.
+/// Font families bundled in pubspec.yaml. Screens never name a family; they
+/// take a style from the text theme.
+abstract final class AppFonts {
+  /// Amounts, screen titles, card titles, names.
+  static const display = 'Bricolage Grotesque';
+
+  /// Everything else.
+  static const text = 'DM Sans';
+
+  /// ₱ only — DM Sans has no peso glyph.
+  static const pesoFallback = 'Peso';
+}
+
+/// Masigla theme (DESIGN.md §UI/UX): cards on a toned ground, pills, circles,
+/// no borders, no dividers, no shadows.
 ///
-/// Button hierarchy (MASTER.md "primary button", one per screen):
-/// - [FilledButton] / [ElevatedButton]: primary confirm/submit — solid accent.
-/// - [OutlinedButton]: secondary — visible 1.5 border, on-surface label.
-/// - [TextButton]: tertiary/inline only (links, dialog actions, footers).
-/// Destructive actions use [AppButtonStyles.dangerFilled]/[dangerText].
+/// Button hierarchy, one accent action per screen:
+/// - [FilledButton] / [ElevatedButton]: the primary action — accent pill.
+/// - [AppButtonStyles.ink]: the second action — ink pill.
+/// - [OutlinedButton]: everything else — surface pill, no border.
+/// - [TextButton]: inline links and dialog actions.
+/// Destructive actions use [AppButtonStyles.dangerTint] and, for the final
+/// confirm, [AppButtonStyles.dangerFilled].
 abstract final class AppTheme {
   static ThemeData build(AppColors c, Brightness brightness) {
     final textTheme = _textTheme(c);
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: c.accent,
-      onPrimary: Colors.white,
+      onPrimary: c.onAccent,
       secondary: c.accent,
-      onSecondary: Colors.white,
+      onSecondary: c.onAccent,
       error: c.danger,
-      onError: Colors.white,
+      onError: c.overdueBg,
       surface: c.surface,
       onSurface: c.textPrimary,
-      outline: c.divider,
+      outline: c.sunk,
+      scrim: c.scrim,
     );
 
-    // Accent-tinted selection fill (pill-nav convention: 12% light, 20% dark).
-    final accentTint =
-        c.accent.withValues(alpha: brightness == Brightness.dark ? 0.20 : 0.12);
-    final controlShape =
-        RoundedRectangleBorder(borderRadius: AppRadius.controlAll);
+    const pill = StadiumBorder();
+    final cardShape = RoundedRectangleBorder(borderRadius: AppRadius.cardAll);
+    final press = c.textPrimary.withValues(alpha: 0.08);
 
-    // Shared geometry for the solid primary button (Filled + Elevated).
-    final primaryButtonStyle = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: Insets.xl),
-      ),
-      shape: WidgetStatePropertyAll(controlShape),
-      textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-      elevation: const WidgetStatePropertyAll(0),
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            // Keep the accent readable through disabled/loading states so an
-            // in-button spinner (white) stays visible in both themes.
-            ? c.accent.withValues(alpha: 0.45)
-            : states.contains(WidgetState.pressed)
-                ? c.accentPressed
-                : c.accent,
-      ),
-      foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? Colors.white.withValues(alpha: 0.85)
-            : Colors.white,
-      ),
-      overlayColor: WidgetStatePropertyAll(
-        Colors.white.withValues(alpha: 0.10),
-      ),
-      iconColor: const WidgetStatePropertyAll(Colors.white),
-      iconSize: const WidgetStatePropertyAll(IconSizes.md),
+    ButtonStyle pillButton({
+      required Color background,
+      required Color foreground,
+      Color? pressed,
+    }) =>
+        ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(64, Sizes.control)),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: Insets.xl),
+          ),
+          shape: const WidgetStatePropertyAll(pill),
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
+          elevation: const WidgetStatePropertyAll(0),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                // Stay readable through disabled/loading states so an
+                // in-button spinner remains visible.
+                ? background.withValues(alpha: 0.45)
+                : states.contains(WidgetState.pressed)
+                    ? (pressed ?? background)
+                    : background,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? foreground.withValues(alpha: 0.7)
+                : foreground,
+          ),
+          iconColor: WidgetStatePropertyAll(foreground),
+          overlayColor:
+              WidgetStatePropertyAll(foreground.withValues(alpha: 0.10)),
+          iconSize: const WidgetStatePropertyAll(IconSizes.md),
+        );
+
+    final primaryButtonStyle = pillButton(
+      background: c.accent,
+      foreground: c.onAccent,
+      pressed: c.accentPressed,
     );
+
+    OutlineInputBorder fieldBorder([BorderSide side = BorderSide.none]) =>
+        OutlineInputBorder(borderRadius: AppRadius.cardAll, borderSide: side);
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: AppFonts.text,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: c.background,
-      dividerColor: c.divider,
+      dividerColor: c.sunk,
       textTheme: textTheme,
       iconTheme: IconThemeData(color: c.textPrimary, size: IconSizes.lg),
       extensions: [c],
       appBarTheme: AppBarTheme(
-        backgroundColor: c.surface,
+        backgroundColor: c.background,
         foregroundColor: c.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: textTheme.titleLarge,
-        shape: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
       ),
       filledButtonTheme: FilledButtonThemeData(style: primaryButtonStyle),
-      // Elevated maps onto the same solid primary look: the flat design
-      // system has no shadow tier, so any ElevatedButton renders as Filled.
+      // No shadow tier, so any ElevatedButton renders as Filled.
       elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButtonStyle),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: Insets.lg),
-          ),
-          shape: WidgetStatePropertyAll(controlShape),
-          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? c.textSecondary
-                : c.textPrimary,
-          ),
-          side: WidgetStateProperty.resolveWith(
-            (states) => BorderSide(
-              color: states.contains(WidgetState.pressed)
-                  ? c.textSecondary
-                  : c.divider,
-              width: 1.5,
-            ),
-          ),
-          overlayColor: WidgetStatePropertyAll(
-            c.textPrimary.withValues(alpha: 0.08),
-          ),
-          iconSize: const WidgetStatePropertyAll(IconSizes.md),
-        ),
+        style: pillButton(background: c.surface, foreground: c.textPrimary),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: c.accent,
           disabledForegroundColor: c.textSecondary,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(Sizes.control, Sizes.control),
           padding: const EdgeInsets.symmetric(horizontal: Insets.md),
-          shape: controlShape,
+          shape: pill,
           textStyle: textTheme.labelLarge,
         ).copyWith(
-          overlayColor: WidgetStatePropertyAll(
-            c.accent.withValues(alpha: 0.10),
-          ),
+          overlayColor:
+              WidgetStatePropertyAll(c.accent.withValues(alpha: 0.10)),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
-          shape: const WidgetStatePropertyAll(StadiumBorder()),
-          side: WidgetStatePropertyAll(BorderSide(color: c.divider)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, Sizes.control)),
+          shape: const WidgetStatePropertyAll(pill),
+          side: const WidgetStatePropertyAll(BorderSide.none),
           textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? accentTint
-                : c.surface,
+            (states) =>
+                states.contains(WidgetState.selected) ? c.surface : c.sunk,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? c.accent
+                ? c.textPrimary
                 : c.textSecondary,
           ),
           iconColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? c.accent
+                ? c.textPrimary
                 : c.textSecondary,
           ),
-          overlayColor: WidgetStatePropertyAll(
-            c.accent.withValues(alpha: 0.10),
-          ),
+          overlayColor: WidgetStatePropertyAll(press),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: c.accent,
-        foregroundColor: Colors.white,
-        elevation: 1,
-        focusElevation: 1,
-        hoverElevation: 1,
-        highlightElevation: 1,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
-        ),
+        backgroundColor: c.ink,
+        foregroundColor: c.onInk,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: pill,
         extendedTextStyle: textTheme.labelLarge,
       ),
       iconButtonTheme: IconButtonThemeData(
-        // ≥48dp tap target with visible press feedback; color is inherited so
-        // app bars, tinted icons and destructive icons keep their own tones.
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize:
+              const WidgetStatePropertyAll(Size(Sizes.control, Sizes.control)),
           iconSize: const WidgetStatePropertyAll(IconSizes.lg),
-          overlayColor: WidgetStatePropertyAll(
-            c.textPrimary.withValues(alpha: 0.08),
-          ),
+          overlayColor: WidgetStatePropertyAll(press),
         ),
       ),
       listTileTheme: ListTileThemeData(
         contentPadding: Insets.screenH,
         minVerticalPadding: Insets.md,
-        iconColor: c.textSecondary,
+        iconColor: c.textPrimary,
         textColor: c.textPrimary,
-        titleTextStyle: textTheme.bodyLarge,
-        subtitleTextStyle:
-            textTheme.bodySmall!.copyWith(color: c.textSecondary),
+        titleTextStyle: textTheme.titleMedium,
+        subtitleTextStyle: textTheme.bodySmall,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: c.surface,
-        selectedColor: accentTint,
-        checkmarkColor: c.accent,
-        side: BorderSide(color: c.divider),
-        shape: const StadiumBorder(),
+        selectedColor: c.ink,
+        checkmarkColor: c.onInk,
+        showCheckmark: false,
+        side: BorderSide.none,
+        shape: pill,
         labelStyle: textTheme.labelMedium,
+        secondaryLabelStyle: textTheme.labelMedium!.copyWith(color: c.onInk),
         padding: const EdgeInsets.symmetric(
           horizontal: Insets.md,
           vertical: Insets.sm,
@@ -199,70 +192,65 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.surface,
+        // 18 vertical around a 16/1.45 line gives the 56-tall pill; the same
+        // radius-28 border reads as a rounded card on multi-line text areas.
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.divider),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.divider),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.accent, width: 2),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.danger),
-        ),
+            const EdgeInsets.symmetric(horizontal: Insets.xl, vertical: 18),
+        border: fieldBorder(),
+        enabledBorder: fieldBorder(),
+        disabledBorder: fieldBorder(),
+        focusedBorder: fieldBorder(BorderSide(color: c.accent, width: 2)),
+        errorBorder: fieldBorder(BorderSide(color: c.danger, width: 2)),
+        focusedErrorBorder: fieldBorder(BorderSide(color: c.danger, width: 2)),
+        hintStyle: textTheme.bodyLarge!.copyWith(color: c.textSecondary),
         helperStyle: textTheme.bodySmall,
         errorStyle: textTheme.bodySmall!.copyWith(color: c.danger),
+        prefixIconColor: c.textSecondary,
+        suffixIconColor: c.textSecondary,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: c.surface,
-        elevation: 1,
+        backgroundColor: c.background,
+        modalBackgroundColor: c.background,
+        modalBarrierColor: c.scrim,
+        elevation: 0,
+        modalElevation: 0,
         showDragHandle: true,
+        dragHandleColor: c.sunk,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(AppRadius.card)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: c.surface,
-        elevation: 1,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
+        barrierColor: c.scrim,
+        elevation: 0,
+        shape: cardShape,
         titleTextStyle: textTheme.titleLarge,
-        contentTextStyle: textTheme.bodyMedium,
+        contentTextStyle: textTheme.bodyLarge,
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: c.surface,
-        elevation: 1,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.cardAll,
-          side: BorderSide(color: c.divider, width: 0.5),
-        ),
-        textStyle: textTheme.bodyMedium,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.controlAll),
+        textStyle: textTheme.bodyLarge,
       ),
       cardTheme: CardThemeData(
         color: c.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: c.divider, width: 0.5),
-        ),
+        shape: cardShape,
       ),
-      dividerTheme: DividerThemeData(color: c.divider, thickness: 0.5),
+      dividerTheme: DividerThemeData(color: c.sunk, thickness: 1),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: c.accent,
-        linearTrackColor: c.divider,
+        linearTrackColor: c.sunk,
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: c.accent,
+        labelColor: c.textPrimary,
         unselectedLabelColor: c.textSecondary,
-        indicatorColor: c.accent,
-        dividerColor: c.divider,
+        indicatorColor: c.textPrimary,
+        dividerColor: Colors.transparent,
         labelStyle: textTheme.labelMedium,
         unselectedLabelStyle: textTheme.labelMedium,
       ),
@@ -273,65 +261,87 @@ abstract final class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: brightness == Brightness.light
-            ? const Color(0xFF111111)
-            : const Color(0xFF262626),
-        contentTextStyle:
-            textTheme.bodyMedium!.copyWith(color: Colors.white),
+        backgroundColor: c.ink,
+        elevation: 0,
+        shape: pill,
+        contentTextStyle: textTheme.bodyMedium!.copyWith(color: c.onInk),
       ),
     );
   }
 
+  /// Scale: hero amount 72 / display 48 and 34 / title 22 / body 16 /
+  /// small 13. Tracking is a percentage of the size (hero −4%, display −3%,
+  /// title −1%). Display styles carry tabular figures for money.
   static TextTheme _textTheme(AppColors c) {
-    TextStyle s(
+    TextStyle display(double size, double height, double tracking) => TextStyle(
+          fontFamily: AppFonts.display,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          height: height,
+          letterSpacing: size * tracking,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: c.textPrimary,
+        );
+    TextStyle text(
       double size,
       FontWeight weight, {
       Color? color,
-      double height = 1.5,
-      double spacing = 0,
+      double height = 1.45,
     }) =>
         TextStyle(
+          fontFamily: AppFonts.text,
+          fontFamilyFallback: const [AppFonts.pesoFallback],
           fontSize: size,
           fontWeight: weight,
           height: height,
-          letterSpacing: spacing,
+          letterSpacing: 0,
           color: color ?? c.textPrimary,
         );
-    // Scale 12/14/16/20/24/32 (MASTER.md). Headings tighten line-height and
-    // tracking as they grow; labels gain a touch of tracking for clarity.
     return TextTheme(
-      displaySmall: s(32, FontWeight.w700, height: 1.25, spacing: -0.5),
-      headlineSmall: s(24, FontWeight.w700, height: 1.3, spacing: -0.25),
-      titleLarge: s(20, FontWeight.w600, height: 1.3),
-      titleMedium: s(16, FontWeight.w600, height: 1.4),
-      titleSmall: s(14, FontWeight.w600, height: 1.4),
-      bodyLarge: s(16, FontWeight.w400),
-      bodyMedium: s(14, FontWeight.w400),
-      bodySmall: s(12, FontWeight.w400, color: c.textSecondary),
-      labelLarge: s(16, FontWeight.w500, spacing: 0.1),
-      labelMedium: s(14, FontWeight.w500, spacing: 0.1),
-      labelSmall: s(12, FontWeight.w500, spacing: 0.2),
+      displayLarge: display(72, 0.85, -0.04),
+      displayMedium: display(48, 0.95, -0.03),
+      displaySmall: display(34, 0.95, -0.03),
+      headlineSmall: display(28, 1.05, -0.02),
+      titleLarge: display(22, 1.15, -0.01),
+      titleMedium: text(16, FontWeight.w600, height: 1.3),
+      titleSmall: text(14, FontWeight.w600, height: 1.3),
+      bodyLarge: text(16, FontWeight.w400),
+      bodyMedium: text(14, FontWeight.w400),
+      bodySmall: text(13, FontWeight.w400, color: c.textSecondary, height: 1.4),
+      labelLarge: text(16, FontWeight.w600, height: 1.2),
+      labelMedium: text(14, FontWeight.w600, height: 1.2),
+      labelSmall: text(13, FontWeight.w600, height: 1.2),
     );
   }
 }
 
-/// Widget-level overrides for the destructive-action convention
-/// (MASTER.md: destructive = danger color, confirmation dialog first).
+/// Widget-level button variants beyond the themed defaults.
 abstract final class AppButtonStyles {
-  /// Solid danger fill for the confirming primary of a destructive flow.
-  static ButtonStyle dangerFilled(BuildContext context) {
-    final colors = context.colors;
-    return ButtonStyle(
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? colors.danger.withValues(alpha: 0.45)
-            : colors.danger,
-      ),
-      foregroundColor: const WidgetStatePropertyAll(Colors.white),
-    );
-  }
+  static ButtonStyle _fill(Color background, Color foreground) => ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? background.withValues(alpha: 0.45)
+              : background,
+        ),
+        foregroundColor: WidgetStatePropertyAll(foreground),
+        iconColor: WidgetStatePropertyAll(foreground),
+        overlayColor:
+            WidgetStatePropertyAll(foreground.withValues(alpha: 0.10)),
+      );
 
-  /// Danger-tinted text button (inline/dialog destructive action).
+  /// Ink pill for a screen's second action (on a [FilledButton]).
+  static ButtonStyle ink(BuildContext context) =>
+      _fill(context.colors.ink, context.colors.onInk);
+
+  /// Overdue-tint pill that opens a destructive flow (on a [FilledButton]).
+  static ButtonStyle dangerTint(BuildContext context) =>
+      _fill(context.colors.overdueBg, context.colors.danger);
+
+  /// Solid fill for the final confirm of a destructive flow.
+  static ButtonStyle dangerFilled(BuildContext context) =>
+      _fill(context.colors.dangerSolid, Colors.white);
+
+  /// Danger-coloured text button (inline/dialog destructive action).
   static ButtonStyle dangerText(BuildContext context) {
     final danger = context.colors.danger;
     return ButtonStyle(

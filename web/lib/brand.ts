@@ -10,19 +10,22 @@
  * A future rebrand (e.g. blue → teal) should only need to touch this file.
  */
 export const brand = {
-  // Neutrals — mirror the app's default theme (app/lib/core/theme/app_colors.dart).
-  sand: "#FAFAFA", // page canvas
-  surface: "#FFFFFF", // cards / crisp surfaces
-  ink: "#111111", // primary text
-  inkSoft: "#737373", // secondary text — 4.5:1+ on sand and surface (AA)
-  inkFaint: "#A8A8A8", // decorative captions ONLY (mockup meta, icons) — below AA
-  line: "#DBDBDB", // hairline borders
+  // Masigla tokens. Mirror the app (app/lib/core/theme/app_colors.dart).
+  sand: "#F1F1EF", // ground: page canvas
+  surface: "#FFFFFF", // cards / controls at rest
+  sunk: "#E4E4E0", // tracks, placeholders
+  ink: "#111114", // text, ink sections, secondary buttons
+  inkRaised: "#26262B", // a surface on an ink field
+  inkSoft: "#4A4A52", // muted: secondary text only
+  inkFaint: "#4A4A52", // legacy alias of muted (the old below-AA grey is gone)
+  line: "#E4E4E0", // legacy hairline name, now the sunk tone
 
-  // Accent blues.
-  accent: "#0095F6", // brand accent — decorative fills, dots, icons, logotype
-  accentPressed: "#1774C6", // AA blue — text links, filled button surfaces (4.6:1 vs sand)
-  accentDeep: "#115E9C", // hover / pressed state for filled accent surfaces
-  tint: "#E6F4FE", // tinted backgrounds, badges, ::selection
+  accent: "#0762EB", // the one accent: one button per section, focus edge
+  accentPressed: "#0762EB", // AA on ground and surface as-is
+  accentDeep: "#0552C6", // hover / pressed
+  tint: "#D6E6FF", // info tint, ::selection
+
+  butter: "#FFD84D", // money owed; the butter section and footer
 } as const;
 
 /** Canonical site origin (no trailing slash). */

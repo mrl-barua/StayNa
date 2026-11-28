@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Bricolage_Grotesque, DM_Sans } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 
-// Tailwind's `font-sans` resolves to var(--font-inter) (tailwind.config.ts) —
-// this is the one place that actually loads the font and sets that variable.
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
+// Tailwind `font-sans` / `font-display` resolve to these variables
+// (tailwind.config.ts). latin-ext carries the peso glyph.
+const dmSans = DM_Sans({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-bricolage",
   display: "swap",
 });
 
@@ -27,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} scroll-smooth`}
+      className={`${dmSans.variable} ${bricolage.variable} scroll-smooth`}
       suppressHydrationWarning
     >
       <body className="font-sans antialiased">

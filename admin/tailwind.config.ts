@@ -47,14 +47,33 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        sunk: "hsl(var(--sunk))",
+        ink: {
+          DEFAULT: "hsl(var(--ink))",
+          foreground: "hsl(var(--ink-foreground))",
+          raised: "hsl(var(--ink-raised))",
+        },
+        butter: {
+          DEFAULT: "hsl(var(--butter))",
+          foreground: "hsl(var(--butter-foreground))",
+        },
+        // Status chips: text-paid on bg-paid-bg, and so on.
+        paid: { DEFAULT: "hsl(var(--paid))", bg: "hsl(var(--paid-bg))" },
+        partial: { DEFAULT: "hsl(var(--partial))", bg: "hsl(var(--partial-bg))" },
+        overdue: { DEFAULT: "hsl(var(--overdue))", bg: "hsl(var(--overdue-bg))" },
+        neutral: { DEFAULT: "hsl(var(--neutral))", bg: "hsl(var(--neutral-bg))" },
+        info: { DEFAULT: "hsl(var(--info))", bg: "hsl(var(--info-bg))" },
       },
       borderRadius: {
+        // Three shapes: card (28), nested block (20), pill (rounded-full).
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "calc(var(--radius) - 8px)",
+        sm: "calc(var(--radius) - 8px)",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        // Bricolage follows DM Sans because DM Sans has no peso glyph.
+        sans: ["var(--font-dm-sans)", "var(--font-bricolage)", "system-ui", "sans-serif"],
+        display: ["var(--font-bricolage)", "system-ui", "sans-serif"],
       },
       keyframes: {
         "accordion-down": { from: { height: "0" }, to: { height: "var(--radix-accordion-content-height)" } },

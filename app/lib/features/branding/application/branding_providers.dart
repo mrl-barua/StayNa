@@ -182,10 +182,12 @@ final resolvedColorsProvider = Provider<ResolvedColors>((ref) {
     palette.light.copyWith(
       accent: accent,
       accentPressed: accentPressedFor(accent, Brightness.light),
+      onAccent: onAccentFor(accent),
     ),
     palette.dark.copyWith(
       accent: accent,
       accentPressed: accentPressedFor(accent, Brightness.dark),
+      onAccent: onAccentFor(accent),
     ),
   );
 });

@@ -61,7 +61,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Scaffold(
       // Back circle only: returns to the welcome screen it was opened from.
-      appBar: const AppTopBar(title: ''),
+      appBar: const AppTopBar(title: '', backFallback: '/welcome'),
       body: SafeArea(
         child: Column(
           children: [

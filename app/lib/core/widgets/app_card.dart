@@ -26,14 +26,28 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = nested ? AppRadius.controlAll : AppRadius.cardAll;
+    final theme = Theme.of(context);
+    final c = context.colors;
+    Widget content = Padding(padding: padding, child: child);
+    if (color == null || color == c.surface) {
+      // A surface pill on a surface card has no shape, so inside a card the
+      // plain (outlined) button drops one tone to sunk.
+      content = Theme(
+        data: theme.copyWith(
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: theme.outlinedButtonTheme.style?.copyWith(
+              backgroundColor: WidgetStatePropertyAll(c.sunk),
+            ),
+          ),
+        ),
+        child: content,
+      );
+    }
     return Material(
-      color: color ?? context.colors.surface,
+      color: color ?? c.surface,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

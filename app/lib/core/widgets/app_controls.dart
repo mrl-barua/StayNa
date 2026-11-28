@@ -53,7 +53,14 @@ class CircleButton extends StatelessWidget {
 /// opened cold by deep link falls back to `/splash`, which the router's auth
 /// redirect turns into the signed-in role's home (or the login screen).
 class BackCircle extends StatelessWidget {
-  const BackCircle({super.key, this.close = false});
+  const BackCircle({
+    super.key,
+    this.close = false,
+    this.fallback = '/splash',
+  });
+
+  /// Where to go when there is nothing to pop.
+  final String fallback;
 
   /// Full-screen create and edit flows show a close mark instead of an arrow.
   final bool close;
@@ -64,7 +71,7 @@ class BackCircle extends StatelessWidget {
     return CircleButton(
       icon: close ? Icons.close : Icons.chevron_left,
       tooltip: close ? l10n.closeButtonTooltip : l10n.backButtonTooltip,
-      onPressed: () => context.canPop() ? context.pop() : context.go('/splash'),
+      onPressed: () => context.canPop() ? context.pop() : context.go(fallback),
     );
   }
 }
@@ -79,7 +86,11 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.root = false,
     this.close = false,
     this.bottom,
+    this.backFallback = '/splash',
   });
+
+  /// Where the back circle goes when there is nothing to pop.
+  final String backFallback;
 
   final String title;
   final List<Widget> actions;
@@ -103,7 +114,10 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       titleSpacing: Insets.lg,
       title: Row(
         children: [
-          if (!root) ...[BackCircle(close: close), Gaps.w12],
+          if (!root) ...[
+            BackCircle(close: close, fallback: backFallback),
+            Gaps.w12,
+          ],
           Expanded(
             child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),

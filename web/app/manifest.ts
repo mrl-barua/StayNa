@@ -13,15 +13,15 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: brand.ground,
     icons: [
       {
-        // app/icon.png is served by Next at /icon.png (48×48 favicon).
+        // app/icon.png is served by Next at /icon.png (512×512).
         src: "/icon.png",
-        sizes: "48x48",
+        sizes: "512x512",
         type: "image/png",
       },
       {
-        // app/apple-icon.png keeps the full-resolution artwork (512×512).
+        // app/apple-icon.png is the 180×180 touch icon.
         src: "/apple-icon.png",
-        sizes: "512x512",
+        sizes: "180x180",
         type: "image/png",
       },
     ],

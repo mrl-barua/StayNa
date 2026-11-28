@@ -16,7 +16,9 @@ const buttonVariants = cva(
         destructive: "bg-overdue-bg text-overdue hover:bg-overdue-bg/80",
         destructiveSolid:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline: "bg-card text-card-foreground hover:bg-sunk",
+        // Surface on the ground; one tone down (sunk) when it sits on a card or dialog.
+        outline:
+          "bg-card text-card-foreground hover:bg-sunk [.bg-card_&]:bg-sunk [.bg-card_&]:hover:bg-sunk/70",
         secondary: "bg-sunk text-foreground hover:bg-sunk/80",
         ghost: "hover:bg-sunk",
         link: "text-foreground underline underline-offset-4",

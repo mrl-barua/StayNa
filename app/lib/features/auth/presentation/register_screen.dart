@@ -78,7 +78,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     return Scaffold(
       // Back circle only: returns to the screen it was opened from.
-      appBar: const AppTopBar(title: ''),
+      appBar: const AppTopBar(title: '', backFallback: '/welcome'),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(

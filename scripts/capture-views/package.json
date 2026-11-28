@@ -1,0 +1,13 @@
+{
+  "name": "stayna-capture-views",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "app": "node capture.mjs app",
+    "admin": "node capture.mjs admin",
+    "web": "node capture.mjs web"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.0"
+  }
+}
